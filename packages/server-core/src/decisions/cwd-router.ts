@@ -7,11 +7,13 @@
  * folder remembered from an earlier session is not a default), and the root is the default:
  * without a clear signal, or without an answer, the session works in the root.
  *
- * The only folders it may move to are those the workspace lists (`autoWorkingDirectoryFolders`,
- * paths relative to the context root, the workspace's `defaults.workingDirectory`), each with a
- * note on when to pick it; a listed folder's AGENTS.md/CLAUDE.md adds to that note. Hard signals
- * are checked first: a path in the message or an attachment, then a listed folder's name in the
- * message (words in the notes are never hard signals). A model is asked only when they do not
+ * A skill the message mentions from a folder's `.agents/skills` comes before everything: the session
+ * works in that folder (inside the root), listed or not. Otherwise the only folders it may move to
+ * are those the workspace lists (`autoWorkingDirectoryFolders`, paths relative to the context root,
+ * the workspace's `defaults.workingDirectory`), each with a note on when to pick it; a listed
+ * folder's AGENTS.md/CLAUDE.md adds to that note. Hard signals are checked next: a path in the
+ * message or an attachment, then a listed folder's name in the message (words in the notes are
+ * never hard signals). A model is asked only when they do not
  * settle it: the decision model (Jev) when the decision layer is on (which folder is the message
  * about), else the session connection's small model (`askMiniModel`), which answers with one
  * folder key and no confidence. Only paths relative to the root reach either provider.
@@ -20,7 +22,7 @@
  * folders this module has no side effects.
  */
 
-import { readdirSync, readFileSync, statSync, type Dirent } from 'node:fs'
+import { readdirSync, readFileSync, realpathSync, statSync, type Dirent } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { DecisionRequest, DecisionResult } from '@craft-agent/shared/decisions'
@@ -109,8 +111,8 @@ export interface CwdRoute {
   action: 'stay' | 'route'
   /** Absolute folder to switch to (routes only). */
   target?: string
-  /** What decided: a path, a folder name, one of its aliases, or the model alone. */
-  reason: 'path' | CwdNameMatch | 'model'
+  /** What decided: a mentioned skill's folder, a path, a folder name, one of its aliases, or the model alone. */
+  reason: 'skill' | 'path' | CwdNameMatch | 'model'
   /** The model's confidence in its pick, when it was asked. */
   confidence?: number
   /** The session's folder below the root (`(root)` for the root itself). */
@@ -138,6 +140,11 @@ export interface CwdRouterInput {
   folders: readonly string[] | undefined
   /** The folder the latest chat worked in (see `pickLastWorkingDirectory`): offered for a follow-up. */
   lastWorkingDirectory?: string
+  /**
+   * Folders of the skills the message mentions (`LoadedSkill.path`), as the agent will resolve them in
+   * `workingDirectory`: one inside a folder's `.agents/skills` picks that folder (see `folderOfMentionedSkills`).
+   */
+  skills?: readonly string[]
 }
 
 export interface CwdRouterDeps extends DecisionPointDeps {
@@ -361,6 +368,38 @@ function lastOption(
   const fromFile = describeFolder(path, root)
   const description = `${keyOf(root, path)} — ${LAST_CRITERION}${fromFile ? ` (${fromFile})` : ''}`
   return { option: { key: LAST, path, description, aliases: [] }, candidates }
+}
+
+function realpathOrNull(path: string): string | null {
+  try {
+    return realpathSync(path)
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The folder whose `.agents/skills` holds the mentioned skills (`skillDirs`, symlinks followed),
+ * written below `root` as given, when they all point at one folder inside the root other than the
+ * root itself. `null` for none, several folders, or skills that live elsewhere (the root's own
+ * `.agents`, `~/.agents`, a workspace `skills` folder).
+ */
+export function folderOfMentionedSkills(skillDirs: readonly string[], root: string): string | null {
+  const top = resolve(root)
+  const realTop = realpathOrNull(top) ?? top
+  const folders = new Set<string>()
+  for (const dir of skillDirs) {
+    const real = realpathOrNull(dir)
+    if (!real) continue
+    const skills = dirname(real)
+    const agents = dirname(skills)
+    if (basename(skills) !== 'skills' || basename(agents) !== '.agents') continue
+    const folder = dirname(agents)
+    const under = isWithin(realTop, folder) ? join(top, relative(realTop, folder)) : isWithin(top, folder) ? folder : null
+    if (!under || isSameDirectory(under, top)) continue
+    folders.add(resolve(under))
+  }
+  return folders.size === 1 ? [...folders][0]! : null
 }
 
 /** The deepest candidate that is `path` or contains it. */
@@ -624,7 +663,7 @@ export function findTaskFolder(project: CwdCandidate, message: string, listed: r
  * Attachments inside the project add the words of their path below it; `paths` break a tie.
  */
 function intoTaskFolder(ctx: CwdRouteContext, route: CwdRoute, input: CwdRouterInput, candidates: readonly CwdCandidate[], paths: readonly string[]): CwdRoute {
-  if (route.action !== 'route' || route.last) return route
+  if (route.action !== 'route' || route.last || route.reason === 'skill') return route
   const project = candidates.find(candidate => candidate.path === route.target)
   if (!project) return route
   const below = (input.attachments ?? [])
@@ -773,7 +812,7 @@ function stay(ctx: CwdRouteContext, reason: CwdRoute['reason'], rule: CwdStayRul
 }
 
 /** A path or a folder name pointing at `target`, without the model. */
-export function judgeHardSignal(ctx: CwdRouteContext, target: CwdCandidate, reason: 'path' | CwdNameMatch): CwdRoute {
+export function judgeHardSignal(ctx: CwdRouteContext, target: CwdCandidate, reason: 'skill' | 'path' | CwdNameMatch): CwdRoute {
   if (!ctx.isValid(target.path)) return stay(ctx, reason, 'invalid_target', pickedLabel(ctx, target))
   return { action: 'route', target: target.path, reason, from: ctx.from, ...pickedLabel(ctx, target) }
 }
@@ -839,6 +878,10 @@ export async function routeWorkingDirectory(input: CwdRouterInput, deps: CwdRout
     from: workingDirectory === root ? ROOT_LABEL : keyOf(root, workingDirectory),
     isValid: deps.isValidDirectory ?? (path => isValidWorkingDirectory(path).valid),
   }
+  // A mentioned skill's folder decides alone: no model, nothing to record, no task folder
+  const skillFolder = folderOfMentionedSkills(input.skills ?? [], root)
+  if (skillFolder) return settle(ctx, judgeHardSignal(ctx, { key: keyOf(root, skillFolder), path: skillFolder, description: '', aliases: [] }, 'skill'))
+
   const { option: last, candidates } = lastOption(input.lastWorkingDirectory, root, listed, ctx.isValid)
   const paths = collectMessagePaths(input.message, input.attachments, { workingDirectory, root, homeDir: deps.homeDir })
   const picked = await pickFromRoot(ctx, input, candidates, last, paths, deps)
