@@ -99,6 +99,7 @@ import { launchOutputFile, readBackgroundTaskOutput } from './background-task-ou
 import { messageToStored, storedToMessage, withoutRetractedMessages, type Message, type StoredAttachment, type ToolDisplayMeta, type TokenUsage } from '@craft-agent/core/types'
 import { formatPathsToRelative, formatToolInputPaths, perf, encodeIconToDataUrlAsync, getEmojiIcon, resetSummarizationClient, resolveToolIcon, readFileAttachment, selectSpreadMessages, normalizePath } from '@craft-agent/shared/utils'
 import { loadAllSkills, loadSkillBySlug, invalidateSkillsCache, type LoadedSkill } from '@craft-agent/shared/skills'
+import { parseMentions } from '@craft-agent/shared/mentions'
 import { invalidateContextFileCache } from '@craft-agent/shared/prompts/system'
 import { getToolIconsDir, getMiniModel } from '@craft-agent/shared/config'
 import { getDefaultSummarizationModel } from '@craft-agent/shared/config/models'
@@ -6466,6 +6467,13 @@ export class SessionManager implements ISessionManager {
     return !this.hasTaskLabel(managed.labels, () => loadLabelConfig(managed.workspace.rootPath).labels)
   }
 
+  /** Folders of the skills `message` mentions, resolved as the agent will resolve them in the session's folder. */
+  private mentionedSkillDirs(managed: ManagedSession, message: string): string[] {
+    const skills = loadAllSkills(managed.workspace.rootPath, managed.workingDirectory)
+    const { skills: slugs } = parseMentions(message, skills.map(skill => skill.slug), [])
+    return slugs.flatMap(slug => skills.find(skill => skill.slug === slug)?.path ?? [])
+  }
+
   /** Ask the cwd router and apply its route. Never throws: on any failure the session keeps its folder. */
   private async autoRouteWorkingDirectory(managed: ManagedSession, message: string, attachments?: FileAttachment[]): Promise<void> {
     const from = managed.workingDirectory
@@ -6477,7 +6485,7 @@ export class SessionManager implements ISessionManager {
       const folders = readFolderListLines(config?.autoWorkingDirectoryFolders)
       if (!root || !from || !folders.length) return
       const route = await routeWorkingDirectory(
-        { root, workingDirectory: from, message, attachments, sessionId: managed.id, folders, lastWorkingDirectory: this.lastChatWorkingDirectory(managed) },
+        { root, workingDirectory: from, message, attachments, sessionId: managed.id, folders, lastWorkingDirectory: this.lastChatWorkingDirectory(managed), skills: this.mentionedSkillDirs(managed, message) },
         {
           log: line => sessionLog.info(line),
           // Without the decision model: the small model of the connection this session will use
