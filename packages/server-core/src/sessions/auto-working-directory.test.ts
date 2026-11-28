@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createSession as createStoredSession, listSessions, loadSession, saveSession } from '../../../shared/src/sessions/storage.ts'
@@ -427,6 +427,30 @@ describe('auto working directory', () => {
       expect(agentCreatedIn).toEqual([{ workingDirectory: notes, sdkCwd: notes }])
       expect(managed.messages[1]).toMatchObject({ role: 'info', content: 'Auto working directory: (root) → projects/notes (skill)' })
       expect(create).not.toHaveBeenCalled()
+    })
+
+    it('stays out of the skill\'s folder when another mentioned skill would not resolve there', async () => {
+      const notes = join(projectRoot, 'projects/notes')
+      const jot = { slug: 'jot', path: join(notes, '.agents/skills/jot'), source: 'project', metadata: { name: 'jot', description: 'Jot notes' }, content: 'Jot.' }
+      const daily = { slug: 'daily', path: join(projectRoot, '.agents/skills/daily'), source: 'project', metadata: { name: 'daily', description: 'Daily' }, content: 'Daily.' }
+      write('projects/notes/.agents/skills/jot/SKILL.md', '---\nname: jot\ndescription: Jot notes\n---\nJot.')
+      write('.agents/skills/daily/SKILL.md', '---\nname: daily\ndescription: Daily\n---\nDaily.')
+      // In the skill's folder the root's own project skills are not loaded
+      spyOn(sharedSkills, 'loadAllSkills').mockImplementation(((_ws: string, folder?: string) => (folder === notes ? [jot] : [jot, daily])) as never)
+      const router = spyOn(cwdRouter, 'routeWorkingDirectory')
+      const managed = await session('skill-lost')
+      await sm.sendMessage(managed.id, '[skill:ws-test:jot] [skill:ws-test:daily] plan the garden')
+      expect(router.mock.calls[0]![0].skills).toEqual([])
+      expect(managed.workingDirectory).toBe(join(projectRoot, 'projects/garden'))
+    })
+
+    it('moves with the real skill loader, through a linked skills folder', async () => {
+      write('projects/notes/.agents/skills/jot/SKILL.md', '---\nname: jot\ndescription: Jot notes\n---\nJot.')
+      mkdirSync(join(projectRoot, '.agents'), { recursive: true })
+      symlinkSync(join(projectRoot, 'projects/notes/.agents/skills'), join(projectRoot, '.agents/skills'))
+      const managed = await session('skill-real')
+      await sm.sendMessage(managed.id, '[skill:ws-test:jot] plan the garden')
+      expect(managed.workingDirectory).toBe(join(projectRoot, 'projects/notes'))
     })
 
     it('keeps a folder the user picked when the message mentions a skill', async () => {
