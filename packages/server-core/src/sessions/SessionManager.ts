@@ -119,7 +119,7 @@ import { buildGuardedModeCheck } from '../decisions/guarded-mode'
 import { buildSubagentModelPicker } from '../decisions/subagent-models'
 import { assessPermissionRisks } from '../decisions/permission-risks'
 import { checkAutomationCondition } from '../decisions/automation-condition'
-import { anchorRelativeMentions, describeRoute, isAutoWorkingDirectoryOn, isPlainChatRequest, isSameDirectory, pickLastWorkingDirectory, readFolderListLines, resolveWorkingDirectoryOrigin, routeWorkingDirectory, type CwdRoute } from '../decisions/cwd-router'
+import { anchorRelativeMentions, describeRoute, folderOfMentionedSkills, isAutoWorkingDirectoryOn, isSameRealDirectory, isPlainChatRequest, isSameDirectory, pickLastWorkingDirectory, readFolderListLines, resolveWorkingDirectoryOrigin, routeWorkingDirectory, type CwdRoute } from '../decisions/cwd-router'
 import type { WorkingDirectoryOrigin } from '@craft-agent/shared/sessions'
 import { listLabels, loadLabelConfig } from '@craft-agent/shared/labels/storage'
 import { extractLabelId, resolveSessionLabels, findTaskItemLabelId, resolveTaskScopeLabelId, LabelEntrySet, canonicalizeSessionLabels, foldsValueCase, type LabelConfig } from '@craft-agent/shared/labels'
@@ -6467,11 +6467,23 @@ export class SessionManager implements ISessionManager {
     return !this.hasTaskLabel(managed.labels, () => loadLabelConfig(managed.workspace.rootPath).labels)
   }
 
-  /** Folders of the skills `message` mentions, resolved as the agent will resolve them in the session's folder. */
-  private mentionedSkillDirs(managed: ManagedSession, message: string): string[] {
-    const skills = loadAllSkills(managed.workspace.rootPath, managed.workingDirectory)
-    const { skills: slugs } = parseMentions(message, skills.map(skill => skill.slug), [])
-    return slugs.flatMap(slug => skills.find(skill => skill.slug === slug)?.path ?? [])
+  /**
+   * Folders of the skills `message` mentions, resolved as the agent will resolve them in the session's
+   * folder, for the router's skill step. Empty unless they point at one folder below `root` where the
+   * agent, resolving the mentions again, finds every one of them as the same skill.
+   */
+  private mentionedSkillDirs(managed: ManagedSession, message: string, root: string): string[] {
+    const here = loadAllSkills(managed.workspace.rootPath, managed.workingDirectory)
+    const { skills: slugs } = parseMentions(message, here.map(skill => skill.slug), [])
+    const mentioned = slugs.flatMap(slug => here.find(skill => skill.slug === slug) ?? [])
+    const folder = folderOfMentionedSkills(mentioned.map(skill => skill.path), root)
+    if (!folder) return []
+    const there = loadAllSkills(managed.workspace.rootPath, folder)
+    const kept = mentioned.every(skill => {
+      const moved = there.find(other => other.slug === skill.slug)
+      return !!moved && isSameRealDirectory(moved.path, skill.path)
+    })
+    return kept ? mentioned.map(skill => skill.path) : []
   }
 
   /** Ask the cwd router and apply its route. Never throws: on any failure the session keeps its folder. */
@@ -6485,7 +6497,7 @@ export class SessionManager implements ISessionManager {
       const folders = readFolderListLines(config?.autoWorkingDirectoryFolders)
       if (!root || !from || !folders.length) return
       const route = await routeWorkingDirectory(
-        { root, workingDirectory: from, message, attachments, sessionId: managed.id, folders, lastWorkingDirectory: this.lastChatWorkingDirectory(managed), skills: this.mentionedSkillDirs(managed, message) },
+        { root, workingDirectory: from, message, attachments, sessionId: managed.id, folders, lastWorkingDirectory: this.lastChatWorkingDirectory(managed), skills: this.mentionedSkillDirs(managed, message, root) },
         {
           log: line => sessionLog.info(line),
           // Without the decision model: the small model of the connection this session will use
