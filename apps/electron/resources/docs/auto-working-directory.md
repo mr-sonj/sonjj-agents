@@ -4,8 +4,8 @@ A new session's first message can move the session to the project folder it is a
 that project's `AGENTS.md`/`CLAUDE.md` and the shell's folder are right from the first turn.
 
 - With the switch on, a new chat starts in the workspace's default working directory (the "root"), never in a folder
-  remembered from an earlier session. Its first message then picks from the root: a listed folder, a task folder
-  inside it, or the folder the latest chat worked in. Unsure means the root.
+  remembered from an earlier session. Its first message then picks from the root: the folder of a project skill it
+  mentions, a listed folder, a task folder inside it, or the folder the latest chat worked in. Unsure means the root.
 - It never runs once the user picks a folder below the root. Picking the root itself (or Reset) leaves it on.
 - It never touches tasks, their subtasks, kanban tiles, automations, branches or sessions opened for a project.
 
@@ -59,10 +59,15 @@ without asking a model, so short, distinctive names help. Aliases match with the
 unaccented alias too if the user types without accents. Aliases under 4 characters are only read by the model. Words in
 a note never count that way.
 
-## Task folders and the last folder
+## Skills, task folders and the last folder
 
 These need no list entries:
 
+- **A project's skill.** When the first message mentions a skill (picked from the @ menu) whose folder is
+  `<folder>/.agents/skills/<name>/` (symlinks followed) inside the root, the session moves to exactly that `<folder>`
+  before anything else is checked, whether or not it is listed, and never into one of its task folders. Skills of the
+  root's own `.agents`, of `~/.agents` or of any other place do not count, and neither do skills of different folders
+  mentioned together. A folder the user picked still stands.
 - **Task folders.** Once a listed folder is picked, the session goes into one of its direct subfolders when the message
   shares at least two words with that subfolder's name (and no other subfolder as many). Words of the project's own name,
   numbers such as dates and words under 3 characters do not count; subfolders starting with `.` or `_` and listed
