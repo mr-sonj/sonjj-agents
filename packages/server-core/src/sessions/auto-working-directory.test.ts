@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createSession as createStoredSession, listSessions, loadSession, saveSession } from '../../../shared/src/sessions/storage.ts'
 import * as sharedConfig from '@craft-agent/shared/config'
+import * as sharedSkills from '@craft-agent/shared/skills'
 import * as cwdRouter from '../decisions/cwd-router.ts'
 import * as decisionPoint from '../decisions/decision-point.ts'
 import { SessionManager, createManagedSession } from './SessionManager.ts'
@@ -127,7 +128,7 @@ describe('auto working directory', () => {
     const router = spyOn(cwdRouter, 'routeWorkingDirectory').mockResolvedValue({ action: 'stay', reason: 'model', rule: 'stay_or_unclear', from: '(root)' })
     await sm.sendMessage(managed.id, 'hi')
     expect(router).toHaveBeenCalledTimes(1)
-    expect(router.mock.calls[0]![0]).toMatchObject({ root: projectRoot, workingDirectory: projectRoot, message: 'hi', sessionId: 'stay' })
+    expect(router.mock.calls[0]![0]).toMatchObject({ root: projectRoot, workingDirectory: projectRoot, message: 'hi', sessionId: 'stay', skills: [] })
     expect(managed.workingDirectory).toBe(projectRoot)
     expect(managed.workingDirectoryOrigin).toBe('default')
     expect(events.some(e => e.type === 'working_directory_changed')).toBe(false)
@@ -401,6 +402,43 @@ describe('auto working directory', () => {
         expect((await create(options, internal)).workingDirectoryOrigin).toBe('inherited')
       })
     }
+  })
+
+  describe('a mentioned skill', () => {
+    /** `jot`, a skill in `projects/notes/.agents/skills` that the @ menu offers at the root. */
+    function jotSkill() {
+      const path = join(projectRoot, 'projects/notes/.agents/skills/jot')
+      write('projects/notes/.agents/skills/jot/SKILL.md', '---\nname: jot\ndescription: Jot notes\n---\nJot.')
+      spyOn(sharedSkills, 'loadAllSkills').mockReturnValue([
+        { slug: 'jot', path, source: 'workspace', metadata: { name: 'jot', description: 'Jot notes' }, content: 'Jot.' },
+      ] as never)
+      return path
+    }
+
+    it('moves the first message to the folder of the skill it mentions', async () => {
+      jotSkill()
+      const { create } = smallModel(async () => 'projects/acme')
+      const managed = await session('skill')
+      await sm.sendMessage(managed.id, '[skill:ws-test:jot] plan the garden')
+      const notes = join(projectRoot, 'projects/notes')
+      expect(managed.workingDirectory).toBe(notes)
+      expect(managed.sdkCwd).toBe(notes)
+      expect(managed.workingDirectoryOrigin).toBe('auto')
+      expect(agentCreatedIn).toEqual([{ workingDirectory: notes, sdkCwd: notes }])
+      expect(managed.messages[1]).toMatchObject({ role: 'info', content: 'Auto working directory: (root) → projects/notes (skill)' })
+      expect(create).not.toHaveBeenCalled()
+    })
+
+    it('keeps a folder the user picked when the message mentions a skill', async () => {
+      jotSkill()
+      const acme = join(projectRoot, 'projects/acme')
+      const managed = await session('skill-picked', { workingDirectory: acme, sdkCwd: acme, workingDirectoryOrigin: 'user' })
+      const router = spyOn(cwdRouter, 'routeWorkingDirectory')
+      await sm.sendMessage(managed.id, '[skill:ws-test:jot] plan the garden')
+      expect(router).not.toHaveBeenCalled()
+      expect(managed.workingDirectory).toBe(acme)
+      expect(agentCreatedIn).toEqual([{ workingDirectory: acme, sdkCwd: acme }])
+    })
   })
 
   it('marks a folder picked in the chat as the user\'s', async () => {
