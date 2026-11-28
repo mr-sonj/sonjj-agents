@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -22,6 +22,7 @@ import {
   describeRoute,
   findNamedCandidates,
   findTaskFolder,
+  folderOfMentionedSkills,
   anchorRelativeMentions,
   isPlainChatRequest,
   normalizeFolderListLines,
@@ -532,6 +533,77 @@ describe('cwd router', () => {
     })
   })
 
+  describe('skill folders', () => {
+    const withSkills = (message: string, skills: string[], extra: Partial<CwdRouterDeps> = {}) =>
+      routeWorkingDirectory({ root, workingDirectory: root, message, sessionId: 's1', folders: FOLDERS, skills }, deps(extra))
+    /** A skill folder with its SKILL.md, below the root. */
+    const skill = (rel: string) => {
+      write(`${rel}/SKILL.md`, '---\nname: s\ndescription: d\n---\nbody')
+      return at(rel)
+    }
+
+    it('moves to the folder holding the mentioned skill, before paths, names and the model', async () => {
+      const jot = skill('projects/notes/.agents/skills/jot')
+      const model = jev(pick('projects/acme', 0.99))
+      const askMiniModel = mock(async () => 'projects/acme')
+      const result = await withSkills(`plan the garden, see ${at('content/x.md')}`, [jot], { resolveClient: model.resolveClient, askMiniModel })
+      expect(result).toMatchObject({ action: 'route', reason: 'skill', target: at('projects/notes'), to: 'projects/notes', from: '(root)' })
+      expect(model.bodies).toHaveLength(0)
+      expect(askMiniModel).not.toHaveBeenCalled()
+      expect(outcomes).toHaveLength(0)
+    })
+
+    it('stays in the skill\'s folder, never going into a task folder', async () => {
+      const price = skill('projects/acme/.agents/skills/price')
+      mkdirSync(at('projects/acme/241101-acme-build-lan-dashboard'), { recursive: true })
+      const result = await withSkills('tiếp task lan dashboard', [price])
+      expect(result).toMatchObject({ action: 'route', reason: 'skill', target: at('projects/acme'), to: 'projects/acme' })
+      expect(result?.task).toBeUndefined()
+    })
+
+    it('follows a symlinked skill to its real folder', async () => {
+      skill('projects/garden/.agents/skills/water')
+      mkdirSync(at('.agents/skills'), { recursive: true })
+      symlinkSync(at('projects/garden/.agents/skills/water'), at('.agents/skills/water'))
+      expect(await withSkills('hi', [at('.agents/skills/water')])).toMatchObject({ action: 'route', reason: 'skill', target: at('projects/garden'), to: 'projects/garden' })
+    })
+
+    it('maps the real path back under the root as configured', () => {
+      const link = join(outside, 'root-link')
+      symlinkSync(root, link)
+      skill('projects/notes/.agents/skills/jot')
+      expect(folderOfMentionedSkills([join(root, 'projects/notes/.agents/skills/jot')], link)).toBe(join(link, 'projects/notes'))
+      expect(folderOfMentionedSkills([join(link, 'projects/notes/.agents/skills/jot')], root)).toBe(at('projects/notes'))
+    })
+
+    it('ignores skills of the root, outside it, outside an .agents/skills folder, or missing', async () => {
+      const ofRoot = skill('.agents/skills/root-skill')
+      const plain = skill('projects/notes/skills/plain')
+      const far = join(outside, 'p/.agents/skills/far')
+      mkdirSync(far, { recursive: true })
+      writeFileSync(join(far, 'SKILL.md'), '---\nname: far\ndescription: d\n---\nbody')
+      symlinkSync(at('nowhere/.agents/skills/x'), at('.agents/skills/broken'))
+      for (const dir of [ofRoot, plain, far, at('gone/.agents/skills/x'), at('.agents/skills/broken')]) {
+        expect(folderOfMentionedSkills([dir], root)).toBeNull()
+      }
+      expect(await withSkills('plan the garden', [ofRoot])).toMatchObject({ action: 'route', reason: 'name', to: 'projects/garden' })
+    })
+
+    it('goes to one folder for several skills there, and ignores skills of different folders', async () => {
+      const a = skill('projects/notes/.agents/skills/a')
+      const b = skill('projects/notes/.agents/skills/b')
+      const c = skill('projects/garden/.agents/skills/c')
+      expect(folderOfMentionedSkills([a, b], root)).toBe(at('projects/notes'))
+      expect(folderOfMentionedSkills([a, b, c], root)).toBeNull()
+      expect(await withSkills('plan the garden', [a, c])).toMatchObject({ action: 'route', reason: 'name', to: 'projects/garden' })
+    })
+
+    it('stays at the root when the skill\'s folder is not usable', async () => {
+      const jot = skill('projects/notes/.agents/skills/jot')
+      expect(await withSkills('hi', [jot], { isValidDirectory: () => false })).toMatchObject({ action: 'stay', reason: 'skill', rule: 'invalid_target', to: 'projects/notes' })
+    })
+  })
+
   describe('without the decision model', () => {
     /** A small model replying `reply` (or what `reply(prompt)` returns), keeping each prompt. */
     function mini(reply: string | null | ((prompt: string) => string | null)) {
@@ -636,6 +708,7 @@ describe('cwd router', () => {
     expect(describeRoute({ action: 'route', reason: 'model', from: 'projects/acme', to: '(root)', rule: 'stay_or_unclear' })).toBe('Auto working directory: projects/acme → (root) (model)')
     expect(describeRoute({ action: 'route', reason: 'name', from: '(root)', to: 'projects/acme/t-1', task: 'projects/acme/t-1' })).toBe('Auto working directory: (root) → projects/acme/t-1 (name, task name)')
     expect(describeRoute({ action: 'route', reason: 'model', confidence: 0.8, from: '(root)', to: 'projects/acme/t-1', last: true })).toBe('Auto working directory: (root) → projects/acme/t-1 (model, 0.80, last)')
+    expect(describeRoute({ action: 'route', reason: 'skill', from: '(root)', to: 'projects/notes' })).toBe('Auto working directory: (root) → projects/notes (skill)')
   })
 })
 
