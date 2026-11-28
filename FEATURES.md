@@ -64,7 +64,8 @@ pick there, one `path (aliases): when to pick it` line each. An edit button lets
 folders and describe them, and an agent in any chat can do the same (it reads the bundled guide
 `docs/auto-working-directory.md`). With no list nothing moves. With it on, a new chat starts in the
 workspace's working directory, not in the folder remembered from an earlier session, and its first message
-picks from there: a path, a listed folder's name or alias counts first; otherwise the decision model picks
+picks from there: a skill it mentions from a folder's `.agents/skills` moves it to that folder first; then a
+path, a listed folder's name or alias counts; otherwise the decision model picks
 when it is on, else the small model of the session's connection (one short call, at most 8 seconds). The
 folder of your latest chat is offered for a message that continues earlier work, and once a listed folder
 is picked the session goes into a subfolder whose name the message gives (two words or more). When unsure
