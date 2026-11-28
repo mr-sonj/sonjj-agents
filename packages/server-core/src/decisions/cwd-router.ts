@@ -22,7 +22,7 @@
  * folders this module has no side effects.
  */
 
-import { readdirSync, readFileSync, realpathSync, statSync, type Dirent } from 'node:fs'
+import { readdirSync, readFileSync, readlinkSync, realpathSync, statSync, type Dirent } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { DecisionRequest, DecisionResult } from '@craft-agent/shared/decisions'
@@ -378,26 +378,60 @@ function realpathOrNull(path: string): string | null {
   }
 }
 
+/** Both exist and are the same folder once symlinks are followed. */
+export function isSameRealDirectory(a: string, b: string): boolean {
+  const real = realpathOrNull(a)
+  return !!real && real === realpathOrNull(b)
+}
+
+/** `<F>/.agents/skills/<slug>` → F, else `null`. */
+function agentsOwnerOf(skillDir: string): string | null {
+  const skills = dirname(skillDir)
+  const agents = dirname(skills)
+  return basename(skills) === 'skills' && basename(agents) === '.agents' ? dirname(agents) : null
+}
+
+/** The links `path` itself goes through, each one's target in turn (at most 8). */
+function linkHops(path: string): string[] {
+  const hops: string[] = []
+  let current = path
+  for (let i = 0; i < 8; i++) {
+    let target: string
+    try {
+      target = readlinkSync(current)
+    } catch {
+      break
+    }
+    current = resolve(dirname(current), target)
+    hops.push(current)
+  }
+  return hops
+}
+
 /**
- * The folder whose `.agents/skills` holds the mentioned skills (`skillDirs`, symlinks followed),
- * written below `root` as given, when they all point at one folder inside the root other than the
- * root itself. `null` for none, several folders, or skills that live elsewhere (the root's own
+ * The folder whose `.agents/skills` holds the mentioned skills (`skillDirs`), written below `root`
+ * as given, when they all point at one folder inside the root other than the root itself. Each
+ * skill is looked at as written, then through each link it is, then at its real path: the first
+ * with that shape inside the root counts (a project's `.agents` may link outside the root). `null`
+ * for none, several folders, missing skills, or skills that live elsewhere (the root's own
  * `.agents`, `~/.agents`, a workspace `skills` folder).
  */
 export function folderOfMentionedSkills(skillDirs: readonly string[], root: string): string | null {
   const top = resolve(root)
   const realTop = realpathOrNull(top) ?? top
+  const below = (folder: string) => (isWithin(top, folder) ? folder : isWithin(realTop, folder) ? join(top, relative(realTop, folder)) : null)
   const folders = new Set<string>()
   for (const dir of skillDirs) {
     const real = realpathOrNull(dir)
     if (!real) continue
-    const skills = dirname(real)
-    const agents = dirname(skills)
-    if (basename(skills) !== 'skills' || basename(agents) !== '.agents') continue
-    const folder = dirname(agents)
-    const under = isWithin(realTop, folder) ? join(top, relative(realTop, folder)) : isWithin(top, folder) ? folder : null
-    if (!under || isSameDirectory(under, top)) continue
-    folders.add(resolve(under))
+    const given = resolve(dir)
+    for (const path of [given, ...linkHops(given), real]) {
+      const owner = agentsOwnerOf(path)
+      const folder = owner ? below(owner) : null
+      if (!folder || isSameDirectory(folder, top)) continue
+      folders.add(resolve(folder))
+      break
+    }
   }
   return folders.size === 1 ? [...folders][0]! : null
 }

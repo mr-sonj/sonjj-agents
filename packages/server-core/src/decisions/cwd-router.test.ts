@@ -576,6 +576,25 @@ describe('cwd router', () => {
       expect(folderOfMentionedSkills([join(link, 'projects/notes/.agents/skills/jot')], root)).toBe(at('projects/notes'))
     })
 
+    it('counts a project whose .agents is a link to a folder outside the root', () => {
+      const store = join(outside, 'store')
+      mkdirSync(join(store, 'skills/fw'), { recursive: true })
+      writeFileSync(join(store, 'skills/fw/SKILL.md'), '---\nname: fw\ndescription: d\n---\nbody')
+      mkdirSync(at('projects/boat'), { recursive: true })
+      symlinkSync(store, at('projects/boat/.agents'))
+      expect(folderOfMentionedSkills([at('projects/boat/.agents/skills/fw')], root)).toBe(at('projects/boat'))
+    })
+
+    it('follows a root skill link into a project folder that links outside the root', () => {
+      mkdirSync(join(outside, 'boat/.agents/skills/x'), { recursive: true })
+      writeFileSync(join(outside, 'boat/.agents/skills/x/SKILL.md'), '---\nname: x\ndescription: d\n---\nbody')
+      mkdirSync(at('p'), { recursive: true })
+      symlinkSync(join(outside, 'boat'), at('p/boat'))
+      mkdirSync(at('.agents/skills'), { recursive: true })
+      symlinkSync(at('p/boat/.agents/skills/x'), at('.agents/skills/x'))
+      expect(folderOfMentionedSkills([at('.agents/skills/x')], root)).toBe(at('p/boat'))
+    })
+
     it('ignores skills of the root, outside it, outside an .agents/skills folder, or missing', async () => {
       const ofRoot = skill('.agents/skills/root-skill')
       const plain = skill('projects/notes/skills/plain')
