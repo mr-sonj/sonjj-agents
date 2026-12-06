@@ -1,8 +1,8 @@
 diff --git a/dist/api/google-shared.js b/dist/api/google-shared.js
-index 478c2c387b3a9c781c04a2268677c62a26093d42..e8b58f592b09b0b85d25b31fe74a9d56cfef8b53 100644
+index c57270a63395d958f292c2a88e9707b77f2d81bc..488922b1194cd66ed373304c4d3020d5624057c3 100644
 --- a/dist/api/google-shared.js
 +++ b/dist/api/google-shared.js
-@@ -318,6 +318,14 @@ function sanitizeForOpenApi(schema) {
+@@ -361,6 +361,14 @@ function sanitizeForOpenApi(schema) {
      for (const [key, value] of Object.entries(schema)) {
          if (JSON_SCHEMA_META_DECLARATIONS.has(key))
              continue;
@@ -18,10 +18,10 @@ index 478c2c387b3a9c781c04a2268677c62a26093d42..e8b58f592b09b0b85d25b31fe74a9d56
      }
      return result;
 diff --git a/dist/api/google-vertex.js b/dist/api/google-vertex.js
-index b51f64e88b2d7b5eb7a921f2fa6da246b6f3a084..bb8a89ed33bfa4c05859f172bfd06ce51eb1c167 100644
+index 2247e82b8986580ccfdfeb1bd11c8d888696a0e9..55adb3471bb5c961f69853590f17b49c9c697cfa 100644
 --- a/dist/api/google-vertex.js
 +++ b/dist/api/google-vertex.js
-@@ -372,7 +372,9 @@ function buildParams(model, context, options = {}) {
+@@ -374,7 +374,9 @@ function buildParams(model, context, options = {}) {
          ...(Object.keys(generationConfig).length > 0 && generationConfig),
          ...(systemInstruction && { systemInstruction: sanitizeSurrogates(systemInstruction) }),
          ...(currentTools.length > 0 && {
