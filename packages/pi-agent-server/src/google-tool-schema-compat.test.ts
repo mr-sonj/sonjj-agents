@@ -123,10 +123,12 @@ describe('Google provider tool schema compatibility', () => {
 
     expect(declaration).not.toHaveProperty('parameters');
     expect(declaration).toHaveProperty('parametersJsonSchema.type', 'object');
+    // pi-ai 1.6 sends `const` as a single-value `enum` here too (Gemini ignores `const`).
     expect(declaration).toHaveProperty(
-      'parametersJsonSchema.properties.mode.const',
-      'fast',
+      'parametersJsonSchema.properties.mode.enum',
+      ['fast'],
     );
+    expect(declaration).not.toHaveProperty('parametersJsonSchema.properties.mode.const');
   });
 
   it('uses legacy OpenAPI parameters for Vertex and converts const to enum', async () => {
