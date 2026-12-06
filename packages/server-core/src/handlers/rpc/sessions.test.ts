@@ -45,7 +45,7 @@ describe('sessions:create', () => {
     const session = await call(RPC_CHANNELS.sessions.CREATE, { clientId: 'crafty' }, 'ws', { labels: ['crafty'] })
     expect(session).toMatchObject({ id: 'new-session' })
     expect(calls).toEqual([
-      { method: 'createSession', args: ['ws', { labels: ['crafty'] }, { emitCreatedEvent: false }] },
+      { method: 'createSession', args: ['ws', { labels: ['crafty'] }, { emitCreatedEvent: false, fromClient: true }] },
       { method: 'notifySessionCreated', args: ['ws', 'new-session', { exclude: 'crafty' }] },
     ])
   })
