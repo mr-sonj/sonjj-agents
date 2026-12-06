@@ -11,7 +11,6 @@ Each feature lives on its own branch, based on `main` (a clean copy of upstream)
 | `feature/agents-md-discovery` | `AGENTS.md` from working directories outside the workspace |
 | `feature/auto-working-directory` | A session's first message picks its project folder from a list you keep |
 | `fix/gemini-vertex-tool-schemas` | Tool schemas that Gemini and Vertex AI accept |
-| `fix/custom-endpoint-web-search` | Web search that works on custom OpenAI/Anthropic-compatible endpoints |
 | `fix/openai-sse-finish-reason` | Tool calls through proxies that end the stream on the last tool chunk |
 | `feature/lan-remote-server` | Reliable connection to a self-hosted server on the LAN |
 | `fix/self-build` | Building and packaging the app yourself, outside the upstream release pipeline |
@@ -88,20 +87,6 @@ single-value `enum`. Without this, Gemini models reject the tool list.
 
 Main files: `packages/session-tools-core/src/tool-defs.ts`,
 `packages/pi-agent-server/src/craft-metadata-schema.ts`, `patches/@earendil-works%2Fpi-ai@*.patch`.
-
-## Web search on custom endpoints
-
-Branch: `fix/custom-endpoint-web-search`
-
-A connection to a custom OpenAI- or Anthropic-compatible endpoint (a local proxy, vLLM, a gateway) is
-stored with the provider `openai` or `anthropic` only to pick the auth header format. Upstream's
-`web_search` took that as a real OpenAI key: every search sent the endpoint's key to
-`api.openai.com`, failed with 401, and only then fell back to DuckDuckGo, with the error in every
-result. Custom endpoints now search with DuckDuckGo directly. The OpenAI, OpenRouter and Google presets
-keep their provider's own search.
-
-Main files: `packages/pi-agent-server/src/tools/search/resolve-provider.ts`,
-`packages/pi-agent-server/src/index.ts`.
 
 ## Tool calls through OpenAI-compatible proxies
 

@@ -24,7 +24,6 @@ FEATURES=(
     "fix/gemini-vertex-tool-schemas"
     "feature/custom-tweaks"
     "feature/agents-md-discovery"
-    "fix/custom-endpoint-web-search"
     "fix/openai-sse-finish-reason"
     "feature/auto-working-directory"
     "fork/meta"
