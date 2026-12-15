@@ -1739,7 +1739,7 @@
   "settings.workspace.advanced": "Zaawansowane",
   "settings.workspace.atLeast2Modes": "Wymagane co najmniej 2 tryby",
   "settings.workspace.autoWorkingDirectory": "Automatyczny katalog roboczy",
-  "settings.workspace.autoWorkingDirectoryDesc": "Nowy czat zaczyna się w domyślnym katalogu roboczym, a jego pierwsza wiadomość może przenieść go do folderu, którego dotyczy: dowolnego folderu w katalogu roboczym zawierającego AGENTS.md. Model czyta ścieżkę każdego folderu oraz title, description i aliases z frontmattera jego AGENTS.md, więc jasny description pomaga. Ścieżka w wiadomości albo wspomniana umiejętność projektu przenosi czat bez pytania modelu.",
+  "settings.workspace.autoWorkingDirectoryDesc": "Nowy czat zaczyna się w domyślnym katalogu roboczym, a jego pierwsza wiadomość może przenieść go do folderu, którego dotyczy: dowolnego folderu w katalogu roboczym zawierającego AGENTS.md. Model czyta ścieżkę każdego folderu oraz title, description i aliases z frontmattera jego AGENTS.md, więc jasny description pomaga. Ścieżka w wiadomości albo wspomniana umiejętność projektu przenosi czat bez pytania modelu. Liczy się każdy folder w nim, także sklonowane repozytoria, więc ustaw katalog roboczy na foldery, którym ufasz.",
   "settings.workspace.autoWorkingDirectoryFound_few": "Znaleziono {{count}} foldery",
   "settings.workspace.autoWorkingDirectoryFound_many": "Znaleziono {{count}} folderów",
   "settings.workspace.autoWorkingDirectoryFound_one": "Znaleziono {{count}} folder",

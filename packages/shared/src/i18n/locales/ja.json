@@ -1727,7 +1727,7 @@
   "settings.workspace.advanced": "詳細設定",
   "settings.workspace.atLeast2Modes": "少なくとも2つのモードが必要です",
   "settings.workspace.autoWorkingDirectory": "作業ディレクトリの自動選択",
-  "settings.workspace.autoWorkingDirectoryDesc": "新しいチャットはデフォルト作業ディレクトリで始まり、最初のメッセージに応じて関係するフォルダへ移動できます。対象は作業ディレクトリ配下で AGENTS.md を持つすべてのフォルダです。モデルは各フォルダのパスと、AGENTS.md の frontmatter にある title・description・aliases を読むので、わかりやすい description が役立ちます。メッセージ内のパスや、メンションしたプロジェクトのスキルがあれば、モデルに聞かずに移動します。",
+  "settings.workspace.autoWorkingDirectoryDesc": "新しいチャットはデフォルト作業ディレクトリで始まり、最初のメッセージに応じて関係するフォルダへ移動できます。対象は作業ディレクトリ配下で AGENTS.md を持つすべてのフォルダです。モデルは各フォルダのパスと、AGENTS.md の frontmatter にある title・description・aliases を読むので、わかりやすい description が役立ちます。メッセージ内のパスや、メンションしたプロジェクトのスキルがあれば、モデルに聞かずに移動します。配下のフォルダはクローンしたリポジトリも含めてすべて対象になるため、作業ディレクトリには信頼できるフォルダを指定してください。",
   "settings.workspace.autoWorkingDirectoryFound_few": "{{count}} 個のフォルダが見つかりました",
   "settings.workspace.autoWorkingDirectoryFound_many": "{{count}} 個のフォルダが見つかりました",
   "settings.workspace.autoWorkingDirectoryFound_one": "{{count}} 個のフォルダが見つかりました",

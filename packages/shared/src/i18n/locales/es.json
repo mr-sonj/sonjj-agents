@@ -1727,7 +1727,7 @@
   "settings.workspace.advanced": "Avanzado",
   "settings.workspace.atLeast2Modes": "Se requieren al menos 2 modos",
   "settings.workspace.autoWorkingDirectory": "Directorio de trabajo automático",
-  "settings.workspace.autoWorkingDirectoryDesc": "Un chat nuevo empieza en el directorio de trabajo predeterminado, y su primer mensaje puede llevarlo a la carpeta de la que trata: cualquier carpeta dentro del directorio de trabajo que contenga un AGENTS.md. El modelo lee la ruta de cada carpeta y el title, la description y los aliases del frontmatter de su AGENTS.md, así que una description clara ayuda. Una ruta en el mensaje, o un skill de proyecto que menciones, mueve el chat sin preguntar al modelo.",
+  "settings.workspace.autoWorkingDirectoryDesc": "Un chat nuevo empieza en el directorio de trabajo predeterminado, y su primer mensaje puede llevarlo a la carpeta de la que trata: cualquier carpeta dentro del directorio de trabajo que contenga un AGENTS.md. El modelo lee la ruta de cada carpeta y el title, la description y los aliases del frontmatter de su AGENTS.md, así que una description clara ayuda. Una ruta en el mensaje, o un skill de proyecto que menciones, mueve el chat sin preguntar al modelo. Cuenta cualquier carpeta de dentro, también los repositorios clonados, así que apunta el directorio de trabajo a carpetas de confianza.",
   "settings.workspace.autoWorkingDirectoryFound_few": "{{count}} carpetas encontradas",
   "settings.workspace.autoWorkingDirectoryFound_many": "{{count}} carpetas encontradas",
   "settings.workspace.autoWorkingDirectoryFound_one": "{{count}} carpeta encontrada",

@@ -1727,7 +1727,7 @@
   "settings.workspace.advanced": "Advanced",
   "settings.workspace.atLeast2Modes": "At least 2 modes required",
   "settings.workspace.autoWorkingDirectory": "Auto working directory",
-  "settings.workspace.autoWorkingDirectoryDesc": "A new chat starts in the default working directory, and its first message can move it to the folder it is about: any folder below the working directory that holds an AGENTS.md. The model reads each folder's path and the title, description and aliases in its AGENTS.md frontmatter, so a clear description helps. A path in the message, or a project skill you mention, moves the chat without asking the model.",
+  "settings.workspace.autoWorkingDirectoryDesc": "A new chat starts in the default working directory, and its first message can move it to the folder it is about: any folder below the working directory that holds an AGENTS.md. The model reads each folder's path and the title, description and aliases in its AGENTS.md frontmatter, so a clear description helps. A path in the message, or a project skill you mention, moves the chat without asking the model. Every folder below counts, cloned repositories too, so point the working directory at folders you trust.",
   "settings.workspace.autoWorkingDirectoryFound_few": "{{count}} folders found",
   "settings.workspace.autoWorkingDirectoryFound_many": "{{count}} folders found",
   "settings.workspace.autoWorkingDirectoryFound_one": "{{count}} folder found",

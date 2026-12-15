@@ -1727,7 +1727,7 @@
   "settings.workspace.advanced": "Erweitert",
   "settings.workspace.atLeast2Modes": "Mindestens 2 Modi erforderlich",
   "settings.workspace.autoWorkingDirectory": "Automatisches Arbeitsverzeichnis",
-  "settings.workspace.autoWorkingDirectoryDesc": "Ein neuer Chat beginnt im Standardarbeitsverzeichnis, und seine erste Nachricht kann ihn in den Ordner verschieben, um den es geht: jeden Ordner unterhalb des Arbeitsverzeichnisses mit einer AGENTS.md. Das Modell liest den Pfad jedes Ordners sowie title, description und aliases im Frontmatter seiner AGENTS.md, eine klare description hilft also. Ein Pfad in der Nachricht oder ein erwähnter Projekt-Skill verschiebt den Chat, ohne das Modell zu fragen.",
+  "settings.workspace.autoWorkingDirectoryDesc": "Ein neuer Chat beginnt im Standardarbeitsverzeichnis, und seine erste Nachricht kann ihn in den Ordner verschieben, um den es geht: jeden Ordner unterhalb des Arbeitsverzeichnisses mit einer AGENTS.md. Das Modell liest den Pfad jedes Ordners sowie title, description und aliases im Frontmatter seiner AGENTS.md, eine klare description hilft also. Ein Pfad in der Nachricht oder ein erwähnter Projekt-Skill verschiebt den Chat, ohne das Modell zu fragen. Jeder Ordner darunter zählt, auch geklonte Repositories, richten Sie das Arbeitsverzeichnis also auf Ordner, denen Sie vertrauen.",
   "settings.workspace.autoWorkingDirectoryFound_few": "{{count}} Ordner gefunden",
   "settings.workspace.autoWorkingDirectoryFound_many": "{{count}} Ordner gefunden",
   "settings.workspace.autoWorkingDirectoryFound_one": "{{count}} Ordner gefunden",
