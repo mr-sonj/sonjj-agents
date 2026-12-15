@@ -90,9 +90,9 @@ A workspace can load skills from more folders with `extraSkillDirs` in its `conf
 
 ### Skills of the projects in the working directory
 
-With `"scanProjectSkills": true` in `defaults` (Settings > Workspace > Extra Skill Folders > Skills of
-the projects in the working directory), the workspace also loads the skills of every project below
-its working directory (`defaults.workingDirectory`), with no list to keep:
+With `"scanProjectSkills": true` in `defaults` (Settings > Workspace > Project skills), the workspace
+also loads the skills of every project below its working directory (`defaults.workingDirectory`), with
+no list to keep:
 
 - A project is a folder below the working directory holding a `.agents/` folder; its skills are in
   `.agents/skills/`. The working directory's own `.agents/skills` is not one of them (it loads as the
@@ -104,7 +104,8 @@ its working directory (`defaults.workingDirectory`), with no list to keep:
   folder's own `Library`. It reads at most 2000 entries of a folder and stops after 2000 folders or
   250 ms, keeping what it found, so a working directory such as the home folder stays quick.
 - Their folders come after those listed in `extraSkillDirs`, in path order, so a skill name found in
-  two projects loads from the first. Settings lists the folders found.
+  two projects loads from the first. Settings > Workspace > Project skills shows how many were found
+  and lists them on a click: they are found, not added to `extraSkillDirs`.
 - A new project's skills are picked up within a few minutes; its folder is watched for changes once
   the setting changes or the app (or server) restarts.
 

@@ -7,7 +7,8 @@
  * - Identity (Name, Icon)
  * - Permissions (Default mode, Mode cycling)
  * - Advanced (Working directory, custom directories, Local MCP servers)
- * - Extra skill folders (and the skills of the projects below the working directory)
+ * - Project skills (the skills of the folders below the working directory)
+ * - Extra skill folders
  *
  * Note: AI settings (model, thinking, connection) have been moved to AiSettingsPage.
  */
@@ -32,6 +33,7 @@ import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import { SourceAvatar } from '@/components/ui/source-avatar'
 import { toast } from 'sonner'
 import { ExtraSkillFolders } from './ExtraSkillFolders'
+import { ChevronRight } from 'lucide-react'
 
 import {
   SettingsPage,
@@ -73,6 +75,7 @@ export default function WorkspaceSettingsPage() {
   const [extraSkillDirs, setExtraSkillDirs] = useState<string[]>([])
   const [scanProjectSkills, setScanProjectSkills] = useState(false)
   const [projectSkillDirs, setProjectSkillDirs] = useState<string[]>([])
+  const [showProjectSkillDirs, setShowProjectSkillDirs] = useState(false)
   const [localMcpEnabled, setLocalMcpEnabled] = useState(true)
   const [codingModeDefault, setCodingModeDefault] = useState(false)
   const [isLoadingWorkspace, setIsLoadingWorkspace] = useState(true)
@@ -666,10 +669,18 @@ export default function WorkspaceSettingsPage() {
         </SettingsCard>
       </SettingsSection>
 
-      {/* Extra skill folders */}
+      <ServerDirectoryBrowser
+        open={showWdBrowser}
+        mode={wdBrowserMode}
+        onSelect={confirmWdBrowser}
+        onCancel={cancelWdBrowser}
+        initialPath={workingDirectory || undefined}
+      />
+
+      {/* Project skills and extra skill folders, after the working directory picker (a dialog: it takes no room on the page) */}
       <SettingsSection
-        title={t('settings.workspace.extraSkillFolders')}
-        description={t('settings.workspace.extraSkillFoldersDesc')}
+        title={t('settings.workspace.projectSkills')}
+        description={t('settings.workspace.projectSkillsDesc')}
       >
         <SettingsCard>
           <SettingsToggle
@@ -678,8 +689,17 @@ export default function WorkspaceSettingsPage() {
             checked={scanProjectSkills}
             onCheckedChange={checked => { void handleScanProjectSkillsChange(checked) }}
           />
-          {scanProjectSkills && projectSkillDirs.map(dir => (
-            <SettingsRow key={dir} label={<span className="font-mono">{dir}</span>} />
+          {scanProjectSkills && projectSkillDirs.length > 0 && (
+            <SettingsRow
+              label={t('settings.workspace.projectSkillsFound', { count: projectSkillDirs.length })}
+              description={t('settings.workspace.projectSkillsFoundNote')}
+              onClick={() => setShowProjectSkillDirs(open => !open)}
+            >
+              <ChevronRight aria-hidden className={cn('h-4 w-4 text-tertiary transition-transform', showProjectSkillDirs && 'rotate-90')} />
+            </SettingsRow>
+          )}
+          {scanProjectSkills && showProjectSkillDirs && projectSkillDirs.map(dir => (
+            <SettingsRow key={dir} label={<span className="font-mono text-tertiary">{dir}</span>} />
           ))}
         </SettingsCard>
         {scanProjectSkills && (!workingDirectory || projectSkillDirs.length === 0) && (
@@ -687,17 +707,16 @@ export default function WorkspaceSettingsPage() {
             {workingDirectory ? t('settings.workspace.scanProjectSkillsNone') : t('settings.workspace.scanProjectSkillsNoRoot')}
           </p>
         )}
+      </SettingsSection>
+
+      <SettingsSection
+        title={t('settings.workspace.extraSkillFolders')}
+        description={t('settings.workspace.extraSkillFoldersDesc')}
+      >
         {/* Keyed so unsaved rows do not carry over to another workspace */}
         <ExtraSkillFolders key={activeWorkspaceId} dirs={extraSkillDirs} onSave={handleSaveExtraSkillDirs} />
       </SettingsSection>
 
-      <ServerDirectoryBrowser
-        open={showWdBrowser}
-        mode={wdBrowserMode}
-        onSelect={confirmWdBrowser}
-        onCancel={cancelWdBrowser}
-        initialPath={workingDirectory || undefined}
-      />
       <ServerDirectoryBrowser
         open={showSkillsBrowser}
         mode={skillsBrowserMode}
