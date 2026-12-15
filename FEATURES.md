@@ -68,8 +68,8 @@ that folder's `AGENTS.md` and the shell's folder are right from the first turn. 
 **Workspace Settings → Auto working directory** (off by default). There is no list to keep: every folder
 below the workspace's working directory that holds an `AGENTS.md` can be picked, and the model reads each
 one as its path plus the `title`, `description` and `aliases` in that file's frontmatter. Settings shows
-these folders as a tree, with what the model reads and how many skills each holds; an agent in any chat can
-describe a folder for it (it reads the bundled guide `docs/auto-working-directory.md`). The look for folders
+these folders as a tree, with how many skills each holds (hover a name for what the model reads); an agent in
+any chat can describe a folder for it (it reads the bundled guide `docs/auto-working-directory.md`). The look for folders
 skips hidden, package and build folders, macOS packages and the home folder's `Library`, and stops after
 2000 folders or 250 ms. With it on, a new chat starts in the workspace's working directory, not in the
 folder remembered from an earlier session, and its first message picks from there: a skill it mentions from
