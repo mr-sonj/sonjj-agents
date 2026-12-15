@@ -8,7 +8,7 @@ import type { HandlerFn, RpcServer } from '../../transport/types'
 import { registerSettingsHandlers } from './settings'
 
 // The auto working directory switch (`autoWorkingDirectory`) through the workspace settings RPC,
-// and the projects it finds below the working directory, read back for the settings page.
+// and the folders holding an AGENTS.md it finds below the working directory, read back for the settings page.
 describe('workspace settings: auto working directory', () => {
   let wsRoot: string
   let projectRoot: string
@@ -42,21 +42,25 @@ describe('workspace settings: auto working directory', () => {
     rmSync(projectRoot, { recursive: true, force: true })
   })
 
-  it('lists the folders holding an AGENTS.md below the working directory while the switch is on', async () => {
-    mkdirSync(join(projectRoot, 'projects/acme/.agents'), { recursive: true })
-    writeFileSync(join(projectRoot, 'projects/acme/AGENTS.md'), '---\ndescription: Storefront API\naliases: [shop]\n---\n# Acme\n')
+  it('lists the folders holding an AGENTS.md below the working directory, as the model reads them, while the switch is on', async () => {
+    mkdirSync(join(projectRoot, 'projects/acme/.agents/skills/deploy'), { recursive: true })
+    writeFileSync(join(projectRoot, 'projects/acme/.agents/skills/deploy/SKILL.md'), '---\nname: deploy\n---\n')
+    writeFileSync(join(projectRoot, 'projects/acme/AGENTS.md'), '---\ntitle: Acme\ndescription: Storefront API\naliases: [shop]\n---\n# Acme\n')
     mkdirSync(join(projectRoot, 'projects/garden'), { recursive: true })
     writeFileSync(join(projectRoot, 'projects/garden/AGENTS.md'), '# Garden\n')
     // A folder with .agents but no AGENTS.md is not one
     mkdirSync(join(projectRoot, 'projects/notes/.agents'), { recursive: true })
-    expect('autoWorkingDirectoryProjects' in (await get())).toBe(false)
+    // A reserved word right below the root is never offered
+    mkdirSync(join(projectRoot, 'stay'), { recursive: true })
+    writeFileSync(join(projectRoot, 'stay/AGENTS.md'), '---\ndescription: reserved\n---\n')
+    expect('autoWorkingDirectoryCandidates' in (await get())).toBe(false)
     await update(true, 'autoWorkingDirectory')
-    expect((await get()).autoWorkingDirectoryProjects).toEqual([
-      { path: 'projects/acme', description: 'Storefront API', aliases: ['shop'] },
-      { path: 'projects/garden', description: '', aliases: [] },
+    expect((await get()).autoWorkingDirectoryCandidates).toEqual([
+      { path: 'projects/acme', summary: 'Acme — Storefront API (aliases: shop)', skills: 1 },
+      { path: 'projects/garden', summary: '', skills: null },
     ])
     // The list is read, never stored
-    expect('autoWorkingDirectoryProjects' in config()).toBe(false)
+    expect('autoWorkingDirectoryCandidates' in config()).toBe(false)
   })
 
   it('no longer takes a folder list', async () => {

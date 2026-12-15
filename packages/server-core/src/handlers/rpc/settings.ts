@@ -154,7 +154,7 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
       chatStarters: config?.chatStarters ?? [],
       // Only a stored `true` is on (a hand-written "true" is not)
       autoWorkingDirectory: config?.autoWorkingDirectory === true,
-      ...(await readAutoWorkingDirectoryProjects(config)),
+      ...(await readAutoWorkingDirectoryCandidates(config)),
     }
   })
 
@@ -417,16 +417,22 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
 }
 
 /**
- * The projects auto working directory finds below the working directory, for the settings page:
- * only while the switch is on, since finding them reads the folders.
+ * The folders auto working directory may move a session to (those holding an AGENTS.md below the
+ * working directory), as the model sees them, for the settings page: only while the switch is on,
+ * since finding them reads the folders.
  */
-async function readAutoWorkingDirectoryProjects(config: { autoWorkingDirectory?: unknown; defaults?: { workingDirectory?: string } } | null | undefined) {
+async function readAutoWorkingDirectoryCandidates(config: { autoWorkingDirectory?: unknown; defaults?: { workingDirectory?: string } } | null | undefined) {
   const root = config?.defaults?.workingDirectory
   if (config?.autoWorkingDirectory !== true || !root) return {}
-  const { findAgentsFolders } = await import('../../decisions/cwd-router')
+  const { describeFoundFolder, findAgentsFolders, folderCandidates } = await import('../../decisions/cwd-router')
+  // Looked for again each time the page loads, so new folders show up
+  const folders = findAgentsFolders(root, { fresh: true })
+  // Only those the router offers (it leaves out reserved names and keeps at most MAX_CANDIDATES)
+  const offered = new Set(folderCandidates(folders).map(candidate => candidate.key))
   return {
-    // Looked for again each time the page loads, so new folders show up
-    autoWorkingDirectoryProjects: findAgentsFolders(root, { fresh: true }).map(({ key, description, aliases }) => ({ path: key, description, aliases })),
+    autoWorkingDirectoryCandidates: folders
+      .filter(folder => offered.has(folder.key))
+      .map(folder => ({ path: folder.key, summary: describeFoundFolder(folder), skills: folder.skills })),
   }
 }
 

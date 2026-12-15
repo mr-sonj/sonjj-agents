@@ -3,33 +3,32 @@
  *
  * Everything about the workspace's auto working directory on one card: the switch
  * (`autoWorkingDirectory`), which model picks (the decision model when it is on, else the
- * connection's small model), and, while it is on, the projects the server finds below the working
- * directory (folders holding `.agents/`). A project is picked only when its AGENTS.md frontmatter has
- * a `description`; those without one are shown as never picked, so the user knows which to fill in.
- * Nothing here is edited: the projects describe themselves.
+ * connection's small model), and, while it is on, the folders the server finds below the working
+ * directory (those holding an AGENTS.md) as a tree, each with what the model reads about it and its
+ * number of skills. Nothing here is edited: the folders describe themselves in their AGENTS.md.
  */
 
-import * as React from 'react'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { SettingsCard, SettingsRow, SettingsSection, SettingsToggle } from '@/components/settings'
 import { DECISION_SETTINGS_CHANGED_EVENT } from '@/atoms/permission-modes'
-import type { AutoWorkingDirectoryProject } from '../../../shared/types'
+import type { AutoWorkingDirectoryCandidate } from '../../../shared/types'
+import { toFolderTree } from './auto-working-directory-tree'
 
 export function AutoWorkingDirectoryFolders({ workspaceId }: { workspaceId: string }) {
   const { t } = useTranslation()
   const [enabled, setEnabled] = useState(false)
   // The decision model is on and can be called: it picks, else the connection's small model
   const [usesJev, setUsesJev] = useState(false)
-  const [projects, setProjects] = useState<AutoWorkingDirectoryProject[]>([])
+  const [candidates, setCandidates] = useState<AutoWorkingDirectoryCandidate[]>([])
   const [workingDirectory, setWorkingDirectory] = useState('')
 
   const load = useCallback(async () => {
     const settings = await window.electronAPI.getWorkspaceSettings(workspaceId)
     if (!settings) return
     setEnabled(settings.autoWorkingDirectory === true)
-    setProjects(settings.autoWorkingDirectoryProjects ?? [])
+    setCandidates(settings.autoWorkingDirectoryCandidates ?? [])
     setWorkingDirectory(settings.workingDirectory ?? '')
   }, [workspaceId])
 
@@ -65,7 +64,7 @@ export function AutoWorkingDirectoryFolders({ workspaceId }: { workspaceId: stri
     setEnabled(checked)
     try {
       await window.electronAPI.updateWorkspaceSetting(workspaceId, 'autoWorkingDirectory', checked)
-      // The server lists the projects only while the switch is on
+      // The server lists the folders only while the switch is on
       await load()
     } catch (error) {
       setEnabled(!checked)
@@ -74,12 +73,6 @@ export function AutoWorkingDirectoryFolders({ workspaceId }: { workspaceId: stri
       })
     }
   }, [workspaceId, load, t])
-
-  const describe = (project: AutoWorkingDirectoryProject): React.ReactNode => {
-    if (!project.description) return <span className="text-warning">{t("settings.workspace.autoWorkingDirectoryNoDescription")}</span>
-    const aliases = project.aliases.length > 0 ? ` ${t("settings.workspace.autoWorkingDirectoryAliases", { aliases: project.aliases.join(', ') })}` : ''
-    return `${project.description}${aliases}`
-  }
 
   return (
     <SettingsSection
@@ -94,15 +87,28 @@ export function AutoWorkingDirectoryFolders({ workspaceId }: { workspaceId: stri
           onCheckedChange={checked => { void handleEnabledChange(checked) }}
           inCard
         />
-        {enabled && workingDirectory && projects.map(project => (
-          <SettingsRow key={project.path} label={<span className="font-mono">{project.path}</span>} description={describe(project)} inCard />
+        {enabled && workingDirectory && toFolderTree(candidates).map(({ item, depth, label }) => (
+          <SettingsRow
+            key={item.path}
+            label={<div style={{ paddingLeft: depth * 16 }}><span className="font-mono" title={item.path}>{label}</span></div>}
+            description={
+              <div style={{ paddingLeft: depth * 16 }}>
+                {item.summary || <span className="text-tertiary">{t("settings.workspace.autoWorkingDirectoryPathOnly")}</span>}
+              </div>
+            }
+            inCard
+          >
+            {item.skills ? (
+              <span className="text-label-sm text-tertiary whitespace-nowrap">{t("settings.workspace.autoWorkingDirectorySkills", { count: item.skills })}</span>
+            ) : null}
+          </SettingsRow>
         ))}
       </SettingsCard>
       {!workingDirectory && (
         <p className="mt-1 text-label-sm text-tertiary">{t("settings.workspace.autoWorkingDirectoryNoRoot")}</p>
       )}
-      {enabled && workingDirectory && projects.length === 0 && (
-        <p className="mt-1 text-label-sm text-tertiary">{t("settings.workspace.autoWorkingDirectoryNoProjects")}</p>
+      {enabled && workingDirectory && candidates.length === 0 && (
+        <p className="mt-1 text-label-sm text-tertiary">{t("settings.workspace.autoWorkingDirectoryNoFolders")}</p>
       )}
     </SettingsSection>
   )

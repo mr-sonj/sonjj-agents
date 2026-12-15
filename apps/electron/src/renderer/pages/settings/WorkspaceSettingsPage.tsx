@@ -520,9 +520,6 @@ export default function WorkspaceSettingsPage() {
         )}
       </SettingsSection>
 
-      {/* Auto working directory: its switch and the folders a session's first message may move to */}
-      <AutoWorkingDirectoryFolders key={activeWorkspaceId} workspaceId={activeWorkspaceId} />
-
       {/* Advanced */}
       <SettingsSection title={t("settings.workspace.advanced")}>
         <SettingsCard>
@@ -556,6 +553,9 @@ export default function WorkspaceSettingsPage() {
           />
         </SettingsCard>
       </SettingsSection>
+
+      {/* Auto working directory, right below Advanced where the working directory is set */}
+      <AutoWorkingDirectoryFolders key={activeWorkspaceId} workspaceId={activeWorkspaceId} />
 
       <ServerDirectoryBrowser
         open={showWdBrowser}

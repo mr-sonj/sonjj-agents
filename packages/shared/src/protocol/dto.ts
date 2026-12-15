@@ -877,20 +877,20 @@ export interface WorkspaceSettings {
   /** Auto working directory switch: a session's first message may pick its project folder */
   autoWorkingDirectory?: boolean
   /**
-   * Auto working directory: the projects found below the working directory (folders with `.agents/`),
-   * sent only while the switch is on (read-only)
+   * Auto working directory: the folders below the working directory holding an AGENTS.md, as the
+   * model sees them, sent only while the switch is on (read-only)
    */
-  autoWorkingDirectoryProjects?: AutoWorkingDirectoryProject[]
+  autoWorkingDirectoryCandidates?: AutoWorkingDirectoryCandidate[]
 }
 
-/** A project auto working directory found: a folder with `.agents/` below the working directory. */
-export interface AutoWorkingDirectoryProject {
+/** A folder auto working directory may move a session to: one holding an AGENTS.md below the working directory. */
+export interface AutoWorkingDirectoryCandidate {
   /** Path below the working directory, with `/` */
   path: string
-  /** `description` in the frontmatter of its AGENTS.md; empty means the folder is never picked */
-  description: string
-  /** `aliases` in that frontmatter */
-  aliases: string[]
+  /** What the model reads about it: `title — description (aliases: …)` from its AGENTS.md frontmatter; empty when it has none */
+  summary: string
+  /** Skills in its `.agents/skills` (folders holding a SKILL.md), or null when it has no such folder */
+  skills: number | null
 }
 
 // ---------------------------------------------------------------------------
