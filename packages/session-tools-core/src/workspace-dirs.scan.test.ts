@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -59,6 +59,23 @@ describe('project skills: a safe look for projects', () => {
     const other = project('x/Library/p');
     expect(find({ homeDir: root })).toEqual([other]);
     expect(find()).toEqual([inHome, other]);
+  });
+
+  it.skipIf(process.platform === 'win32')('never follows a link to the root or a folder above it, and follows one elsewhere', () => {
+    const inner = join(root, 'inner');
+    mkdirSync(join(root, 'beside', '.agents', 'skills'), { recursive: true }); // reachable only through `inner/up`
+    mkdirSync(join(elsewhere, 'linked', '.agents', 'skills'), { recursive: true });
+    mkdirSync(join(inner, 'acme', '.agents', 'skills'), { recursive: true });
+    symlinkSync(inner, join(inner, 'acme', 'self'));
+    symlinkSync(root, join(inner, 'up'));
+    symlinkSync('/', join(inner, 'disk'));
+    symlinkSync(join(elsewhere, 'linked'), join(inner, 'linked'));
+    invalidateProjectSkillDirs();
+    expect(findProjectSkillDirs(inner, { homeDir: elsewhere, log: line => logs.push(line) })).toEqual([
+      join(inner, 'acme', '.agents', 'skills'),
+      join(inner, 'linked', '.agents', 'skills'),
+    ]);
+    expect(logs).toEqual([]);
   });
 
   it('reads at most the given number of entries of a folder', () => {

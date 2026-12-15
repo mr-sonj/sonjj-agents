@@ -62,6 +62,17 @@ export function isDirectorySafe(path: string): boolean {
 }
 
 /**
+ * Safely check if a path is a regular file (follows symlinks; false for pipes, devices, errors).
+ */
+export function isFileSafe(path: string): boolean {
+  try {
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Check if a readdir Dirent is a directory, following a symlink to one.
  */
 export function isDirectoryEntry(parentDir: string, entry: Dirent): boolean {

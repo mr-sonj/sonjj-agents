@@ -17,6 +17,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, symlinkSync } from 'fs';
 import { homedir, tmpdir } from 'os';
 import { join } from 'path';
+import { execFileSync, spawn } from 'child_process';
 import {
   loadAllSkills,
   loadWorkspaceSkills,
@@ -332,6 +333,27 @@ describe('loadWorkspaceSkills', () => {
 
     const slugs = listSkillSlugs(workspaceRoot);
     expect(slugs).toEqual(['symlinked-skill']);
+  });
+});
+
+describe('loadWorkspaceSkills: a SKILL.md that is not a file', () => {
+  it.skipIf(process.platform === 'win32')('skips a pipe or a link to a device without reading it', () => {
+    const skillsDir = join(workspaceRoot, 'skills');
+    createSkill(skillsDir, 'real-skill');
+    const pipe = join(skillsDir, 'pipe', 'SKILL.md');
+    mkdirSync(join(skillsDir, 'pipe'), { recursive: true });
+    execFileSync('mkfifo', [pipe]);
+    mkdirSync(join(skillsDir, 'device'), { recursive: true });
+    symlinkSync('/dev/null', join(skillsDir, 'device', 'SKILL.md'));
+    // Opening the pipe for reading would wait for a writer forever: this one ends such a wait, and the time shows it
+    const valve = spawn('sh', ['-c', 'sleep 3; : > "$0"', pipe], { stdio: 'ignore' });
+    const started = Date.now();
+    try {
+      expect(loadWorkspaceSkills(workspaceRoot).map(skill => skill.slug)).toEqual(['real-skill']);
+      expect(Date.now() - started).toBeLessThan(2_000);
+    } finally {
+      valve.kill();
+    }
   });
 });
 

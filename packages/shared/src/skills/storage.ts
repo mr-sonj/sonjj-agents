@@ -24,7 +24,7 @@ import {
   needsIconDownload,
   isIconUrl,
 } from '../utils/icon.ts';
-import { isDirectorySafe, isDirectoryEntry } from '../utils/files.ts';
+import { isDirectorySafe, isDirectoryEntry, isFileSafe } from '../utils/files.ts';
 
 // ============================================================
 // Agent Skills Paths (Issue #171)
@@ -114,8 +114,8 @@ function loadSkillFromDir(skillsDir: string, slug: string, source: SkillSource):
     return null;
   }
 
-  // Check SKILL.md exists
-  if (!existsSync(skillFile)) {
+  // Check SKILL.md is a file: a link to a pipe or a device (/dev/zero) would block or never end
+  if (!isFileSafe(skillFile)) {
     return null;
   }
 

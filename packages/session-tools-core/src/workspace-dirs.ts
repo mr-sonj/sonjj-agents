@@ -12,7 +12,7 @@
 
 import { opendirSync, readFileSync, realpathSync, statSync, type Dir, type Dirent } from 'node:fs';
 import { homedir } from 'node:os';
-import { isAbsolute, join, relative, resolve } from 'node:path';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 interface WorkspaceDirs {
   /** Identity of config.json when it was read; an edit or an atomic replace changes it. */
@@ -142,6 +142,12 @@ export function resolveExtraSkillDirs(workspaceRootPath: string): string[] {
   });
 }
 
+/** `child` is `parent` or below it. */
+function contains(parent: string, child: string): boolean {
+  const rel = relative(parent, child);
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
+}
+
 /** The folder's real path, or null when it is not an existing folder */
 function realDirectory(path: string): string | null {
   try {
@@ -212,7 +218,7 @@ export interface ProjectScanOptions {
  * The `.agents/skills` folders of the projects below `root`: folders holding a `.agents` folder
  * (the root's own does not count), at most `MAX_PROJECT_DEPTH` levels down, sorted by path below
  * the root. Never looks into the folders `isSkippedProjectFolder` names or the home folder's
- * `Library`, follows links to folders once, reads at most `MAX_FOLDER_ENTRIES` entries of a folder,
+ * `Library`, follows links to folders once (never one to the root or above it), reads at most `MAX_FOLDER_ENTRIES` entries of a folder,
  * and stops after `MAX_SCANNED_FOLDERS` folders or `PROJECT_SCAN_BUDGET_MS`, keeping what it found.
  * Found again after `PROJECT_SCAN_TTL_MS`.
  */
@@ -226,7 +232,8 @@ export function findProjectSkillDirs(root: string, options: ProjectScanOptions =
   const budget = options.budgetMs ?? PROJECT_SCAN_BUDGET_MS;
   const started = now();
   const found: string[] = [];
-  const seen = new Set([realDirectory(top) ?? top]);
+  const realTop = realDirectory(top) ?? top;
+  const seen = new Set([realTop]);
   let level = [{ path: top, entries: readFolderEntries(top) }];
   let scanned = 0;
   let stoppedAfter = '';
@@ -237,7 +244,8 @@ export function findProjectSkillDirs(root: string, options: ProjectScanOptions =
         if (isSkippedProjectFolder(entry.name) || (entry.name === 'Library' && parent.path === home) || !isFolderEntry(parent.path, entry)) continue;
         const path = join(parent.path, entry.name);
         const real = realDirectory(path);
-        if (!real || seen.has(real)) continue;
+        // A link to the root or a folder above it would take the look out of the root (`up -> /`)
+        if (!real || seen.has(real) || contains(real, realTop)) continue;
         if (scanned >= MAX_SCANNED_FOLDERS) {
           stoppedAfter = `${MAX_SCANNED_FOLDERS} folders`;
           break scan;
