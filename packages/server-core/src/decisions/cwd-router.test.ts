@@ -16,6 +16,7 @@ import {
   MAX_CANDIDATES,
   MAX_CONTENT_NAMES,
   MAX_FOLDER_DEPTH,
+  MINI_ROUTE_FROM_ROOT_AT,
   MESSAGE_MAX_CHARS,
   SCAN_TTL_MS,
   buildCwdRouterRequest,
@@ -804,8 +805,10 @@ describe('cwd router', () => {
       expect(parseMiniModelAnswer('old site 2 75', spaced)).toEqual({ key: 'old site 2', confidence: 0.75 })
     })
 
-    it('moves only when the small model is sure: 70, or 50 for a folder the message names; else the root', async () => {
+    it('moves only when the small model is sure: 85, or 50 for a folder the message names; else the root', async () => {
+      expect(MINI_ROUTE_FROM_ROOT_AT).toBe(0.85)
       expect(await route('when should we plant tomatoes?', '', withMini('projects/garden 85'))).toMatchObject({ action: 'route', reason: 'model', via: 'mini_model', to: 'projects/garden', confidence: 0.85 })
+      expect(await route('when should we plant tomatoes?', '', withMini('projects/garden 80'))).toMatchObject({ action: 'stay', rule: 'below_threshold', via: 'mini_model', to: 'projects/garden', confidence: 0.8 })
       expect(await route('when should we plant tomatoes?', '', withMini('projects/garden 60'))).toMatchObject({ action: 'stay', rule: 'below_threshold', via: 'mini_model', to: 'projects/garden', confidence: 0.6 })
       expect(await route('when should we plant tomatoes?', '', withMini('projects/garden 30'))).toMatchObject({ action: 'stay', rule: 'low_confidence', to: 'projects/garden', confidence: 0.3 })
       expect(await route('plan the garden beds', '', withMini('projects/garden 60'))).toMatchObject({ action: 'route', reason: 'name', to: 'projects/garden', confidence: 0.6 })

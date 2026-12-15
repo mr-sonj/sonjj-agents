@@ -14,9 +14,9 @@
  * `findAgentsFolders`, `folderCandidates`). A path in the message or an attachment settles it
  * without a model. Otherwise a model picks: the decision model (Jev) when the decision layer is on
  * (which folder is the message about), else the session connection's small model (`askMiniModel`),
- * which answers with one folder key and how sure it is (0–100). Either needs `ROUTE_FROM_ROOT_AT`;
- * a folder whose name or alias the message names needs less (`MIN_TARGET_CONFIDENCE`), but a name
- * never picks on its own. Only
+ * which answers with one folder key and how sure it is (0–100). They need `ROUTE_FROM_ROOT_AT` and
+ * `MINI_ROUTE_FROM_ROOT_AT`; a folder whose name or alias the message names needs less
+ * (`MIN_TARGET_CONFIDENCE`), but a name never picks on its own. Only
  * paths relative to the root reach either provider.
  *
  * SessionManager decides when this runs and applies the result; apart from reading the folders
@@ -32,8 +32,15 @@ import type { WorkingDirectoryOrigin } from '@craft-agent/shared/sessions'
 import { isValidWorkingDirectory } from '../utils/path-validation'
 import { FOREGROUND_MAX_DEADLINE_MS, openDecisionPoint, recordDecisionOutcome, type DecisionPointDeps } from './decision-point'
 
-/** A model's pick (the decision model's, or the small model's when it gives a number) needs this much confidence without a hard signal. */
+/** The decision model's pick needs this much confidence without a hard signal. */
 export const ROUTE_FROM_ROOT_AT = 0.7
+/**
+ * The small model's pick needs this much (the number it replies with, as 0–1) without a hard signal.
+ * Higher than the decision model's: a small model's own number runs high (measured 2026-12-15: it
+ * said 85–95 for most wrong picks too; 0.85 kept ~4 of 180 chats out of another project for ~3 right
+ * picks kept at the root).
+ */
+export const MINI_ROUTE_FROM_ROOT_AT = 0.85
 /** Below this the model's pick never moves the session. */
 export const MIN_TARGET_CONFIDENCE = 0.5
 
@@ -166,7 +173,7 @@ export type CwdStayRule =
   | 'no_answer'       // no (usable) answer from the model
   | 'stay_or_unclear' // the model picked `stay` or `unclear`
   | 'low_confidence'  // the pick is below MIN_TARGET_CONFIDENCE
-  | 'below_threshold' // the pick is below ROUTE_FROM_ROOT_AT
+  | 'below_threshold' // the pick is below ROUTE_FROM_ROOT_AT (MINI_ROUTE_FROM_ROOT_AT for the small model)
   | 'invalid_target'  // the target is not a usable directory
   | 'already_there'   // the session is in the picked folder already
 
@@ -982,9 +989,9 @@ export function parseMiniModelAnswer(text: string | null | undefined, options: r
 }
 
 /**
- * Apply the route rules to the small model's pick. With a number it needs the decision model's
- * confidence (`ROUTE_FROM_ROOT_AT`, `MIN_TARGET_CONFIDENCE` for a folder the message names); a pick
- * without one is taken. `named`: candidates named in the message.
+ * Apply the route rules to the small model's pick. With a number it needs `MINI_ROUTE_FROM_ROOT_AT`
+ * (`MIN_TARGET_CONFIDENCE` for a folder the message names); a pick without one is taken. `named`:
+ * candidates named in the message.
  */
 export function judgeMiniModelAnswer(
   ctx: CwdRouteContext,
@@ -1002,7 +1009,7 @@ export function judgeMiniModelAnswer(
   const reason = hit ?? 'model'
   const picked = { ...pickedLabel(ctx, target), via, ...sure }
   if (confidence !== undefined && confidence < MIN_TARGET_CONFIDENCE) return stay(ctx, reason, 'low_confidence', picked)
-  if (confidence !== undefined && !hit && confidence < ROUTE_FROM_ROOT_AT) return stay(ctx, reason, 'below_threshold', picked)
+  if (confidence !== undefined && !hit && confidence < MINI_ROUTE_FROM_ROOT_AT) return stay(ctx, reason, 'below_threshold', picked)
   if (!ctx.isValid(target.path)) return stay(ctx, reason, 'invalid_target', picked)
   return { action: 'route', target: target.path, reason, from: ctx.from, ...picked }
 }
