@@ -15,7 +15,7 @@ import type { SessionToolContext } from '../context.ts';
 import type { ToolResult } from '../types.ts';
 import { errorResponse } from '../response.ts';
 import { resolveSessionWorkingDirectory } from '../source-helpers.ts';
-import { resolveExtraSkillDirs, resolveSkillsDir } from '../workspace-dirs.ts';
+import { resolveExtraSkillDirGroups, resolveSkillsDir } from '../workspace-dirs.ts';
 import {
   validateSlug,
   validateSkillContent,
@@ -32,17 +32,20 @@ export interface SkillValidateArgs {
  * 2. Workspace: {workspace}/skills/{slug}/SKILL.md, or the custom skillsDirectory
  * 3. Extra: each folder from extraSkillDirs, in the order listed
  * 4. Global: ~/.agents/skills/{slug}/SKILL.md
+ * 5. Extra: each project found below the working directory (scanProjectSkills), by path
  */
 function skillMdCandidates(
   ctx: SessionToolContext,
   slug: string,
   workingDirectory: string | undefined
 ): Array<{ path: string; tier: string }> {
+  const { listed, found } = resolveExtraSkillDirGroups(ctx.workspacePath);
   const dirs: Array<{ dir: string; tier: string }> = [
     ...(workingDirectory ? [{ dir: join(workingDirectory, '.agents', 'skills'), tier: 'project' }] : []),
     { dir: resolveSkillsDir(ctx.workspacePath), tier: 'workspace' },
-    ...resolveExtraSkillDirs(ctx.workspacePath).map(dir => ({ dir, tier: 'extra' })),
+    ...listed.map(dir => ({ dir, tier: 'extra' })),
     { dir: join(homedir(), '.agents', 'skills'), tier: 'global' },
+    ...found.map(dir => ({ dir, tier: 'extra' })),
   ];
   return dirs.map(({ dir, tier }) => ({ path: join(dir, slug, 'SKILL.md'), tier }));
 }

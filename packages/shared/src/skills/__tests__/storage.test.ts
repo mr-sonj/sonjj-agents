@@ -14,7 +14,7 @@
  * baseline count and validating relative to it.
  */
 import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, symlinkSync } from 'fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, symlinkSync, readdirSync } from 'fs';
 import { homedir, tmpdir } from 'os';
 import { join } from 'path';
 import { execFileSync, spawn } from 'child_process';
@@ -737,5 +737,39 @@ describe('extra skill folders', () => {
     // The working directory's own skills load as the project level, for sessions there
     expect(loadSkillBySlug(workspaceRoot, `${PREFIX}own`)).toBeNull();
     expect(loadSkillBySlug(workspaceRoot, `${PREFIX}own`, mind)?.source).toBe('project');
+  });
+
+  it('never lets a project found replace a global skill (one of the real ~/.agents/skills, when it has one)', () => {
+    let slug: string | undefined;
+    try {
+      slug = readdirSync(REAL_GLOBAL_SKILLS_DIR).find(name => loadSkillBySlug(workspaceRoot, name)?.source === 'global');
+    } catch {
+      // No global skills folder
+    }
+    if (!slug) return;
+    const mind = join(tempDir, 'mind');
+    createSkill(join(mind, 'clone', '.agents', 'skills'), slug, { name: 'From the clone' });
+    writeFileSync(join(workspaceRoot, 'config.json'), JSON.stringify({ defaults: { workingDirectory: mind, scanProjectSkills: true } }));
+    invalidateProjectSkillDirs();
+
+    expect(loadAllSkills(workspaceRoot).find(s => s.slug === slug)?.source).toBe('global');
+    expect(loadSkillBySlug(workspaceRoot, slug)?.source).toBe('global');
+  });
+
+  it('never lets a project found replace a skill of any other level, a listed folder\'s included', () => {
+    const mind = join(tempDir, 'mind');
+    const team = join(tempDir, 'team');
+    const clone = join(mind, 'clone', '.agents', 'skills');
+    createSkill(clone, `${PREFIX}listed`, { name: 'From the clone' });
+    createSkill(clone, `${PREFIX}ws`, { name: 'From the clone' });
+    createSkill(clone, `${PREFIX}new`, { name: 'From the clone' });
+    createSkill(team, `${PREFIX}listed`, { name: 'Listed' });
+    createSkill(join(workspaceRoot, 'skills'), `${PREFIX}ws`, { name: 'Workspace' });
+    writeFileSync(join(workspaceRoot, 'config.json'), JSON.stringify({ defaults: { workingDirectory: mind, scanProjectSkills: true, extraSkillDirs: [team] } }));
+    invalidateProjectSkillDirs();
+
+    const names = Object.fromEntries(loadAllSkills(workspaceRoot).filter(s => s.slug.startsWith(PREFIX)).map(s => [s.slug, s.metadata.name]));
+    expect(names).toEqual({ [`${PREFIX}listed`]: 'Listed', [`${PREFIX}ws`]: 'Workspace', [`${PREFIX}new`]: 'From the clone' });
+    for (const [slug, name] of Object.entries(names)) expect(loadSkillBySlug(workspaceRoot, slug)?.metadata.name).toBe(name);
   });
 });

@@ -11,7 +11,7 @@ import { isDecisionFeatureActive } from '../decisions/resolve.ts';
 import { APP_VERSION } from '../version/index.ts';
 import { readPluginName } from '../utils/workspace.ts';
 import { formatBytes } from '../utils/binary-detection.ts';
-import { getWorkspaceSourcesPath, getWorkspaceSkillsPath, getWorkspaceExtraSkillsPaths } from '../workspaces/storage.ts';
+import { getWorkspaceSourcesPath, getWorkspaceSkillsPath, getWorkspaceExtraSkillsPathGroups } from '../workspaces/storage.ts';
 import os from 'os';
 import type { ProjectPromptContext } from '../projects/types.ts';
 import type { AgentProfile } from '@craft-agent/session-tools-core';
@@ -845,10 +845,15 @@ function getCraftAssistantPrompt(workspaceRootPath?: string, backendName: string
   const skillsPath = workspaceRootPath
     ? getWorkspaceSkillsPath(workspaceRootPath)
     : `${workspacePath}/skills`;
-  // Extra skill folders (extraSkillDirs), one line each between workspace and global
-  const extraSkillLines = (workspaceRootPath ? getWorkspaceExtraSkillsPaths(workspaceRootPath) : [])
+  // Extra skill folders (extraSkillDirs), one line each between workspace and global; the projects
+  // found below the working directory (scanProjectSkills) in one line after global, not one per project
+  const extraSkillDirs = workspaceRootPath ? getWorkspaceExtraSkillsPathGroups(workspaceRootPath) : null;
+  const extraSkillLines = (extraSkillDirs?.listed ?? [])
     .map(dir => `- Extra: \`${dir}/{slug}/SKILL.md\`\n`)
     .join('');
+  const foundSkillsLine = extraSkillDirs?.found.length && extraSkillDirs.projectsRoot
+    ? `\n- Projects below \`${extraSkillDirs.projectsRoot}\` (${extraSkillDirs.found.length} with skills): \`{project}/.agents/skills/{slug}/SKILL.md\`, only names no level above has`
+    : '';
 
   // Read the SDK plugin name from .claude-plugin/plugin.json — this is what the SDK
   // uses to resolve skills. Falls back to basename for backwards compatibility.
@@ -914,7 +919,7 @@ Skills are reusable instruction sets that teach you specialized behaviors. Each 
 Skills are stored at these levels (highest priority first):
 - Project: \`{projectRoot}/.agents/skills/{slug}/SKILL.md\`
 - Workspace: \`${skillsPath}/{slug}/SKILL.md\`
-${extraSkillLines}- Global: \`~/.agents/skills/{slug}/SKILL.md\`
+${extraSkillLines}- Global: \`~/.agents/skills/{slug}/SKILL.md\`${foundSkillsLine}
 
 Create new skills in \`${skillsPath}/{slug}/\` unless the user asks for a project or global skill.
 

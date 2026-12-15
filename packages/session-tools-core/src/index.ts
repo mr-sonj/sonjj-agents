@@ -87,6 +87,7 @@ export {
   resolveSourcesDir,
   resolveSkillsDir,
   resolveExtraSkillDirs,
+  resolveExtraSkillDirGroups,
   expandWorkspaceDirPath,
   findProjectSkillDirs,
   invalidateProjectSkillDirs,

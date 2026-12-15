@@ -22,6 +22,7 @@ export {
   getWorkspaceSessionsPath,
   getWorkspaceSkillsPath,
   getWorkspaceExtraSkillsPaths,
+  getWorkspaceExtraSkillsPathGroups,
   getExtraSkillsPath,
   findProjectSkillsPaths,
   // Config operations

@@ -35,8 +35,9 @@ When a skill is invoked (e.g., `[skill:commit]`), it is resolved using the follo
 
 1. **Project Skill** - `{projectRoot}/.agents/skills/commit/SKILL.md` in the session's working directory.
 2. **Workspace Skill** - `{skills-directory}/commit/SKILL.md`, the workspace skills directory.
-3. **Extra Skill** - `{extra-folder}/commit/SKILL.md` in a folder from the workspace's `extraSkillDirs`, then in the projects' `.agents/skills` folders when `scanProjectSkills` is on; the first folder wins.
+3. **Extra Skill** - `{extra-folder}/commit/SKILL.md` in a folder from the workspace's `extraSkillDirs`; the first folder listed wins.
 4. **Global Skill** - `~/.agents/skills/commit/SKILL.md` shared across all projects.
+5. **Project found** - `{project}/.agents/skills/commit/SKILL.md` in a project below the working directory, when `scanProjectSkills` is on: only for a name no level above has, the first project by path winning.
 
 This allows you to:
 - **Override behaviors** - Create a project or workspace skill with the same slug to replace global/default behavior
@@ -97,14 +98,16 @@ no list to keep:
 - A project is a folder below the working directory holding a `.agents/` folder; its skills are in
   `.agents/skills/`. The working directory's own `.agents/skills` is not one of them (it loads as the
   project level for sessions there; list it in `extraSkillDirs` to have it everywhere).
-- Projects are found at most 4 levels down; links to folders are followed once. The look never goes
+- Projects are found at most 4 levels down; links to folders are followed once, never one to the
+  working directory or a folder above it. The look never goes
   into folders starting with `.` or `_` (`.obsidian`, `.git`, `_archive`), package and build folders
   (`node_modules`, `vendor`, `Pods`, `build`, `dist`, `out`, `target`, `coverage`, `venv`,
   `site-packages`, any case), macOS packages (names ending in `.app`, `.photoslibrary`, …) or the home
   folder's own `Library`. It reads at most 2000 entries of a folder and stops after 2000 folders or
   250 ms, keeping what it found, so a working directory such as the home folder stays quick.
-- Their folders come after those listed in `extraSkillDirs`, in path order, so a skill name found in
-  two projects loads from the first. Settings > Workspace > Project skills shows how many were found
+- Their skills rank below every other level, global included: a project (a cloned repo too) only adds
+  names, it never replaces a skill of yours with the same name. A name found in two projects loads from
+  the first by path. A `SKILL.md` that is not a regular file (a pipe, a link to a device) is skipped. Settings > Workspace > Project skills shows how many were found
   and lists them on a click: they are found, not added to `extraSkillDirs`.
 - A new project's skills are picked up within a few minutes; its folder is watched for changes once
   the setting changes or the app (or server) restarts.

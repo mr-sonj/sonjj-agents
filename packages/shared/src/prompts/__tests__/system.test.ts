@@ -480,6 +480,31 @@ describe('workspace skills/sources folders', () => {
     }
   })
 
+  it('names the projects found below the working directory in one line after global, not one per project', async () => {
+    // Imported here, not at the top: other branches of this fork add imports there
+    const { invalidateProjectSkillDirs } = await import('@craft-agent/session-tools-core/workspace-dirs')
+    const base = mkdtempSync(join(tmpdir(), 'prompt-found-dirs-'))
+    try {
+      const workspace = join(base, 'workspace')
+      const mind = join(base, 'mind')
+      for (const project of ['acme', 'garden']) mkdirSync(join(mind, project, '.agents', 'skills'), { recursive: true })
+      mkdirSync(workspace, { recursive: true })
+      writeFileSync(join(workspace, 'config.json'), JSON.stringify({ defaults: { workingDirectory: mind, scanProjectSkills: true } }))
+      invalidateProjectSkillDirs()
+
+      const prompt = getSystemPrompt(undefined, undefined, workspace, workspace)
+
+      const global = prompt.indexOf('- Global: `~/.agents/skills/{slug}/SKILL.md`')
+      const found = prompt.indexOf(`- Projects below \`${mind}\` (2 with skills): \`{project}/.agents/skills/{slug}/SKILL.md\`, only names no level above has`)
+      expect(found).toBeGreaterThan(global)
+      expect(prompt).not.toContain('- Extra:')
+      expect(prompt).not.toContain(join(mind, 'acme'))
+    } finally {
+      rmSync(base, { recursive: true, force: true })
+      invalidateProjectSkillDirs()
+    }
+  })
+
   it('has no extra skill folder line when none are configured', () => {
     const prompt = getSystemPrompt(undefined, undefined, '/tmp/workspace', '/tmp/workspace')
     expect(prompt).not.toContain('- Extra:')

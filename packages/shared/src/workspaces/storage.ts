@@ -25,6 +25,7 @@ import {
   expandWorkspaceDirPath,
   findProjectSkillDirs,
   invalidateProjectSkillDirs,
+  resolveExtraSkillDirGroups,
   resolveExtraSkillDirs,
   resolveSkillsDir,
   resolveSourcesDir,
@@ -122,6 +123,16 @@ export function getWorkspaceSkillsPath(rootPath: string): string {
  */
 export function getWorkspaceExtraSkillsPaths(rootPath: string): string[] {
   return resolveExtraSkillDirs(rootPath);
+}
+
+/**
+ * The extra skill folders by where they come from: `listed` (`extraSkillDirs`, ranked above the
+ * global skills) and `found` (`scanProjectSkills`, ranked below every other level), with the
+ * working directory the projects were looked for in.
+ * @param rootPath - Absolute path to workspace root folder
+ */
+export function getWorkspaceExtraSkillsPathGroups(rootPath: string) {
+  return resolveExtraSkillDirGroups(rootPath);
 }
 
 /**

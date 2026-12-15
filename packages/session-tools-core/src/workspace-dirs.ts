@@ -116,30 +116,46 @@ export function resolveSkillsDir(workspaceRootPath: string): string {
   return readWorkspaceDirs(workspaceRootPath)?.skillsDirectory ?? join(workspaceRootPath, 'skills');
 }
 
+/** The workspace's extra skill folders, by where they come from (see `resolveExtraSkillDirGroups`). */
+export interface ExtraSkillDirGroups {
+  /** Listed in `extraSkillDirs`, in that order: they rank above the global skills. */
+  listed: string[];
+  /** Found with `scanProjectSkills` below `projectsRoot`, by path: they rank below every other level. */
+  found: string[];
+  /** The working directory the projects are looked for in, or null without `scanProjectSkills`. */
+  projectsRoot: string | null;
+}
+
 /**
- * The workspace's extra skill folders: those listed in `extraSkillDirs`, in that order, then,
- * with `scanProjectSkills`, the `.agents/skills` folders of the projects below the working
- * directory (see `findProjectSkillDirs`). Each folder once even when reached through a symlink;
- * folders that do not exist are skipped, and so are the workspace skills folder and
- * ~/.agents/skills, which load as their own levels.
+ * The workspace's extra skill folders: those listed in `extraSkillDirs`, in that order, and, with
+ * `scanProjectSkills`, the `.agents/skills` folders of the projects below the working directory (see
+ * `findProjectSkillDirs`). Each folder once even when reached through a symlink (a listed one first);
+ * folders that do not exist are skipped, and so are the workspace skills folder and ~/.agents/skills,
+ * which load as their own levels.
  */
-export function resolveExtraSkillDirs(workspaceRootPath: string): string[] {
+export function resolveExtraSkillDirGroups(workspaceRootPath: string): ExtraSkillDirGroups {
   const config = readWorkspaceDirs(workspaceRootPath);
-  const dirs = [
-    ...(config?.extraSkillDirs ?? []),
-    ...(config?.projectsRoot ? findProjectSkillDirs(config.projectsRoot) : []),
-  ];
-  if (dirs.length === 0) return [];
+  const projectsRoot = config?.projectsRoot ?? null;
+  const listed = config?.extraSkillDirs ?? [];
+  const found = projectsRoot ? findProjectSkillDirs(projectsRoot) : [];
+  if (listed.length === 0 && found.length === 0) return { listed: [], found: [], projectsRoot };
 
   const seen = new Set(
     [resolveSkillsDir(workspaceRootPath), join(homedir(), '.agents', 'skills')].map(realDirectory),
   );
-  return dirs.filter(dir => {
+  const keep = (dir: string) => {
     const real = realDirectory(dir);
     if (real === null || seen.has(real)) return false;
     seen.add(real);
     return true;
-  });
+  };
+  return { listed: listed.filter(keep), found: found.filter(keep), projectsRoot };
+}
+
+/** Every extra skill folder (`resolveExtraSkillDirGroups`): the listed ones, then the ones found. */
+export function resolveExtraSkillDirs(workspaceRootPath: string): string[] {
+  const { listed, found } = resolveExtraSkillDirGroups(workspaceRootPath);
+  return [...listed, ...found];
 }
 
 /** `child` is `parent` or below it. */

@@ -16,7 +16,7 @@ import { homedir } from 'os';
 import { join } from 'path';
 import matter from 'gray-matter';
 import type { LoadedSkill, SkillMetadata, SkillSource } from './types.ts';
-import { getWorkspaceExtraSkillsPaths, getWorkspaceSkillsPath } from '../workspaces/storage.ts';
+import { getWorkspaceExtraSkillsPathGroups, getWorkspaceSkillsPath } from '../workspaces/storage.ts';
 import {
   validateIconValue,
   findIconFile,
@@ -207,8 +207,10 @@ export function invalidateSkillsCache(): void {
 /**
  * Load all skills from all sources (global, extra, workspace, project)
  * Skills with the same slug are overridden by higher-priority sources.
- * Priority: global (lowest) < extra < workspace < project (highest).
- * Among the extra folders (`extraSkillDirs`), the first one listed wins.
+ * Priority: projects found (lowest) < global < extra < workspace < project (highest).
+ * Among the extra folders (`extraSkillDirs`), the first one listed wins. The skills of the projects
+ * found below the working directory (`scanProjectSkills`) only add names no other level has, so a
+ * project, a cloned one too, never replaces the user's own skill; the first project by path wins.
  *
  * Results are cached per (workspaceRoot, projectRoot) pair. Call
  * invalidateSkillsCache() on working directory changes or skill file events.
@@ -232,10 +234,20 @@ export function loadAllSkills(workspaceRoot: string, projectRoot?: string): Load
   }
 
   // 2. Extra skill folders: the first folder listed wins a slug, so later copies are not read
+  const { listed, found } = getWorkspaceExtraSkillsPathGroups(workspaceRoot);
   const extraSlugs = new Set<string>();
-  for (const dir of getWorkspaceExtraSkillsPaths(workspaceRoot)) {
+  for (const dir of listed) {
     for (const skill of loadSkillsFromDir(dir, 'extra', extraSlugs)) {
       extraSlugs.add(skill.slug);
+      skillsBySlug.set(skill.slug, skill);
+    }
+  }
+
+  // Projects found below the working directory: only names no level above holds, the first project winning
+  const taken = new Set(skillsBySlug.keys());
+  for (const dir of found) {
+    for (const skill of loadSkillsFromDir(dir, 'extra', taken)) {
+      taken.add(skill.slug);
       skillsBySlug.set(skill.slug, skill);
     }
   }
@@ -259,7 +271,7 @@ export function loadAllSkills(workspaceRoot: string, projectRoot?: string): Load
 }
 
 /**
- * Load a single skill by slug from all sources (project > workspace > extra > global).
+ * Load a single skill by slug from all sources (project > workspace > extra > global > projects found).
  * Unlike loadAllSkills(), this only reads the specific slug directory — O(1) not O(N).
  *
  * @param workspaceRoot - Absolute path to workspace root
@@ -279,13 +291,22 @@ export function loadSkillBySlug(workspaceRoot: string, slug: string, projectRoot
   if (workspaceSkill) return workspaceSkill;
 
   // Then the extra folders, in the order listed
-  for (const dir of getWorkspaceExtraSkillsPaths(workspaceRoot)) {
+  const { listed, found } = getWorkspaceExtraSkillsPathGroups(workspaceRoot);
+  for (const dir of listed) {
     const extraSkill = loadSkillFromDir(dir, slug, 'extra');
     if (extraSkill) return extraSkill;
   }
 
-  // Lowest priority: global
-  return loadSkillFromDir(GLOBAL_AGENT_SKILLS_DIR, slug, 'global');
+  // Then global
+  const globalSkill = loadSkillFromDir(GLOBAL_AGENT_SKILLS_DIR, slug, 'global');
+  if (globalSkill) return globalSkill;
+
+  // Lowest priority: the projects found below the working directory, by path
+  for (const dir of found) {
+    const projectSkill = loadSkillFromDir(dir, slug, 'extra');
+    if (projectSkill) return projectSkill;
+  }
+  return null;
 }
 
 /**
