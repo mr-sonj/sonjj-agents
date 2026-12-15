@@ -60,7 +60,11 @@ aliases: [acme, storefront]
 How the folders are found, so a big root (the home folder, a vault) stays quick:
 
 - At most 4 levels below the root; the root's own `AGENTS.md` does not count. A folder found is looked into too (it may
-  hold others). Links to folders are followed once.
+  hold others). Links to folders are followed once, never one to the root or a folder above it.
+- Only the first 16 KB of an `AGENTS.md` is read, and only when it is a regular file (a pipe or a link to a device is
+  offered by its path alone).
+- Every folder below the root is offered, cloned repositories included, and its frontmatter goes to the model as
+  written: point the root at folders the user trusts (a work folder, a vault), not at a downloads folder.
 - Never looked into: folders starting with `.` or `_` (`.obsidian`, `.git`, `.venv`, `__pycache__`, `_archive`),
   package and build folders (`node_modules`, `bower_components`, `jspm_packages`, `vendor`, `Pods`, `Carthage`,
   `DerivedData`, `build`, `dist`, `out`, `target`, `coverage`, `venv`, `site-packages`, any case), macOS packages
