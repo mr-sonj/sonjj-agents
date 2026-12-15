@@ -1757,7 +1757,7 @@
   "settings.workspace.projectSkillsFound_other": "Talált készségmappák: {{count}}",
   "settings.workspace.renameWorkspace": "Munkaterület átnevezése",
   "settings.workspace.scanProjectSkills": "A munkamappán belüli mappák készségeinek betöltése",
-  "settings.workspace.scanProjectSkillsDesc": "Olyan mappák, amelyekben van .agents/skills mappa, legfeljebb 4 szint mélyen, a munkamappa kivételével. Rejtett, csomag- és build-mappákba (.obsidian, node_modules, dist, …) sosem néz bele. Ha két mappában azonos nevű készség van, a „További készségmappák” listában szereplő mappa az elsődleges.",
+  "settings.workspace.scanProjectSkillsDesc": "Olyan mappák, amelyekben van .agents/skills mappa, legfeljebb 4 szint mélyen, a munkamappa kivételével. Rejtett, csomag- és build-mappákba (.obsidian, node_modules, dist, …) sosem néz bele. Az itt talált készség csak új nevet ad hozzá: a saját, azonos nevű készséged (Workspace, globális, „További készségmappák”) mindig elsőbbséget élvez. A klónozott projektek is számítanak, ezért csak megbízható mappához kapcsold be.",
   "settings.workspace.scanProjectSkillsNoRoot": "Előbb állítsd be a Speciális részben a munkamappát: abban keresi a projekteket.",
   "settings.workspace.scanProjectSkillsNone": "A munkamappán belül nincs .agents/skills mappát tartalmazó mappa.",
   "settings.workspace.skillsDirectory": "Készségek könyvtára",

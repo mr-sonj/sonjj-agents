@@ -1757,7 +1757,7 @@
   "settings.workspace.projectSkillsFound_other": "{{count}} skills folders found",
   "settings.workspace.renameWorkspace": "Rename workspace",
   "settings.workspace.scanProjectSkills": "Load the skills of the folders below the working directory",
-  "settings.workspace.scanProjectSkillsDesc": "Folders with a .agents/skills folder, at most 4 levels down, not the working directory itself. Hidden, package and build folders (.obsidian, node_modules, dist, …) are never looked into. When two folders have a skill with the same name, a folder in Extra Skill Folders comes first.",
+  "settings.workspace.scanProjectSkillsDesc": "Folders with a .agents/skills folder, at most 4 levels down, not the working directory itself. Hidden, package and build folders (.obsidian, node_modules, dist, …) are never looked into. A skill found here only adds a name: one of your own with the same name (Workspace, global, Extra Skill Folders) always wins. Cloned projects count too, so turn this on for a folder you trust.",
   "settings.workspace.scanProjectSkillsNoRoot": "Set the working directory under Advanced first: the projects are looked for in it.",
   "settings.workspace.scanProjectSkillsNone": "No folder with a .agents/skills folder was found below the working directory.",
   "settings.workspace.skillsDirectory": "Skills Directory",

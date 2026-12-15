@@ -1757,7 +1757,7 @@
   "settings.workspace.projectSkillsFound_other": "{{count}} Skill-Ordner gefunden",
   "settings.workspace.renameWorkspace": "Workspace umbenennen",
   "settings.workspace.scanProjectSkills": "Skills der Ordner unterhalb des Arbeitsverzeichnisses laden",
-  "settings.workspace.scanProjectSkillsDesc": "Ordner mit einem .agents/skills-Ordner, höchstens 4 Ebenen tief, nicht das Arbeitsverzeichnis selbst. Versteckte, Paket- und Build-Ordner (.obsidian, node_modules, dist, …) werden nie durchsucht. Haben zwei Ordner einen Skill mit demselben Namen, hat ein Ordner aus „Zusätzliche Skill-Ordner“ Vorrang.",
+  "settings.workspace.scanProjectSkillsDesc": "Ordner mit einem .agents/skills-Ordner, höchstens 4 Ebenen tief, nicht das Arbeitsverzeichnis selbst. Versteckte, Paket- und Build-Ordner (.obsidian, node_modules, dist, …) werden nie durchsucht. Ein hier gefundener Skill ergänzt nur Namen: Ein eigener Skill mit demselben Namen (Workspace, global, „Zusätzliche Skill-Ordner“) hat immer Vorrang. Auch geklonte Projekte zählen, aktivieren Sie dies also nur für einen Ordner, dem Sie vertrauen.",
   "settings.workspace.scanProjectSkillsNoRoot": "Lege zuerst unter „Erweitert“ das Arbeitsverzeichnis fest: Darin wird nach Projekten gesucht.",
   "settings.workspace.scanProjectSkillsNone": "Unterhalb des Arbeitsverzeichnisses wurde kein Ordner mit einem .agents/skills-Ordner gefunden.",
   "settings.workspace.skillsDirectory": "Skill-Verzeichnis",

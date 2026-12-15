@@ -1757,7 +1757,7 @@
   "settings.workspace.projectSkillsFound_other": "{{count}} carpetas de skills encontradas",
   "settings.workspace.renameWorkspace": "Renombrar Workspace",
   "settings.workspace.scanProjectSkills": "Cargar los skills de las carpetas dentro del directorio de trabajo",
-  "settings.workspace.scanProjectSkillsDesc": "Carpetas con una carpeta .agents/skills, hasta 4 niveles de profundidad, sin contar el propio directorio de trabajo. Nunca se revisan carpetas ocultas, de paquetes ni de compilación (.obsidian, node_modules, dist, …). Si dos carpetas tienen un skill con el mismo nombre, tiene prioridad una carpeta de «Carpetas de skills adicionales».",
+  "settings.workspace.scanProjectSkillsDesc": "Carpetas con una carpeta .agents/skills, hasta 4 niveles de profundidad, sin contar el propio directorio de trabajo. Nunca se revisan carpetas ocultas, de paquetes ni de compilación (.obsidian, node_modules, dist, …). Un skill encontrado aquí solo añade nombres: uno tuyo con el mismo nombre (Workspace, global, «Carpetas de skills adicionales») siempre tiene prioridad. También cuentan los proyectos clonados, así que actívalo solo para una carpeta de confianza.",
   "settings.workspace.scanProjectSkillsNoRoot": "Primero define el directorio de trabajo en Avanzado: los proyectos se buscan en él.",
   "settings.workspace.scanProjectSkillsNone": "No se encontró ninguna carpeta con una carpeta .agents/skills dentro del directorio de trabajo.",
   "settings.workspace.skillsDirectory": "Directorio de habilidades",

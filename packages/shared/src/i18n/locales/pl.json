@@ -1769,7 +1769,7 @@
   "settings.workspace.projectSkillsFound_other": "Znaleziono {{count}} folderu umiejętności",
   "settings.workspace.renameWorkspace": "Zmień nazwę Workspace",
   "settings.workspace.scanProjectSkills": "Wczytuj umiejętności folderów w katalogu roboczym",
-  "settings.workspace.scanProjectSkillsDesc": "Foldery z folderem .agents/skills, najwyżej 4 poziomy w głąb, bez samego katalogu roboczego. Ukryte foldery oraz foldery pakietów i kompilacji (.obsidian, node_modules, dist, …) nigdy nie są przeszukiwane. Gdy dwa foldery mają umiejętność o tej samej nazwie, pierwszeństwo ma folder z „Dodatkowe foldery umiejętności”.",
+  "settings.workspace.scanProjectSkillsDesc": "Foldery z folderem .agents/skills, najwyżej 4 poziomy w głąb, bez samego katalogu roboczego. Ukryte foldery oraz foldery pakietów i kompilacji (.obsidian, node_modules, dist, …) nigdy nie są przeszukiwane. Umiejętność znaleziona tutaj tylko dodaje nazwy: Twoja własna o tej samej nazwie (Workspace, globalna, „Dodatkowe foldery umiejętności”) zawsze ma pierwszeństwo. Liczą się też sklonowane projekty, więc włączaj to tylko dla folderu, któremu ufasz.",
   "settings.workspace.scanProjectSkillsNoRoot": "Najpierw ustaw katalog roboczy w sekcji Zaawansowane: w nim szukane są projekty.",
   "settings.workspace.scanProjectSkillsNone": "W katalogu roboczym nie znaleziono folderu z folderem .agents/skills.",
   "settings.workspace.skillsDirectory": "Katalog umiejętności",

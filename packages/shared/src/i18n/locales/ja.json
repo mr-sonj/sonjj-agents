@@ -1757,7 +1757,7 @@
   "settings.workspace.projectSkillsFound_other": "{{count}} 個のスキルフォルダが見つかりました",
   "settings.workspace.renameWorkspace": "Workspaceの名前を変更",
   "settings.workspace.scanProjectSkills": "作業ディレクトリ配下のフォルダのスキルを読み込む",
-  "settings.workspace.scanProjectSkillsDesc": ".agents/skills フォルダを持つフォルダ（4 階層まで、作業ディレクトリ自体は除く）。隠しフォルダ、パッケージやビルドのフォルダ（.obsidian、node_modules、dist など）は見ません。同じ名前のスキルが 2 つのフォルダにある場合は、「追加のスキルフォルダ」にあるフォルダが優先されます。",
+  "settings.workspace.scanProjectSkillsDesc": ".agents/skills フォルダを持つフォルダ（4 階層まで、作業ディレクトリ自体は除く）。隠しフォルダ、パッケージやビルドのフォルダ（.obsidian、node_modules、dist など）は見ません。ここで見つかったスキルは名前を追加するだけで、同じ名前の自分のスキル（Workspace、グローバル、「追加のスキルフォルダ」）が常に優先されます。クローンしたプロジェクトも対象になるため、信頼できるフォルダでのみ有効にしてください。",
   "settings.workspace.scanProjectSkillsNoRoot": "先に「詳細設定」で作業ディレクトリを設定してください。プロジェクトはその中から探します。",
   "settings.workspace.scanProjectSkillsNone": "作業ディレクトリ配下に .agents/skills フォルダを持つフォルダが見つかりません。",
   "settings.workspace.skillsDirectory": "スキルディレクトリ",
