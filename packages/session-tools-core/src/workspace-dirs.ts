@@ -3,15 +3,16 @@
  *
  * A workspace can move its skills or sources folder with `defaults.skillsDirectory` /
  * `defaults.sourcesDirectory` in its config.json, and load skills from more folders with
- * `defaults.extraSkillDirs`. This is the only resolver for those settings:
+ * `defaults.extraSkillDirs`, and from every project below its working directory with
+ * `defaults.scanProjectSkills`. This is the only resolver for those settings:
  * @craft-agent/shared's getWorkspaceSkillsPath/getWorkspaceSourcesPath/
  * getWorkspaceExtraSkillsPaths delegate here, and session tools running in a subprocess
  * (no dependency on shared) use it directly, so every process resolves the same folders.
  */
 
-import { readFileSync, realpathSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, realpathSync, statSync, type Dirent } from 'node:fs';
 import { homedir } from 'node:os';
-import { isAbsolute, join, resolve } from 'node:path';
+import { isAbsolute, join, relative, resolve } from 'node:path';
 
 interface WorkspaceDirs {
   /** Identity of config.json when it was read; an edit or an atomic replace changes it. */
@@ -20,7 +21,16 @@ interface WorkspaceDirs {
   sourcesDirectory: string | null;
   /** `extraSkillDirs` entries, expanded; whether each folder exists is checked on each lookup */
   extraSkillDirs: string[];
+  /** The working directory whose projects' skills load (`scanProjectSkills`), else null */
+  projectsRoot: string | null;
 }
+
+/** How deep below the working directory a project may be (`a/b/c/d` is 4). */
+export const MAX_PROJECT_DEPTH = 4;
+/** Folders looked into at most while finding projects (a working directory such as the home folder holds many). */
+export const MAX_SCANNED_FOLDERS = 2_000;
+/** How long the projects found stay current: their skill folders are looked up on every skill lookup. */
+const PROJECT_SCAN_TTL_MS = 30_000;
 
 /**
  * Parsed directories per workspace root. Each lookup costs one stat of config.json, so
@@ -74,6 +84,8 @@ function readWorkspaceDirs(workspaceRootPath: string): WorkspaceDirs | null {
     skillsDirectory: read(defaults?.skillsDirectory),
     sourcesDirectory: read(defaults?.sourcesDirectory),
     extraSkillDirs: extra.map(read).filter((dir): dir is string => dir !== null),
+    // Only a stored `true` is on
+    projectsRoot: defaults?.scanProjectSkills === true ? read(defaults?.workingDirectory) : null,
   };
   dirsCache.set(workspaceRootPath, dirs);
   return dirs;
@@ -94,12 +106,18 @@ export function resolveSkillsDir(workspaceRootPath: string): string {
 }
 
 /**
- * The workspace's extra skill folders from `extraSkillDirs`, in the order listed, each folder
- * once even when reached through a symlink; folders that do not exist are skipped, and so are
- * the workspace skills folder and ~/.agents/skills, which load as their own levels.
+ * The workspace's extra skill folders: those listed in `extraSkillDirs`, in that order, then,
+ * with `scanProjectSkills`, the `.agents/skills` folders of the projects below the working
+ * directory (see `findProjectSkillDirs`). Each folder once even when reached through a symlink;
+ * folders that do not exist are skipped, and so are the workspace skills folder and
+ * ~/.agents/skills, which load as their own levels.
  */
 export function resolveExtraSkillDirs(workspaceRootPath: string): string[] {
-  const dirs = readWorkspaceDirs(workspaceRootPath)?.extraSkillDirs ?? [];
+  const config = readWorkspaceDirs(workspaceRootPath);
+  const dirs = [
+    ...(config?.extraSkillDirs ?? []),
+    ...(config?.projectsRoot ? findProjectSkillDirs(config.projectsRoot) : []),
+  ];
   if (dirs.length === 0) return [];
 
   const seen = new Set(
@@ -121,4 +139,73 @@ function realDirectory(path: string): string | null {
   } catch {
     return null;
   }
+}
+
+// ── Project skills (`scanProjectSkills`) ─────────────────────────────────
+
+/** Projects' skill folders per working directory, with when they were found. */
+const projectScanCache = new Map<string, { at: number; dirs: string[] }>();
+
+/** Forget the projects found, so the next lookup looks again (tests, or after a setting changes). */
+export function invalidateProjectSkillDirs(): void {
+  projectScanCache.clear();
+}
+
+/** Folders never looked into for projects: hidden (`.git`, `.obsidian`), set aside (`_archive`), packages. */
+export function isSkippedProjectFolder(name: string): boolean {
+  return name.startsWith('.') || name.startsWith('_') || name === 'node_modules';
+}
+
+function readEntries(dir: string): Dirent[] {
+  try {
+    return readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+}
+
+/** The entry is a folder, or a link to one. */
+function isFolderEntry(dir: string, entry: Dirent): boolean {
+  return entry.isDirectory() || (entry.isSymbolicLink() && realDirectory(join(dir, entry.name)) !== null);
+}
+
+/**
+ * The `.agents/skills` folders of the projects below `root`: folders holding a `.agents` folder
+ * (the root's own does not count), at most `MAX_PROJECT_DEPTH` levels down, sorted by path below
+ * the root. Folders starting with `.` or `_` and `node_modules` are never looked into; links to
+ * folders are followed once. Stops after `MAX_SCANNED_FOLDERS` folders. Found again after
+ * `PROJECT_SCAN_TTL_MS`.
+ */
+export function findProjectSkillDirs(root: string): string[] {
+  const top = resolve(root);
+  const cached = projectScanCache.get(top);
+  if (cached && Date.now() - cached.at < PROJECT_SCAN_TTL_MS) return cached.dirs;
+
+  const found: string[] = [];
+  const seen = new Set([realDirectory(top) ?? top]);
+  let level = [{ path: top, entries: readEntries(top) }];
+  let scanned = 0;
+  scan: for (let depth = 1; depth <= MAX_PROJECT_DEPTH && level.length > 0; depth++) {
+    const next: typeof level = [];
+    for (const parent of level) {
+      for (const entry of parent.entries) {
+        if (isSkippedProjectFolder(entry.name) || !isFolderEntry(parent.path, entry)) continue;
+        const path = join(parent.path, entry.name);
+        const real = realDirectory(path);
+        if (!real || seen.has(real)) continue;
+        if (scanned++ >= MAX_SCANNED_FOLDERS) break scan;
+        seen.add(real);
+        const entries = readEntries(path);
+        const skills = join(path, '.agents', 'skills');
+        if (entries.some(child => child.name === '.agents' && isFolderEntry(path, child)) && realDirectory(skills)) found.push(skills);
+        next.push({ path, entries });
+      }
+    }
+    level = next;
+  }
+
+  const byPath = (dir: string) => relative(top, dir);
+  const dirs = found.sort((a, b) => (byPath(a) < byPath(b) ? -1 : byPath(a) > byPath(b) ? 1 : 0));
+  projectScanCache.set(top, { at: Date.now(), dirs });
+  return dirs;
 }

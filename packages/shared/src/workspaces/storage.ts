@@ -23,6 +23,8 @@ import { expandPath, toPortablePath } from '../utils/paths.ts';
 import { atomicWriteFileSync, readJsonFileSync } from '../utils/files.ts';
 import {
   expandWorkspaceDirPath,
+  findProjectSkillDirs,
+  invalidateProjectSkillDirs,
   resolveExtraSkillDirs,
   resolveSkillsDir,
   resolveSourcesDir,
@@ -120,6 +122,16 @@ export function getWorkspaceSkillsPath(rootPath: string): string {
  */
 export function getWorkspaceExtraSkillsPaths(rootPath: string): string[] {
   return resolveExtraSkillDirs(rootPath);
+}
+
+/**
+ * The `.agents/skills` folders of the projects below `workingDirectory` (`scanProjectSkills`),
+ * looked for again now rather than taken from the last lookup.
+ * @param workingDirectory - Absolute path to the workspace's working directory
+ */
+export function findProjectSkillsPaths(workingDirectory: string): string[] {
+  invalidateProjectSkillDirs();
+  return findProjectSkillDirs(workingDirectory);
 }
 
 /**

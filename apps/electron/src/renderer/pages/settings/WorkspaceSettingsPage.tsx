@@ -7,7 +7,7 @@
  * - Identity (Name, Icon)
  * - Permissions (Default mode, Mode cycling)
  * - Advanced (Working directory, custom directories, Local MCP servers)
- * - Extra skill folders
+ * - Extra skill folders (and the skills of the projects below the working directory)
  *
  * Note: AI settings (model, thinking, connection) have been moved to AiSettingsPage.
  */
@@ -71,6 +71,8 @@ export default function WorkspaceSettingsPage() {
   const [skillsDirectory, setSkillsDirectory] = useState('')
   const [sourcesDirectory, setSourcesDirectory] = useState('')
   const [extraSkillDirs, setExtraSkillDirs] = useState<string[]>([])
+  const [scanProjectSkills, setScanProjectSkills] = useState(false)
+  const [projectSkillDirs, setProjectSkillDirs] = useState<string[]>([])
   const [localMcpEnabled, setLocalMcpEnabled] = useState(true)
   const [codingModeDefault, setCodingModeDefault] = useState(false)
   const [isLoadingWorkspace, setIsLoadingWorkspace] = useState(true)
@@ -105,6 +107,8 @@ export default function WorkspaceSettingsPage() {
           setSkillsDirectory(settings.skillsDirectory || '')
           setSourcesDirectory(settings.sourcesDirectory || '')
           setExtraSkillDirs(settings.extraSkillDirs ?? [])
+          setScanProjectSkills(settings.scanProjectSkills === true)
+          setProjectSkillDirs(settings.projectSkillDirs ?? [])
           setLocalMcpEnabled(settings.localMcpEnabled ?? true)
           setCodingModeDefault(settings.codingMode === true)
           // Load cyclable permission modes from workspace settings
@@ -353,6 +357,17 @@ export default function WorkspaceSettingsPage() {
     const saved = settings.extraSkillDirs ?? []
     setExtraSkillDirs(saved)
     return saved
+  }, [activeWorkspaceId, updateWorkspaceSetting])
+
+  // The server finds the projects' skill folders; read back the ones it found
+  const handleScanProjectSkillsChange = useCallback(async (checked: boolean) => {
+    setScanProjectSkills(checked)
+    if (!activeWorkspaceId || !(await updateWorkspaceSetting('scanProjectSkills', checked))) {
+      setScanProjectSkills(!checked)
+      return
+    }
+    const settings = await window.electronAPI.getWorkspaceSettings(activeWorkspaceId)
+    setProjectSkillDirs(settings?.projectSkillDirs ?? [])
   }, [activeWorkspaceId, updateWorkspaceSetting])
 
   const handleLocalMcpEnabledChange = useCallback(
@@ -656,6 +671,22 @@ export default function WorkspaceSettingsPage() {
         title={t('settings.workspace.extraSkillFolders')}
         description={t('settings.workspace.extraSkillFoldersDesc')}
       >
+        <SettingsCard>
+          <SettingsToggle
+            label={t('settings.workspace.scanProjectSkills')}
+            description={t('settings.workspace.scanProjectSkillsDesc')}
+            checked={scanProjectSkills}
+            onCheckedChange={checked => { void handleScanProjectSkillsChange(checked) }}
+          />
+          {scanProjectSkills && projectSkillDirs.map(dir => (
+            <SettingsRow key={dir} label={<span className="font-mono">{dir}</span>} />
+          ))}
+        </SettingsCard>
+        {scanProjectSkills && (!workingDirectory || projectSkillDirs.length === 0) && (
+          <p className="text-label-sm text-tertiary">
+            {workingDirectory ? t('settings.workspace.scanProjectSkillsNone') : t('settings.workspace.scanProjectSkillsNoRoot')}
+          </p>
+        )}
         {/* Keyed so unsaved rows do not carry over to another workspace */}
         <ExtraSkillFolders key={activeWorkspaceId} dirs={extraSkillDirs} onSave={handleSaveExtraSkillDirs} />
       </SettingsSection>

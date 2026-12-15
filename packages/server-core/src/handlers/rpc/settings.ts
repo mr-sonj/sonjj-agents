@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
-import { dirname, join } from 'path'
+import { dirname, join, relative } from 'path'
 import { RPC_CHANNELS } from '@craft-agent/shared/protocol'
 import { getPreferencesPath, getSessionDraft, setSessionDraft, deleteSessionDraft, getAllSessionDrafts, getWorkspaceByNameOrId, getDefaultThinkingLevel, setDefaultThinkingLevel } from '@craft-agent/shared/config'
 import { isValidThinkingLevel, normalizeThinkingLevel, THINKING_LEVEL_IDS } from '@craft-agent/shared/agent/thinking-levels'
@@ -137,8 +137,10 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
     }
 
     // Load workspace config
-    const { loadWorkspaceConfig, getWorkspaceSkillsPath, getWorkspaceSourcesPath } = await import('@craft-agent/shared/workspaces')
+    const { loadWorkspaceConfig, getWorkspaceSkillsPath, getWorkspaceSourcesPath, findProjectSkillsPaths } = await import('@craft-agent/shared/workspaces')
     const config = loadWorkspaceConfig(workspace.rootPath)
+    // Looked for again each time the page loads, so new projects show up
+    const scanRoot = config?.defaults?.scanProjectSkills === true ? config.defaults.workingDirectory : undefined
 
     return {
       name: config?.name,
@@ -151,6 +153,8 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
       skillsDirectory: config?.defaults?.skillsDirectory ? getWorkspaceSkillsPath(workspace.rootPath) : undefined,
       sourcesDirectory: config?.defaults?.sourcesDirectory ? getWorkspaceSourcesPath(workspace.rootPath) : undefined,
       extraSkillDirs: savedExtraSkillDirs(config?.defaults?.extraSkillDirs),
+      scanProjectSkills: config?.defaults?.scanProjectSkills === true,
+      projectSkillDirs: scanRoot ? findProjectSkillsPaths(scanRoot).map(dir => relative(scanRoot, dir)) : undefined,
       localMcpEnabled: config?.localMcpServers?.enabled ?? true,
       defaultLlmConnection: config?.defaults?.defaultLlmConnection,
       enabledSourceSlugs: config?.defaults?.enabledSourceSlugs ?? [],
@@ -169,7 +173,7 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
     const normalizedValue = isDirectoryKey && (trimmedValue === '' || trimmedValue === null) ? undefined : trimmedValue
 
     // Validate key is a known workspace setting
-    const validKeys = ['name', 'model', 'enabledSourceSlugs', 'permissionMode', 'cyclablePermissionModes', 'thinkingLevel', 'codingMode', 'workingDirectory', 'skillsDirectory', 'sourcesDirectory', 'extraSkillDirs', 'localMcpEnabled', 'defaultLlmConnection', 'chatStarters']
+    const validKeys = ['name', 'model', 'enabledSourceSlugs', 'permissionMode', 'cyclablePermissionModes', 'thinkingLevel', 'codingMode', 'workingDirectory', 'skillsDirectory', 'sourcesDirectory', 'extraSkillDirs', 'scanProjectSkills', 'localMcpEnabled', 'defaultLlmConnection', 'chatStarters']
     if (!validKeys.includes(key)) {
       throw new Error(`Invalid workspace setting key: ${key}. Valid keys: ${validKeys.join(', ')}`)
     }
@@ -229,6 +233,11 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
         throw new Error(validation.reason!)
       }
       config.defaults = { ...config.defaults, extraSkillDirs: validation.dirs }
+    } else if (key === 'scanProjectSkills') {
+      if (typeof value !== 'boolean') throw new Error('scanProjectSkills must be true or false')
+      // Stored as `true`, removed when off
+      const { scanProjectSkills: _off, ...rest } = config.defaults ?? {}
+      config.defaults = value ? { ...rest, scanProjectSkills: true } : rest
     } else {
       // Update the setting in defaults
       config.defaults = config.defaults || {}
@@ -239,7 +248,7 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
     saveWorkspaceConfig(workspace.rootPath, config)
 
     // Re-point the config watcher now so the skills/sources lists update right away
-    if (isDirectoryKey || key === 'extraSkillDirs') {
+    if (isDirectoryKey || key === 'extraSkillDirs' || key === 'scanProjectSkills' || key === 'workingDirectory') {
       deps.sessionManager.refreshWorkspaceDirectoryPaths(workspace.rootPath)
     }
 

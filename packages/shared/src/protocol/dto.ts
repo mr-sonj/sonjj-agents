@@ -876,6 +876,10 @@ export interface WorkspaceSettings {
   sourcesDirectory?: string
   /** More folders to load skills from, as written in the config. */
   extraSkillDirs?: string[]
+  /** Also load the skills of every project below the working directory (folders holding `.agents/`) */
+  scanProjectSkills?: boolean
+  /** The projects' skill folders found, below the working directory (read-only; only while that is on) */
+  projectSkillDirs?: string[]
   localMcpEnabled?: boolean
   defaultLlmConnection?: string
   enabledSourceSlugs?: string[]

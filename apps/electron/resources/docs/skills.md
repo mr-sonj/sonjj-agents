@@ -35,7 +35,7 @@ When a skill is invoked (e.g., `[skill:commit]`), it is resolved using the follo
 
 1. **Project Skill** - `{projectRoot}/.agents/skills/commit/SKILL.md` in the session's working directory.
 2. **Workspace Skill** - `{skills-directory}/commit/SKILL.md`, the workspace skills directory.
-3. **Extra Skill** - `{extra-folder}/commit/SKILL.md` in a folder from the workspace's `extraSkillDirs`; the first folder listed wins.
+3. **Extra Skill** - `{extra-folder}/commit/SKILL.md` in a folder from the workspace's `extraSkillDirs`, then in the projects' `.agents/skills` folders when `scanProjectSkills` is on; the first folder wins.
 4. **Global Skill** - `~/.agents/skills/commit/SKILL.md` shared across all projects.
 
 This allows you to:
@@ -87,6 +87,22 @@ A workspace can load skills from more folders with `extraSkillDirs` in its `conf
   `team-skills` for the folders above, `~/.agents` for global skills). Skills of the session's working
   directory come first. Typing the start of a folder name and `/` (`@my-app/`, `@team/review`) lists
   only that folder's skills.
+
+### Skills of the projects in the working directory
+
+With `"scanProjectSkills": true` in `defaults` (Settings > Workspace > Extra Skill Folders > Skills of
+the projects in the working directory), the workspace also loads the skills of every project below
+its working directory (`defaults.workingDirectory`), with no list to keep:
+
+- A project is a folder below the working directory holding a `.agents/` folder; its skills are in
+  `.agents/skills/`. The working directory's own `.agents/skills` is not one of them (it loads as the
+  project level for sessions there; list it in `extraSkillDirs` to have it everywhere).
+- Projects are found at most 4 levels down. Folders starting with `.` or `_` (such as `_archive`) and
+  `node_modules` are never looked into; links to folders are followed once.
+- Their folders come after those listed in `extraSkillDirs`, in path order, so a skill name found in
+  two projects loads from the first. Settings lists the folders found.
+- A new project's skills are picked up within a few minutes; its folder is watched for changes once
+  the setting changes or the app (or server) restarts.
 
 ## SKILL.md Format
 

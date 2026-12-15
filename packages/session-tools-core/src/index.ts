@@ -88,6 +88,8 @@ export {
   resolveSkillsDir,
   resolveExtraSkillDirs,
   expandWorkspaceDirPath,
+  findProjectSkillDirs,
+  invalidateProjectSkillDirs,
 } from './workspace-dirs.ts';
 
 // API credential parsing and request-auth assembly (shared with @craft-agent/shared)

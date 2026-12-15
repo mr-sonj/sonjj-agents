@@ -6,9 +6,10 @@ import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'fs';
 import { homedir, tmpdir } from 'os';
 import { join } from 'path';
-import { resolveExtraSkillDirs, resolveSkillsDir, resolveSourcesDir } from '@craft-agent/session-tools-core';
+import { invalidateProjectSkillDirs, resolveExtraSkillDirs, resolveSkillsDir, resolveSourcesDir } from '@craft-agent/session-tools-core';
 import {
   createWorkspaceAtPath,
+  findProjectSkillsPaths,
   getWorkspaceExtraSkillsPaths,
   getWorkspaceSkillsPath,
   getWorkspaceSourcesPath,
@@ -195,5 +196,87 @@ describe('extra skill directories', () => {
 
     expect(JSON.parse(readFileSync(join(root, 'config.json'), 'utf-8')).defaults.extraSkillDirs)
       .toEqual(['~/code/team-skills', 'rel']);
+  });
+});
+
+describe('skills of the projects in the working directory (scanProjectSkills)', () => {
+  let projects: string;
+
+  /** A project folder below the working directory, with skills unless `skills` is false. */
+  function project(rel: string, skills = true): string {
+    const dir = join(projects, rel, '.agents', skills ? 'skills' : '');
+    mkdirSync(dir, { recursive: true });
+    return join(projects, rel, '.agents', 'skills');
+  }
+
+  beforeEach(() => {
+    projects = join(tempDir, 'mind');
+    mkdirSync(join(projects, '.agents', 'skills'), { recursive: true });
+    invalidateProjectSkillDirs();
+  });
+
+  it('is off unless stored as true', () => {
+    project('work/acme');
+    writeDefaults({ workingDirectory: projects });
+    expect(getWorkspaceExtraSkillsPaths(root)).toEqual([]);
+    writeDefaults({ scanProjectSkills: 'true' });
+    expect(getWorkspaceExtraSkillsPaths(root)).toEqual([]);
+  });
+
+  it('needs a working directory', () => {
+    project('work/acme');
+    writeDefaults({ scanProjectSkills: true });
+    expect(getWorkspaceExtraSkillsPaths(root)).toEqual([]);
+  });
+
+  it('loads every project\'s .agents/skills below the working directory, in path order, not its own', () => {
+    const garden = project('work/garden');
+    const acme = project('work/acme');
+    const top = project('Publications');
+    project('work/no-skills', false);
+    mkdirSync(join(projects, 'notes/skills'), { recursive: true });
+    writeDefaults({ workingDirectory: projects, scanProjectSkills: true });
+
+    expect(getWorkspaceExtraSkillsPaths(root)).toEqual([top, acme, garden]);
+    expect(resolveExtraSkillDirs(root)).toEqual(getWorkspaceExtraSkillsPaths(root));
+  });
+
+  it('never looks into folders starting with . or _ or node_modules, nor deeper than 4 levels', () => {
+    const deep = project('a/b/c/d');
+    for (const rel of ['.obsidian/p', '_archive/p', 'node_modules/p', 'a/_tasks/p', 'a/b/c/d/e']) project(rel);
+    writeDefaults({ workingDirectory: projects, scanProjectSkills: true });
+
+    expect(getWorkspaceExtraSkillsPaths(root)).toEqual([deep]);
+  });
+
+  it('puts the listed folders first, and lists a folder once', () => {
+    const acme = project('work/acme');
+    const garden = project('work/garden');
+    const [team] = [join(tempDir, 'team')];
+    mkdirSync(team, { recursive: true });
+    writeDefaults({ workingDirectory: projects, scanProjectSkills: true, extraSkillDirs: [team, garden] });
+
+    expect(getWorkspaceExtraSkillsPaths(root)).toEqual([team, garden, acme]);
+  });
+
+  it('follows a link to a project once', () => {
+    const elsewhere = join(tempDir, 'elsewhere/boat');
+    mkdirSync(join(elsewhere, '.agents/skills'), { recursive: true });
+    mkdirSync(join(projects, 'work'), { recursive: true });
+    symlinkSync(elsewhere, join(projects, 'work/boat'));
+    symlinkSync(join(projects, 'work'), join(projects, 'work/loop'));
+    writeDefaults({ workingDirectory: projects, scanProjectSkills: true });
+
+    expect(getWorkspaceExtraSkillsPaths(root)).toEqual([join(projects, 'work/boat/.agents/skills')]);
+  });
+
+  it('finds a new project once looked for again', () => {
+    const acme = project('work/acme');
+    writeDefaults({ workingDirectory: projects, scanProjectSkills: true });
+    expect(getWorkspaceExtraSkillsPaths(root)).toEqual([acme]);
+
+    const garden = project('work/garden');
+    expect(findProjectSkillsPaths(projects)).toEqual([acme, garden]);
+    expect(getWorkspaceExtraSkillsPaths(root)).toEqual([acme, garden]);
   });
 });

@@ -63,6 +63,11 @@ export interface WorkspaceConfig {
     sourcesDirectory?: string;
     /** More folders to load skills from. Relative = from {workspaceRoot} */
     extraSkillDirs?: string[];
+    /**
+     * Also load the skills of every project below `workingDirectory`: the `.agents/skills` folder
+     * of each folder there holding `.agents/` (not the working directory's own). Only `true` is on.
+     */
+    scanProjectSkills?: boolean;
     colorTheme?: string; // Color theme override for this workspace (preset ID). Undefined = inherit from app default.
   };
 

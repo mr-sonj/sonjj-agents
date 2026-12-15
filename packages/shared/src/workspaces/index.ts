@@ -23,6 +23,7 @@ export {
   getWorkspaceSkillsPath,
   getWorkspaceExtraSkillsPaths,
   getExtraSkillsPath,
+  findProjectSkillsPaths,
   // Config operations
   loadWorkspaceConfig,
   saveWorkspaceConfig,

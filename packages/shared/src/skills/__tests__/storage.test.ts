@@ -26,6 +26,7 @@ import {
   deleteSkill,
   loadSkillBySlug,
 } from '../storage.ts';
+import { invalidateProjectSkillDirs } from '@craft-agent/session-tools-core/workspace-dirs';
 
 // ============================================================
 // Temp Directory Setup
@@ -694,5 +695,25 @@ describe('extra skill folders', () => {
     const skill = loadSkillBySlug(workspaceRoot, `${PREFIX}only`);
     expect(skill?.source).toBe('extra');
     expect(skill?.path).toBe(join(extra, `${PREFIX}only`));
+  });
+
+  it('loads the skills of the projects in the working directory with scanProjectSkills, the first project winning a slug', () => {
+    const mind = join(tempDir, 'mind');
+    createSkill(join(mind, 'work', 'acme', '.agents', 'skills'), `${PREFIX}shared`, { name: 'From acme' });
+    createSkill(join(mind, 'work', 'garden', '.agents', 'skills'), `${PREFIX}shared`, { name: 'From garden' });
+    createSkill(join(mind, 'work', 'garden', '.agents', 'skills'), `${PREFIX}water`);
+    createSkill(join(mind, '.agents', 'skills'), `${PREFIX}own`);
+    writeFileSync(join(workspaceRoot, 'config.json'), JSON.stringify({ defaults: { workingDirectory: mind, scanProjectSkills: true } }));
+    invalidateProjectSkillDirs();
+
+    const skills = loadAllSkills(workspaceRoot).filter(s => s.slug.startsWith(PREFIX));
+    expect(skills.map(s => [s.slug, s.source, s.metadata.name]).sort()).toEqual([
+      [`${PREFIX}shared`, 'extra', 'From acme'],
+      [`${PREFIX}water`, 'extra', expect.any(String)],
+    ]);
+    expect(loadSkillBySlug(workspaceRoot, `${PREFIX}water`)?.path).toBe(join(mind, 'work', 'garden', '.agents', 'skills', `${PREFIX}water`));
+    // The working directory's own skills load as the project level, for sessions there
+    expect(loadSkillBySlug(workspaceRoot, `${PREFIX}own`)).toBeNull();
+    expect(loadSkillBySlug(workspaceRoot, `${PREFIX}own`, mind)?.source).toBe('project');
   });
 });
