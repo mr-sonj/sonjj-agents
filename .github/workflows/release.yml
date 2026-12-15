@@ -246,6 +246,16 @@ jobs:
           bun run scripts/apply-branding.ts --dry-run | tee "$RUNNER_TEMP/branding.txt"
           grep -q ': 0 files updated, 0 removed\.$' "$RUNNER_TEMP/branding.txt" || { echo "::error::Branding not fully applied"; exit 1; }
 
+      # The build unpacks the uv zip with `unzip` (scripts/build/common.ts); runner image 20261207 has none on PATH
+      - name: Make unzip available
+        shell: pwsh
+        run: |
+          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) {
+            choco install unzip --no-progress -y
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          Get-Command unzip
+
       - name: Build installer (x64)
         run: powershell -NoProfile -ExecutionPolicy Bypass -File apps/electron/scripts/build-win.ps1
 

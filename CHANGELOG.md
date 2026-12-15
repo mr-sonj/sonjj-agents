@@ -6,6 +6,25 @@ the [Craft Agents releases](https://github.com/craft-ai-agents/craft-agents-oss/
 described in [FEATURES.md](FEATURES.md). A release with no section here has a short generated
 note on its [release page](https://github.com/mr-sonj/sonjj-agents/releases).
 
+## 0.16.4-mod.1
+
+Built on [Craft Agents 0.16.4](https://github.com/craft-ai-agents/craft-agents-oss/releases/tag/v0.16.4).
+
+- **Auto working directory** needs no folder list any more: every folder below the working directory
+  that holds an `AGENTS.md` can be picked, and the model reads its path plus the `title`, `description`
+  and `aliases` in that file's frontmatter. A folder's name in the message is a hint, never a pick on its
+  own. Settings shows how many folders were found and lists them on a click, as a tree with each one's
+  skill count.
+- **Project skills**: a new switch loads the `.agents/skills` of every project below the working
+  directory, with no list to keep. These skills only add names: one of yours with the same name always
+  wins.
+- Both looks stay quick on a big folder such as the home folder: they skip hidden, package and build
+  folders, macOS packages and `~/Library`, never follow a link back above the working directory, read
+  only regular files, and stop after 2000 folders or 250 ms.
+
+The macOS build is signed and notarized. Windows and Linux builds are not signed; the
+[README](https://github.com/mr-sonj/sonjj-agents#readme) explains how to open them.
+
 ## 0.16.0-mod.3
 
 Built on [Craft Agents 0.16.0](https://github.com/craft-ai-agents/craft-agents-oss/releases/tag/v0.16.0).

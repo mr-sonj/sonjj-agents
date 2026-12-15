@@ -29,8 +29,11 @@ It can also load skills from more folders (**Extra Skill Folders**), and, with t
 skills**, from every project below the workspace's working directory: the `.agents/skills` folder of each
 folder holding `.agents/` (at most 4 levels down), with no list to keep. Settings shows the folders found
 apart from the ones you add. The look skips hidden, package and build folders (`.obsidian`, `node_modules`,
-`dist`, …), macOS packages and the home folder's `Library`, and stops after 2000 folders or 250 ms, so a
-working directory such as the home folder stays quick.
+`dist`, …), macOS packages and the home folder's `Library`, never follows a link to the working directory or
+above it, and stops after 2000 folders or 250 ms, so a working directory such as the home folder stays quick.
+A skill found this way only adds a name: it never replaces one of your own skills (workspace, global, extra
+folders) with the same name. Every project below the working directory counts, cloned ones too, so turn it
+on for a folder whose projects you trust.
 
 Main files: `packages/shared/src/workspaces/`, `packages/shared/src/config/watcher.ts`,
 `packages/session-tools-core/src/source-helpers.ts`,
@@ -70,8 +73,10 @@ below the workspace's working directory that holds an `AGENTS.md` can be picked,
 one as its path plus the `title`, `description` and `aliases` in that file's frontmatter. Settings shows
 how many it found and lists them on a click, as a tree with how many skills each holds (hover a name for what
 the model reads); an agent in any chat can describe a folder for it (it reads the bundled guide `docs/auto-working-directory.md`). The look for folders
-skips hidden, package and build folders, macOS packages and the home folder's `Library`, and stops after
-2000 folders or 250 ms. With it on, a new chat starts in the workspace's working directory, not in the
+skips hidden, package and build folders, macOS packages and the home folder's `Library`, never follows a link
+to the working directory or above it, reads only the start of a regular `AGENTS.md`, and stops after
+2000 folders or 250 ms. Each folder's frontmatter goes to the model as written, so point the working
+directory at folders you trust, not at a downloads folder. With it on, a new chat starts in the workspace's working directory, not in the
 folder remembered from an earlier session, and its first message picks from there: a skill it mentions from
 a folder's `.agents/skills` moves it to that folder first, then a path in the message; otherwise the decision
 model picks when it is on, else the small model of the session's connection (one short call, at most 8
