@@ -22,7 +22,7 @@
  * below the root this module has no side effects.
  */
 
-import { existsSync, opendirSync, readFileSync, readlinkSync, realpathSync, statSync, type Dir, type Dirent } from 'node:fs'
+import { closeSync, existsSync, openSync, opendirSync, readSync, readlinkSync, realpathSync, statSync, type Dir, type Dirent } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { DecisionRequest, DecisionResult } from '@craft-agent/shared/decisions'
@@ -366,7 +366,7 @@ export function invalidateFolderScan(): void {
 /**
  * The folders below `root` holding an AGENTS.md (any case; the root's own does not count), at most
  * `MAX_FOLDER_DEPTH` levels down, sorted by path. Never looks into the folders `isSkippedFolder` names
- * or the home folder's `Library`, follows links to folders once, reads at most `MAX_FOLDER_ENTRIES`
+ * or the home folder's `Library`, follows links to folders once (never one to the root or above it), reads at most `MAX_FOLDER_ENTRIES`
  * entries of a folder, and stops after `MAX_SCANNED_FOLDERS` folders or `SCAN_BUDGET_MS`, keeping
  * what it found. A found folder's subfolders are looked into too. The result is kept for
  * `SCAN_TTL_MS` unless `fresh`.
@@ -381,7 +381,8 @@ export function findAgentsFolders(root: string, options: FolderScanOptions = {})
   const budget = options.budgetMs ?? SCAN_BUDGET_MS
   const started = now()
   const folders: FoundFolder[] = []
-  const seen = new Set([realpathOrNull(top) ?? top])
+  const realTop = realpathOrNull(top) ?? top
+  const seen = new Set([realTop])
   let level = [{ path: top, entries: readFolderEntries(top) }]
   let scanned = 0
   let stoppedAfter = ''
@@ -392,7 +393,8 @@ export function findAgentsFolders(root: string, options: FolderScanOptions = {})
         if (isSkippedFolder(entry.name) || (entry.name === 'Library' && parent.path === home) || !isFolderEntry(parent.path, entry)) continue
         const path = join(parent.path, entry.name)
         const real = realpathOrNull(path)
-        if (!real || seen.has(real)) continue
+        // A link to the root or a folder above it would take the look out of the root (`up -> /`)
+        if (!real || seen.has(real) || isWithin(real, realTop)) continue
         if (scanned >= MAX_SCANNED_FOLDERS) {
           stoppedAfter = `${MAX_SCANNED_FOLDERS} folders`
           break scan
@@ -651,13 +653,23 @@ export function describeContextFile(content: string): string {
   return clip(headingAndFirstParagraph(body))
 }
 
-/** The start of a context file (`CONTEXT_FILE_READ_BYTES`), or `''` when it cannot be read. */
+/**
+ * The first `CONTEXT_FILE_READ_BYTES` of a context file, or `''` when it is not a regular file or
+ * cannot be read: the folders looked into may be anyone's (a cloned repo), and an `AGENTS.md` that
+ * is a pipe or a link to a device (`/dev/zero`) would block the server or never end, a huge one fill its memory.
+ */
 function readHead(file: string): string {
+  let fd: number | undefined
   try {
-    const content = readFileSync(file, 'utf-8')
-    return content.length > CONTEXT_FILE_READ_BYTES ? content.slice(0, CONTEXT_FILE_READ_BYTES) : content
+    if (!statSync(file).isFile()) return ''
+    fd = openSync(file, 'r')
+    const buffer = Buffer.alloc(CONTEXT_FILE_READ_BYTES)
+    const bytes = readSync(fd, buffer, 0, buffer.length, 0)
+    return buffer.toString('utf-8', 0, bytes)
   } catch {
     return ''
+  } finally {
+    if (fd !== undefined) closeSync(fd)
   }
 }
 

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawn } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -232,6 +233,32 @@ describe('cwd router', () => {
       symlinkSync(at('projects'), at('projects/acme/loop'))
       expect(found().map(f => f.key)).toEqual(['content', 'content/drafts', 'projects/acme', 'projects/boat', 'projects/garden'])
       expect(found().find(f => f.key === 'projects/boat')!.path).toBe(at('projects/boat'))
+    })
+
+    it.skipIf(process.platform === 'win32')('never follows a link to the root or a folder above it', () => {
+      symlinkSync(root, at('projects/acme/up'))
+      symlinkSync('/', at('projects/disk'))
+      symlinkSync(at('projects'), at('projects/self'))
+      expect(findAgentsFolders(at('projects'), { fresh: true, log: line => logs.push(line) }).map(f => f.key)).toEqual(['acme', 'garden'])
+      expect(logs).toEqual([])
+    })
+
+    it.skipIf(process.platform === 'win32')('offers a folder whose AGENTS.md is a pipe or a link to a device by its path alone, without reading it', () => {
+      mkdirSync(at('pipe'))
+      execFileSync('mkfifo', [at('pipe/AGENTS.md')])
+      mkdirSync(at('device'))
+      symlinkSync('/dev/null', at('device/AGENTS.md'))
+      // Opening the pipe for reading would wait for a writer forever: this one ends such a wait, and the time shows it
+      const valve = spawn('sh', ['-c', 'sleep 3; : > "$0"', at('pipe/AGENTS.md')], { stdio: 'ignore' })
+      const started = Date.now()
+      try {
+        const odd = found().filter(f => f.key === 'pipe' || f.key === 'device')
+        expect(odd.map(f => [f.key, f.title, f.description])).toEqual([['device', '', ''], ['pipe', '', '']])
+        expect(describeFolder(at('pipe'), root)).toBe('')
+        expect(Date.now() - started).toBeLessThan(2_000)
+      } finally {
+        valve.kill()
+      }
     })
 
     it('reads aliases as a list, a list under the key, or text with commas', () => {
