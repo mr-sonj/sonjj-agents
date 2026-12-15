@@ -1730,7 +1730,6 @@
   "settings.workspace.autoWorkingDirectoryDesc": "Un chat nuevo empieza en el directorio de trabajo predeterminado, y su primer mensaje puede llevarlo a la carpeta de la que trata: cualquier carpeta dentro del directorio de trabajo que contenga un AGENTS.md. El modelo lee la ruta de cada carpeta y el title, la description y los aliases del frontmatter de su AGENTS.md, así que una description clara ayuda. Una ruta en el mensaje, o un skill de proyecto que menciones, mueve el chat sin preguntar al modelo.",
   "settings.workspace.autoWorkingDirectoryNoFolders": "No se encontró ninguna carpeta con un AGENTS.md dentro del directorio de trabajo.",
   "settings.workspace.autoWorkingDirectoryNoRoot": "Primero define el directorio de trabajo predeterminado en Avanzado: las rutas son relativas a él.",
-  "settings.workspace.autoWorkingDirectoryPathOnly": "Sin title ni description en su AGENTS.md: el modelo solo ve la ruta",
   "settings.workspace.autoWorkingDirectorySkills_few": "{{count}} skills",
   "settings.workspace.autoWorkingDirectorySkills_many": "{{count}} skills",
   "settings.workspace.autoWorkingDirectorySkills_one": "{{count}} skill",

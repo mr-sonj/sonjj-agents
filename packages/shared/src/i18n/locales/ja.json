@@ -1730,7 +1730,6 @@
   "settings.workspace.autoWorkingDirectoryDesc": "新しいチャットはデフォルト作業ディレクトリで始まり、最初のメッセージに応じて関係するフォルダへ移動できます。対象は作業ディレクトリ配下で AGENTS.md を持つすべてのフォルダです。モデルは各フォルダのパスと、AGENTS.md の frontmatter にある title・description・aliases を読むので、わかりやすい description が役立ちます。メッセージ内のパスや、メンションしたプロジェクトのスキルがあれば、モデルに聞かずに移動します。",
   "settings.workspace.autoWorkingDirectoryNoFolders": "作業ディレクトリ配下に AGENTS.md を持つフォルダが見つかりません。",
   "settings.workspace.autoWorkingDirectoryNoRoot": "先に「詳細設定」でデフォルト作業ディレクトリを設定してください。パスはそこからの相対パスです。",
-  "settings.workspace.autoWorkingDirectoryPathOnly": "AGENTS.md に title も description もありません：モデルにはパスだけが見えます",
   "settings.workspace.autoWorkingDirectorySkills_few": "{{count}} 個のスキル",
   "settings.workspace.autoWorkingDirectorySkills_many": "{{count}} 個のスキル",
   "settings.workspace.autoWorkingDirectorySkills_one": "{{count}} 個のスキル",

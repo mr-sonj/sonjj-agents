@@ -1742,7 +1742,6 @@
   "settings.workspace.autoWorkingDirectoryDesc": "Nowy czat zaczyna się w domyślnym katalogu roboczym, a jego pierwsza wiadomość może przenieść go do folderu, którego dotyczy: dowolnego folderu w katalogu roboczym zawierającego AGENTS.md. Model czyta ścieżkę każdego folderu oraz title, description i aliases z frontmattera jego AGENTS.md, więc jasny description pomaga. Ścieżka w wiadomości albo wspomniana umiejętność projektu przenosi czat bez pytania modelu.",
   "settings.workspace.autoWorkingDirectoryNoFolders": "W katalogu roboczym nie znaleziono folderu z plikiem AGENTS.md.",
   "settings.workspace.autoWorkingDirectoryNoRoot": "Najpierw ustaw domyślny katalog roboczy w sekcji Zaawansowane: ścieżki są względne wobec niego.",
-  "settings.workspace.autoWorkingDirectoryPathOnly": "Brak title i description w AGENTS.md: model widzi tylko ścieżkę",
   "settings.workspace.autoWorkingDirectorySkills_few": "{{count}} umiejętności",
   "settings.workspace.autoWorkingDirectorySkills_many": "{{count}} umiejętności",
   "settings.workspace.autoWorkingDirectorySkills_one": "{{count}} umiejętność",

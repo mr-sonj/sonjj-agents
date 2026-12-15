@@ -4,8 +4,9 @@
  * Everything about the workspace's auto working directory on one card: the switch
  * (`autoWorkingDirectory`), which model picks (the decision model when it is on, else the
  * connection's small model), and, while it is on, the folders the server finds below the working
- * directory (those holding an AGENTS.md) as a tree, each with what the model reads about it and its
- * number of skills. Nothing here is edited: the folders describe themselves in their AGENTS.md.
+ * directory (those holding an AGENTS.md) as a tree of names, each with its number of skills; what the
+ * model reads about a folder shows on hover. Nothing here is edited: the folders describe themselves
+ * in their AGENTS.md.
  */
 
 import { useCallback, useEffect, useState } from 'react'
@@ -90,10 +91,10 @@ export function AutoWorkingDirectoryFolders({ workspaceId }: { workspaceId: stri
         {enabled && workingDirectory && toFolderTree(candidates).map(({ item, depth, label }) => (
           <SettingsRow
             key={item.path}
-            label={<div style={{ paddingLeft: depth * 16 }}><span className="font-mono" title={item.path}>{label}</span></div>}
-            description={
+            // Only the name: what the model reads about it shows on hover (the AGENTS.md has it all)
+            label={
               <div style={{ paddingLeft: depth * 16 }}>
-                {item.summary || <span className="text-tertiary">{t("settings.workspace.autoWorkingDirectoryPathOnly")}</span>}
+                <span className="font-mono" title={item.summary ? `${item.path}\n${item.summary}` : item.path}>{label}</span>
               </div>
             }
             inCard
