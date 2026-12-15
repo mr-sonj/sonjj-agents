@@ -6570,7 +6570,7 @@ export class SessionManager implements ISessionManager {
       const config = loadWorkspaceConfig(managed.workspace.rootPath)
       const root = config?.defaults?.workingDirectory
       if (!root || !from) return
-      // The router finds the projects below the root itself (folders with `.agents/` and a description)
+      // The router finds the folders holding an AGENTS.md below the root itself
       const route = await routeWorkingDirectory(
         { root, workingDirectory: from, message, attachments, sessionId: managed.id, lastWorkingDirectory: this.lastChatWorkingDirectory(managed), skills: this.mentionedSkillDirs(managed, message, root) },
         {

@@ -8,21 +8,21 @@
  * without a clear signal, or without an answer, the session works in the root.
  *
  * A skill the message mentions from a folder's `.agents/skills` comes before everything: the session
- * works in that folder (inside the root). Otherwise the only folders it may move to are the projects
- * below the context root (the workspace's `defaults.workingDirectory`): folders holding `.agents/`
- * whose AGENTS.md frontmatter has a `description`, which says when to pick it (see `findProjects`).
- * Hard signals are checked next: a path in the message or an attachment, then a project's folder
- * name or one of its `aliases` in the message (words in descriptions are never hard signals). A
- * model is asked only when they do not
- * settle it: the decision model (Jev) when the decision layer is on (which folder is the message
- * about), else the session connection's small model (`askMiniModel`), which answers with one
- * folder key and no confidence. Only paths relative to the root reach either provider.
+ * works in that folder (inside the root). Otherwise the only folders it may move to are the folders
+ * holding an AGENTS.md below the context root (the workspace's `defaults.workingDirectory`), each
+ * offered as its path with the `title`, `description` and `aliases` of that file's frontmatter (see
+ * `findAgentsFolders`, `folderCandidates`). A path in the message or an attachment settles it
+ * without a model. Otherwise a model picks: the decision model (Jev) when the decision layer is on
+ * (which folder is the message about), else the session connection's small model (`askMiniModel`),
+ * which answers with one folder key and no confidence. A folder whose name or alias the message
+ * names needs less confidence from the decision model, but a name never picks on its own. Only
+ * paths relative to the root reach either provider.
  *
  * SessionManager decides when this runs and applies the result; apart from reading the folders
  * below the root this module has no side effects.
  */
 
-import { readdirSync, readFileSync, readlinkSync, realpathSync, statSync, type Dirent } from 'node:fs'
+import { existsSync, opendirSync, readFileSync, readlinkSync, realpathSync, statSync, type Dir, type Dirent } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { DecisionRequest, DecisionResult } from '@craft-agent/shared/decisions'
@@ -36,20 +36,26 @@ export const ROUTE_FROM_ROOT_AT = 0.7
 /** Below this the model's pick never moves the session. */
 export const MIN_TARGET_CONFIDENCE = 0.5
 
-/** Projects offered at most (the model takes up to 255 options). */
+/** Folders offered at most (the model takes up to 255 options). */
 export const MAX_CANDIDATES = 200
-/** How deep below the root a project folder may be (`a/b/c/d` is 4). */
-export const MAX_PROJECT_DEPTH = 4
-/** Folders looked into at most while finding projects (a root such as the home folder holds many). */
+/** How deep below the root a folder is looked for (`a/b/c/d` is 4). */
+export const MAX_FOLDER_DEPTH = 4
+/** Folders looked into at most while finding folders (a root such as the home folder holds many). */
 export const MAX_SCANNED_FOLDERS = 2_000
+/** Entries of one folder read at most while finding folders (an attachments folder may hold thousands of files). */
+export const MAX_FOLDER_ENTRIES = 2_000
+/** The longest a look for folders may take; what it found by then is used. */
+export const SCAN_BUDGET_MS = 250
+/** How long the folders found stay current for the router. */
+export const SCAN_TTL_MS = 30_000
 /** Folder names shorter than this are not matched in the message. */
 export const MIN_NAME_LENGTH = 4
 /** Message characters sent to the model. */
 export const MESSAGE_MAX_CHARS = 2_000
 /** Characters of a folder's context-file description sent to the model. */
 export const DESCRIPTION_MAX_CHARS = 200
-/** Characters of a project's `description` sent to the model. */
-export const PROJECT_DESCRIPTION_MAX_CHARS = 400
+/** Characters of a folder's description (title, description, aliases) sent to the model. */
+export const FOLDER_DESCRIPTION_MAX_CHARS = 400
 /** Words of a task folder's name the message must contain to go into it from its project. */
 export const MIN_TASK_NAME_WORDS = 2
 /** Shorter words of a folder name or message are not counted. */
@@ -64,10 +70,16 @@ const CONTEXT_FILE_READ_BYTES = 16 * 1024
 /** Context files, in priority order, matched case-insensitively. */
 const CONTEXT_FILE_NAMES = ['agents.md', 'claude.md']
 const DESCRIPTION_FIELDS = ['project_role', 'description', 'title']
-/** A project's marker folder, its context file, and the frontmatter keys read from it. */
-const PROJECT_MARKER = '.agents'
-const PROJECT_FILE = 'agents.md'
+/** The file that makes a folder one the router may pick (any case), and the frontmatter keys read from it. */
+const FOLDER_FILE = 'agents.md'
 const ALIAS_FIELDS = ['aliases', 'alias']
+/** Folders holding packages or build output, never looked into (compared in lower case). */
+const SKIPPED_FOLDER_NAMES = new Set([
+  'node_modules', 'bower_components', 'jspm_packages', 'vendor', 'pods', 'carthage', 'deriveddata',
+  'build', 'dist', 'out', 'target', 'coverage', 'venv', 'site-packages',
+])
+/** macOS packages, which look like folders (compared in lower case). */
+const PACKAGE_SUFFIXES = ['.app', '.framework', '.bundle', '.photoslibrary', '.musiclibrary', '.tvlibrary', '.xcodeproj', '.xcworkspace']
 
 const STAY = 'stay'
 const UNCLEAR = 'unclear'
@@ -93,16 +105,33 @@ export interface CwdCandidate {
   aliases: string[]
 }
 
-/** A folder below the root holding `.agents/`, as `findProjects` found it. */
-export interface FoundProject {
+/** A folder below the root holding an AGENTS.md, as `findAgentsFolders` found it. */
+export interface FoundFolder {
   /** Path below the root with `/` separators. */
   key: string
   /** Absolute path below the root (as walked, links not followed). */
   path: string
-  /** `description` in the frontmatter of its AGENTS.md, flattened; empty: never picked by the router. */
+  /** `title` in the frontmatter of its AGENTS.md, flattened (may be empty). */
+  title: string
+  /** `description` in that frontmatter, flattened (may be empty). */
   description: string
   /** `aliases` (or `alias`) in that frontmatter: a list or comma-separated text (NFC, no repeats in any case). */
   aliases: string[]
+  /** Skills in its `.agents/skills` (folders holding a SKILL.md), or `null` when it has no such folder. */
+  skills: number | null
+}
+
+export interface FolderScanOptions {
+  /** The home folder, whose `Library` is never looked into (default: the user's home). */
+  homeDir?: string
+  /** Look again even when an earlier look is still current (`SCAN_TTL_MS`). */
+  fresh?: boolean
+  /** Clock, for tests (default `Date.now`). */
+  now?: () => number
+  /** The longest the look may take (default `SCAN_BUDGET_MS`). */
+  budgetMs?: number
+  /** Told when the look stops early. */
+  log?: (message: string) => void
 }
 
 /** How a message names a candidate: its folder name, or one of its aliases. */
@@ -193,6 +222,13 @@ export function isSameDirectory(a: string | undefined, b: string | undefined): b
   return !!a && !!b && resolve(a) === resolve(b)
 }
 
+/** `path` absolute, with a leading `~` or `~/` read as `home` (the working directory setting may be written so). */
+export function resolveHomePath(path: string, home: string = homedir()): string {
+  if (path === '~') return resolve(home)
+  if (path.startsWith('~/')) return resolve(home, path.slice(2))
+  return resolve(path)
+}
+
 function keyOf(root: string, path: string): string {
   return relative(root, path).split(sep).join('/')
 }
@@ -226,19 +262,30 @@ export function isPlainChatRequest(options: CreateSessionOptions | undefined): b
   return !(options.parentSessionId || options.branchFromSessionId || options.branchFromMessageId || options.projectId)
 }
 
-/** The workspace switch is on and there is something to pick: a root and at least one line in the list. */
+/** The workspace switch is on and there is a root to pick below. */
 export function isAutoWorkingDirectoryOn(config: { autoWorkingDirectory?: unknown; defaults?: { workingDirectory?: string } } | null | undefined): boolean {
   return config?.autoWorkingDirectory === true && !!config.defaults?.workingDirectory
 }
 
 // ── Candidates ──────────────────────────────────────────────────────────
 
-function readEntries(dir: string): Dirent[] {
+/** The first `max` entries of `dir`, read one at a time (a folder may hold thousands); none when it cannot be read. */
+export function readFolderEntries(dir: string, max: number = MAX_FOLDER_ENTRIES): Dirent[] {
+  let handle: Dir | undefined
+  const entries: Dirent[] = []
   try {
-    return readdirSync(dir, { withFileTypes: true })
+    handle = opendirSync(dir)
+    for (let entry = handle.readSync(); entry && entries.length < max; entry = handle.readSync()) entries.push(entry)
   } catch {
-    return []
+    // Unreadable, or gone while being read: what was read so far
+  } finally {
+    try {
+      handle?.closeSync()
+    } catch {
+      // Already closed
+    }
   }
+  return entries
 }
 
 function contextFileIn(entries: readonly Dirent[]): string | null {
@@ -262,9 +309,14 @@ function isFolderEntry(dir: string, entry: Dirent): boolean {
   return entry.isDirectory() || (entry.isSymbolicLink() && isDirectory(join(dir, entry.name)))
 }
 
-/** Folders never looked into for projects: hidden (`.git`, `.obsidian`), set aside (`_archive`), packages. */
+/**
+ * Folders never looked into: hidden (`.git`, `.obsidian`, `.venv`), set aside (`_archive`, `__pycache__`),
+ * packages and build output (`node_modules`, `vendor`, `dist`, …) and macOS packages (`Photos Library.photoslibrary`).
+ */
 export function isSkippedFolder(name: string): boolean {
-  return name.startsWith('.') || name.startsWith('_') || name === 'node_modules'
+  if (name.startsWith('.') || name.startsWith('_')) return true
+  const lower = name.toLowerCase()
+  return SKIPPED_FOLDER_NAMES.has(lower) || PACKAGE_SUFFIXES.some(suffix => lower.endsWith(suffix))
 }
 
 /** `aliases: [a, b]`, a list under the key, or `a, b`: trimmed, NFC, without blanks or repeats in any case. */
@@ -283,62 +335,104 @@ function aliasesOf(fields: Record<string, string>, lists: Record<string, string[
   return aliases
 }
 
-function readProject(root: string, path: string, entries: readonly Dirent[]): FoundProject {
-  const file = entries.find(entry => entry.name.toLowerCase() === PROJECT_FILE && !entry.isDirectory())
-  const { fields, lists } = splitFrontmatter(file ? readHead(join(path, file.name)) : '')
-  return { key: keyOf(root, path), path, description: clip(fields.description ?? '', PROJECT_DESCRIPTION_MAX_CHARS), aliases: aliasesOf(fields, lists) }
+/** Skills in `<path>/.agents/skills` (folders holding a SKILL.md), or `null` without that folder. */
+function countSkills(path: string, entries: readonly Dirent[]): number | null {
+  if (!entries.some(entry => entry.name === '.agents' && isFolderEntry(path, entry))) return null
+  const skills = join(path, '.agents', 'skills')
+  if (!isDirectory(skills)) return null
+  return readFolderEntries(skills).filter(entry => !entry.name.startsWith('.') && isFolderEntry(skills, entry) && existsSync(join(skills, entry.name, 'SKILL.md'))).length
+}
+
+function readFolder(root: string, path: string, file: string, entries: readonly Dirent[]): FoundFolder {
+  const { fields, lists } = splitFrontmatter(readHead(join(path, file)))
+  return {
+    key: keyOf(root, path),
+    path,
+    title: clip(fields.title ?? '', FOLDER_DESCRIPTION_MAX_CHARS),
+    description: clip(fields.description ?? '', FOLDER_DESCRIPTION_MAX_CHARS),
+    aliases: aliasesOf(fields, lists),
+    skills: countSkills(path, entries),
+  }
+}
+
+/** Folders found per root, with when they were found (`SCAN_TTL_MS`). */
+const folderScanCache = new Map<string, { at: number; folders: FoundFolder[] }>()
+
+/** Forget the folders found, so the next look reads the disk again. */
+export function invalidateFolderScan(): void {
+  folderScanCache.clear()
 }
 
 /**
- * The projects below `root`: folders holding a `.agents` folder (the root's own does not count), at
- * most `MAX_PROJECT_DEPTH` levels down, sorted by path. Folders starting with `.` or `_` and
- * `node_modules` are never looked into; links to folders are followed once. A project's subfolders
- * are looked into too (a project may hold others). Stops after `MAX_SCANNED_FOLDERS` folders.
+ * The folders below `root` holding an AGENTS.md (any case; the root's own does not count), at most
+ * `MAX_FOLDER_DEPTH` levels down, sorted by path. Never looks into the folders `isSkippedFolder` names
+ * or the home folder's `Library`, follows links to folders once, reads at most `MAX_FOLDER_ENTRIES`
+ * entries of a folder, and stops after `MAX_SCANNED_FOLDERS` folders or `SCAN_BUDGET_MS`, keeping
+ * what it found. A found folder's subfolders are looked into too. The result is kept for
+ * `SCAN_TTL_MS` unless `fresh`.
  */
-export function findProjects(root: string): FoundProject[] {
-  const top = resolve(root)
-  const projects: FoundProject[] = []
+export function findAgentsFolders(root: string, options: FolderScanOptions = {}): FoundFolder[] {
+  const home = resolve(options.homeDir ?? homedir())
+  const top = resolveHomePath(root, home)
+  const now = options.now ?? Date.now
+  const cached = folderScanCache.get(top)
+  if (!options.fresh && cached && now() - cached.at < SCAN_TTL_MS) return cached.folders
+
+  const budget = options.budgetMs ?? SCAN_BUDGET_MS
+  const started = now()
+  const folders: FoundFolder[] = []
   const seen = new Set([realpathOrNull(top) ?? top])
-  let level = [{ path: top, entries: readEntries(top) }]
+  let level = [{ path: top, entries: readFolderEntries(top) }]
   let scanned = 0
-  for (let depth = 1; depth <= MAX_PROJECT_DEPTH && level.length > 0; depth++) {
+  let stoppedAfter = ''
+  scan: for (let depth = 1; depth <= MAX_FOLDER_DEPTH && level.length > 0; depth++) {
     const next: typeof level = []
     for (const parent of level) {
       for (const entry of parent.entries) {
-        if (isSkippedFolder(entry.name) || !isFolderEntry(parent.path, entry)) continue
+        if (isSkippedFolder(entry.name) || (entry.name === 'Library' && parent.path === home) || !isFolderEntry(parent.path, entry)) continue
         const path = join(parent.path, entry.name)
         const real = realpathOrNull(path)
         if (!real || seen.has(real)) continue
-        if (scanned++ >= MAX_SCANNED_FOLDERS) return sortProjects(projects)
+        if (scanned >= MAX_SCANNED_FOLDERS) {
+          stoppedAfter = `${MAX_SCANNED_FOLDERS} folders`
+          break scan
+        }
+        if (now() - started > budget) {
+          stoppedAfter = `${budget} ms`
+          break scan
+        }
+        scanned++
         seen.add(real)
-        const entries = readEntries(path)
-        if (entries.some(child => child.name === PROJECT_MARKER && isFolderEntry(path, child))) projects.push(readProject(top, path, entries))
+        const entries = readFolderEntries(path)
+        const file = entries.find(child => child.name.toLowerCase() === FOLDER_FILE && !child.isDirectory())
+        if (file) folders.push(readFolder(top, path, file.name, entries))
         next.push({ path, entries })
       }
     }
     level = next
   }
-  return sortProjects(projects)
+  if (stoppedAfter) options.log?.(`[auto_working_directory] stopped looking for AGENTS.md folders after ${stoppedAfter}; found ${folders.length}`)
+
+  folders.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
+  folderScanCache.set(top, { at: now(), folders })
+  return folders
 }
 
-function sortProjects(projects: FoundProject[]): FoundProject[] {
-  return projects.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
+/** What the model reads about a folder: `title — description (aliases: …)`, each part when present (empty for none). */
+export function describeFoundFolder(folder: Pick<FoundFolder, 'title' | 'description' | 'aliases'>): string {
+  const text = [folder.title, folder.description].filter(Boolean).join(' — ')
+  return clip([text, folder.aliases.length ? `(aliases: ${folder.aliases.join(', ')})` : ''].filter(Boolean).join(' '), FOLDER_DESCRIPTION_MAX_CHARS)
 }
 
 /**
- * The folders the router may move to: projects with a description (at most `MAX_CANDIDATES`), each
- * described by it and its aliases. Projects named like an option key (`stay`, `unclear`, `last`) are left out.
+ * The folders the router may move to: every folder found (at most `MAX_CANDIDATES`), described by
+ * `describeFoundFolder`. Folders named like an option key (`stay`, `unclear`, `last`) are left out.
  */
-export function projectCandidates(projects: readonly FoundProject[]): CwdCandidate[] {
-  return projects
-    .filter(project => project.description && !RESERVED_KEYS.has(project.key))
+export function folderCandidates(folders: readonly FoundFolder[]): CwdCandidate[] {
+  return folders
+    .filter(folder => !RESERVED_KEYS.has(folder.key))
     .slice(0, MAX_CANDIDATES)
-    .map(project => ({
-      key: project.key,
-      path: project.path,
-      aliases: project.aliases,
-      description: [project.description, project.aliases.length ? `(aliases: ${project.aliases.join(', ')})` : ''].filter(Boolean).join(' '),
-    }))
+    .map(folder => ({ key: folder.key, path: folder.path, aliases: folder.aliases, description: describeFoundFolder(folder) }))
 }
 
 /**
@@ -576,7 +670,7 @@ export function describeFolder(folder: string, root: string): string {
   let dir = resolve(folder)
   const top = resolve(root)
   for (;;) {
-    const file = contextFileIn(readEntries(dir))
+    const file = contextFileIn(readFolderEntries(dir))
     if (file) return describeContextFileAt(join(dir, file))
     if (dir === top || !isWithin(top, dir)) return ''
     const parent = dirname(dir)
@@ -704,7 +798,7 @@ export function findTaskFolder(project: CwdCandidate, message: string, projects:
   const messageWords = wordsOf(message)
   let best: string[] = []
   let bestScore = MIN_TASK_NAME_WORDS
-  for (const entry of readEntries(project.path).slice(0, MAX_TASK_FOLDERS)) {
+  for (const entry of readFolderEntries(project.path, MAX_TASK_FOLDERS)) {
     if (!entry.isDirectory() || entry.name.startsWith('.') || entry.name.startsWith('_')) continue
     const path = join(project.path, entry.name)
     if (projects.some(other => other.path === path)) continue
@@ -725,7 +819,7 @@ export function findTaskFolder(project: CwdCandidate, message: string, projects:
  * A route to a project goes into the task folder the message names, when it is usable.
  * Attachments inside the project add the words of their path below it; `paths` break a tie.
  */
-function intoTaskFolder(ctx: CwdRouteContext, route: CwdRoute, input: CwdRouterInput, candidates: readonly CwdCandidate[], projects: readonly FoundProject[], paths: readonly string[]): CwdRoute {
+function intoTaskFolder(ctx: CwdRouteContext, route: CwdRoute, input: CwdRouterInput, candidates: readonly CwdCandidate[], projects: readonly FoundFolder[], paths: readonly string[]): CwdRoute {
   if (route.action !== 'route' || route.last || route.reason === 'skill') return route
   const project = candidates.find(candidate => candidate.path === route.target)
   if (!project) return route
@@ -918,13 +1012,13 @@ function settle(ctx: CwdRouteContext, pick: CwdRoute): CwdRoute {
 /**
  * Where the session's first message says it should work, picked from the root. `null` when the
  * router does not apply (the folder is outside the root, or no mentioned skill's folder and no
- * project with a description). Never throws on a model failure; a filesystem error may throw, so
- * callers wrap it.
+ * folder with an AGENTS.md below the root). Never throws on a model failure; a filesystem error may
+ * throw, so callers wrap it.
  */
 export async function routeWorkingDirectory(input: CwdRouterInput, deps: CwdRouterDeps = {}): Promise<CwdRoute | null> {
   const tag = '[decision:auto_working_directory]'
-  const root = resolve(input.root)
-  const workingDirectory = resolve(input.workingDirectory)
+  const root = resolveHomePath(input.root, deps.homeDir)
+  const workingDirectory = resolveHomePath(input.workingDirectory, deps.homeDir)
   if (!isWithin(root, workingDirectory)) {
     deps.log?.(`${tag} skipped: the working directory is outside the context root`)
     return null
@@ -939,19 +1033,17 @@ export async function routeWorkingDirectory(input: CwdRouterInput, deps: CwdRout
   const skillFolder = folderOfMentionedSkills(input.skills ?? [], root)
   if (skillFolder) return settle(ctx, judgeHardSignal(ctx, { key: keyOf(root, skillFolder), path: skillFolder, description: '', aliases: [] }, 'skill'))
 
-  const projects = findProjects(root)
-  const described = projectCandidates(projects)
-  const undescribed = projects.filter(project => !project.description).map(project => project.key)
-  if (undescribed.length > 0) deps.log?.(`${tag} projects without a description, never picked: ${undescribed.slice(0, 10).join(', ')}${undescribed.length > 10 ? ` and ${undescribed.length - 10} more` : ''}`)
-  if (described.length === 0) {
-    deps.log?.(`${tag} skipped: no project with a description below the context root`)
+  const folders = findAgentsFolders(root, { homeDir: deps.homeDir, log: deps.log })
+  const found = folderCandidates(folders)
+  if (found.length === 0) {
+    deps.log?.(`${tag} skipped: no folder with an AGENTS.md below the context root`)
     return null
   }
 
-  const { option: last, candidates } = lastOption(input.lastWorkingDirectory, root, described, ctx.isValid)
+  const { option: last, candidates } = lastOption(input.lastWorkingDirectory, root, found, ctx.isValid)
   const paths = collectMessagePaths(input.message, input.attachments, { workingDirectory, root, homeDir: deps.homeDir })
   const picked = await pickFromRoot(ctx, input, candidates, last, paths, deps)
-  const route = settle(ctx, intoTaskFolder(ctx, picked.route, input, candidates, projects, paths))
+  const route = settle(ctx, intoTaskFolder(ctx, picked.route, input, candidates, folders, paths))
   // What happened to the session, for the decision model's answers only
   recordDecisionOutcome(picked.decision, {
     action: route.action,
@@ -962,8 +1054,10 @@ export async function routeWorkingDirectory(input: CwdRouterInput, deps: CwdRout
 }
 
 /**
- * The pick from the root, with the decision model's answer when it was asked. `last`: the folder the
- * latest chat worked in, for paths inside it and as a model option; never matched by name.
+ * The pick from the root, with the decision model's answer when it was asked. A path settles it;
+ * otherwise the model picks from every folder, and the folders the message names only lower the
+ * confidence the decision model needs. `last`: the folder the latest chat worked in, for paths
+ * inside it and as a model option; never matched by name.
  */
 async function pickFromRoot(
   ctx: CwdRouteContext,
@@ -978,11 +1072,9 @@ async function pickFromRoot(
   if (pathSignal?.kind === 'root') return settled(stay(ctx, 'path', 'in_root'))
   if (pathSignal?.kind === 'target') return settled(judgeHardSignal(ctx, pathSignal.candidate, 'path'))
 
+  // A name is a hint, never a pick: a word like "social" may name a folder by chance
   const named = findNamedCandidates(input.message, candidates)
-  if (named.length === 1) return settled(judgeHardSignal(ctx, named[0]!, named[0]!.match))
-
-  // Several folders named: the model picks among them (the last folder is not one of them)
-  const options: CwdCandidate[] = named.length > 1 ? named : last ? [...candidates, last] : candidates
+  const options: CwdCandidate[] = last ? [...candidates, last] : candidates
   if (options.length === 0) return settled(stay(ctx, 'model', 'no_answer'))
   const attachments = input.attachments?.map(attachment => (attachment.type ? `${attachment.name} (${attachment.type})` : attachment.name))
   const current = { path: ROOT_LABEL, description: describeFolder(ctx.root, ctx.root) }
@@ -997,7 +1089,7 @@ async function pickFromRoot(
   }
   const request = buildCwdRouterRequest({ message: input.message, attachments, current, options })
   // No answer from a decision model that opened: stay rather than wait again for the small model
-  const decision = await decide(request, { candidates: options.length, narrowed: named.length > 1 })
+  const decision = await decide(request, { candidates: options.length, named: named.length })
   return { route: { ...judgeModelAnswer(ctx, decision, options, named), via: 'jev' }, decision }
 }
 

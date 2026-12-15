@@ -42,11 +42,13 @@ describe('workspace settings: auto working directory', () => {
     rmSync(projectRoot, { recursive: true, force: true })
   })
 
-  it('lists the projects found below the working directory while the switch is on', async () => {
+  it('lists the folders holding an AGENTS.md below the working directory while the switch is on', async () => {
     mkdirSync(join(projectRoot, 'projects/acme/.agents'), { recursive: true })
     writeFileSync(join(projectRoot, 'projects/acme/AGENTS.md'), '---\ndescription: Storefront API\naliases: [shop]\n---\n# Acme\n')
-    mkdirSync(join(projectRoot, 'projects/garden/.agents'), { recursive: true })
-    mkdirSync(join(projectRoot, 'projects/notes'), { recursive: true })
+    mkdirSync(join(projectRoot, 'projects/garden'), { recursive: true })
+    writeFileSync(join(projectRoot, 'projects/garden/AGENTS.md'), '# Garden\n')
+    // A folder with .agents but no AGENTS.md is not one
+    mkdirSync(join(projectRoot, 'projects/notes/.agents'), { recursive: true })
     expect('autoWorkingDirectoryProjects' in (await get())).toBe(false)
     await update(true, 'autoWorkingDirectory')
     expect((await get()).autoWorkingDirectoryProjects).toEqual([

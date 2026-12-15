@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -12,8 +12,9 @@ import {
 } from '@craft-agent/shared/decisions'
 import {
   MAX_CANDIDATES,
-  MAX_PROJECT_DEPTH,
+  MAX_FOLDER_DEPTH,
   MESSAGE_MAX_CHARS,
+  SCAN_TTL_MS,
   buildCwdRouterRequest,
   buildMiniModelPrompt,
   classifyPaths,
@@ -21,15 +22,19 @@ import {
   describeContextFile,
   describeFolder,
   describeRoute,
+  findAgentsFolders,
   findNamedCandidates,
-  findProjects,
   findTaskFolder,
+  folderCandidates,
   folderOfMentionedSkills,
   anchorRelativeMentions,
+  invalidateFolderScan,
   isPlainChatRequest,
+  isSkippedFolder,
   parseMiniModelAnswer,
   pickLastWorkingDirectory,
-  projectCandidates,
+  readFolderEntries,
+  resolveHomePath,
   resolveWorkingDirectoryOrigin,
   splitFrontmatter,
   routeWorkingDirectory,
@@ -62,8 +67,11 @@ function jev(answer: Answers | ((body: { state: Record<string, unknown>; questio
 const pick = (choice: string, confidence: number) => ({ type: 'choice', choice, confidence, probabilities: { [choice]: confidence } })
 const off = async (): Promise<DecisionClientResolution> => ({ ok: false, failure: { kind: 'disabled', message: 'off' } })
 
-/** The projects in these tests, sorted (`projects/notes` and `deep/a/b` are folders, but hold no `.agents`). */
-const PROJECTS = ['content', 'content/drafts', 'projects/acme', 'projects/garden']
+/**
+ * The folders the router may pick in these tests, sorted: those holding an AGENTS.md
+ * (`projects/notes` holds none, `projects/acme/tasks/rework` only a CLAUDE.md).
+ */
+const FOLDERS = ['content', 'content/drafts', 'projects/acme', 'projects/garden']
 
 describe('cwd router', () => {
   let root: string
@@ -87,16 +95,19 @@ describe('cwd router', () => {
     return { recorder, log: line => logs.push(line), homeDir: join(root, '..'), ...extra }
   }
 
-  /** A project: `rel/.agents/` and `rel/AGENTS.md` starting with `frontmatter`. */
-  function project(rel: string, frontmatter: string) {
-    mkdirSync(join(root, rel, '.agents'), { recursive: true })
+  /** A folder the router may pick: `rel/AGENTS.md` starting with `frontmatter`. */
+  function folder(rel: string, frontmatter: string) {
     write(`${rel}/AGENTS.md`, `---\n${frontmatter}\n---\n# ${rel}\n`)
   }
 
   const at = (rel = '') => (rel ? join(root, rel) : root)
-  const route = (message: string, from = '', extra: Partial<CwdRouterDeps> = {}, attachments?: { path?: string; name: string; type?: string }[], lastWorkingDirectory?: string) =>
-    routeWorkingDirectory({ root, workingDirectory: at(from), message, attachments, sessionId: 's1', lastWorkingDirectory }, deps(extra))
-  const listed = () => projectCandidates(findProjects(root))
+  // The router keeps the folders it found for a while: each call here sees the tree as it is
+  const route = (message: string, from = '', extra: Partial<CwdRouterDeps> = {}, attachments?: { path?: string; name: string; type?: string }[], lastWorkingDirectory?: string) => {
+    invalidateFolderScan()
+    return routeWorkingDirectory({ root, workingDirectory: at(from), message, attachments, sessionId: 's1', lastWorkingDirectory }, deps(extra))
+  }
+  const found = () => findAgentsFolders(root, { fresh: true })
+  const listed = () => folderCandidates(found())
   /** A candidate as the router builds them, for the pure helpers. */
   const candidate = (key: string, aliases: string[] = []): CwdCandidate => ({ key, path: at(key), description: '', aliases })
 
@@ -106,13 +117,12 @@ describe('cwd router', () => {
     outcomes = []
     logs = []
     write('AGENTS.md', '# Workspace\n\nEverything lives here.')
-    project('projects/acme', 'project_role: "Acme storefront API: pricing, endpoints"\ndescription: storefront API, prices and endpoints')
-    write('projects/acme/tasks/rework/AGENTS.md', '# Rework pricing\n\nMove the pricing endpoint to v2.')
-    project('projects/garden', 'title: Garden plans\ndescription: "planting calendar and watering"')
+    folder('projects/acme', 'project_role: "Acme storefront API: pricing, endpoints"\ndescription: storefront API, prices and endpoints')
+    write('projects/acme/tasks/rework/CLAUDE.md', '# Rework pricing\n\nMove the pricing endpoint to v2.')
+    folder('projects/garden', 'title: Garden plans\ndescription: "planting calendar and watering"')
     write('projects/notes/readme.md', 'no context file here')
-    project('content', 'title: Content studio\ndescription: blog posts and newsletters')
-    project('content/drafts', 'description: >\n  articles waiting\n  for review')
-    write('deep/a/b/AGENTS.md', '---\ndescription: deep, but no .agents\n---\n# Deep')
+    folder('content', 'title: Content studio\ndescription: blog posts and newsletters')
+    folder('content/drafts', 'description: >\n  articles waiting\n  for review')
   })
 
   afterEach(() => {
@@ -120,57 +130,117 @@ describe('cwd router', () => {
     rmSync(outside, { recursive: true, force: true })
   })
 
-  describe('finding projects', () => {
-    it('finds the folders holding .agents below the root, sorted, each described by its AGENTS.md description', () => {
+  describe('finding folders', () => {
+    it('finds the folders holding an AGENTS.md below the root, sorted, each described by its title and description', () => {
       expect(listed().map(c => [c.key, c.description])).toEqual([
-        ['content', 'blog posts and newsletters'],
+        ['content', 'Content studio — blog posts and newsletters'],
         ['content/drafts', 'articles waiting for review'],
         ['projects/acme', 'storefront API, prices and endpoints'],
-        ['projects/garden', 'planting calendar and watering'],
+        ['projects/garden', 'Garden plans — planting calendar and watering'],
       ])
-      expect(listed().map(c => c.path)).toEqual(PROJECTS.map(rel => at(rel)))
+      expect(listed().map(c => c.path)).toEqual(FOLDERS.map(rel => at(rel)))
     })
 
-    it('finds a project without a description, but never offers it', () => {
-      mkdirSync(at('projects/notes/.agents'), { recursive: true })
-      project('projects/blank', 'title: Only a title\nproject_role: not read')
-      expect(findProjects(root).map(p => [p.key, p.description])).toEqual([
-        ['content', 'blog posts and newsletters'],
-        ['content/drafts', 'articles waiting for review'],
-        ['projects/acme', 'storefront API, prices and endpoints'],
+    it('offers a folder whose AGENTS.md has no title or description by its path alone, and no folder without an AGENTS.md', () => {
+      mkdirSync(at('projects/notes/.agents/skills'), { recursive: true })
+      folder('projects/blank', 'project_role: not read')
+      folder('projects/titled', 'title: Only a title')
+      write('projects/plain/agents.md', '# Lower case file name, no frontmatter')
+      expect(found().map(f => [f.key, f.title, f.description])).toEqual([
+        ['content', 'Content studio', 'blog posts and newsletters'],
+        ['content/drafts', '', 'articles waiting for review'],
+        ['projects/acme', '', 'storefront API, prices and endpoints'],
+        ['projects/blank', '', ''],
+        ['projects/garden', 'Garden plans', 'planting calendar and watering'],
+        ['projects/plain', '', ''],
+        ['projects/titled', 'Only a title', ''],
+      ])
+      expect(listed().filter(c => !FOLDERS.includes(c.key)).map(c => [c.key, c.description])).toEqual([
         ['projects/blank', ''],
-        ['projects/garden', 'planting calendar and watering'],
-        ['projects/notes', ''],
+        ['projects/plain', ''],
+        ['projects/titled', 'Only a title'],
       ])
-      expect(listed().map(c => c.key)).toEqual(PROJECTS)
     })
 
-    it('never counts the root, looks past folders starting with . or _ and node_modules, and stops at the depth limit', () => {
-      mkdirSync(at('.agents/skills'), { recursive: true })
-      for (const rel of ['.hidden/p', '_archive/p', 'node_modules/p', 'projects/_tasks/p']) project(rel, 'description: skipped')
-      project('a/b/c/d', 'description: deep enough')
-      project('a/b/c/d/e', 'description: too deep')
-      expect(MAX_PROJECT_DEPTH).toBe(4)
-      expect(findProjects(root).map(p => p.key)).toEqual(['a/b/c/d', ...PROJECTS])
+    it('counts the skills in a folder\'s .agents/skills, or none without that folder', () => {
+      write('content/.agents/skills/a/SKILL.md', '---\nname: a\ndescription: d\n---\n')
+      write('content/.agents/skills/b/notes.md', 'no SKILL.md')
+      write('content/.agents/skills/.hidden/SKILL.md', '---\nname: h\ndescription: d\n---\n')
+      mkdirSync(at('projects/garden/.agents/skills'), { recursive: true })
+      mkdirSync(at('projects/acme/.agents'), { recursive: true })
+      expect(Object.fromEntries(found().map(f => [f.key, f.skills]))).toEqual({
+        content: 1,
+        'content/drafts': null,
+        'projects/acme': null,
+        'projects/garden': 0,
+      })
+    })
+
+    it('never counts the root, never looks into hidden, set aside, package, build or macOS package folders, and stops at the depth limit', () => {
+      const skipped = ['.hidden/p', '.obsidian/p', '_archive/p', '__pycache__/p', 'node_modules/p', 'projects/_tasks/p', 'vendor/p', 'Build/p', 'site-packages/p', 'Photos Library.photoslibrary/p', 'Tool.app/p', 'dist']
+      for (const rel of skipped) folder(rel, 'description: skipped')
+      folder('a/b/c/d', 'description: deep enough')
+      folder('a/b/c/d/e', 'description: too deep')
+      expect(MAX_FOLDER_DEPTH).toBe(4)
+      expect(found().map(f => f.key)).toEqual(['a/b/c/d', ...FOLDERS])
+      expect(['sonjj.com', 'ptext.org', '@ledat', 'build-notes', 'App Notes', 'distance'].filter(isSkippedFolder)).toEqual([])
+    })
+
+    it('never looks into the Library of the home folder, only there', () => {
+      folder('Library/p', 'description: in the home Library')
+      folder('x/Library/p', 'description: another Library')
+      expect(findAgentsFolders(root, { fresh: true, homeDir: root }).map(f => f.key)).toEqual([...FOLDERS, 'x/Library/p'])
+      expect(findAgentsFolders(root, { fresh: true, homeDir: outside }).map(f => f.key)).toContain('Library/p')
+    })
+
+    it('reads at most the given number of entries of a folder', () => {
+      for (let i = 0; i < 10; i++) write(`many/f${i}.md`, '')
+      expect(readFolderEntries(at('many'))).toHaveLength(10)
+      expect(readFolderEntries(at('many'), 3)).toHaveLength(3)
+      expect(readFolderEntries(at('missing'))).toEqual([])
+    })
+
+    it('stops when its time is up, keeping what it found, and says so', () => {
+      let clock = 0
+      const folders = findAgentsFolders(root, { fresh: true, now: () => (clock += 100), budgetMs: 250, log: line => logs.push(line) })
+      expect(folders.length).toBeLessThan(FOLDERS.length)
+      expect(logs.some(line => line.includes('stopped looking for AGENTS.md folders after 250 ms'))).toBe(true)
+    })
+
+    it('keeps the folders found for SCAN_TTL_MS unless asked to look again', () => {
+      expect(findAgentsFolders(root, { fresh: true, now: () => 1_000 }).map(f => f.key)).toEqual(FOLDERS)
+      folder('projects/new', 'description: new')
+      expect(findAgentsFolders(root, { now: () => 1_000 + SCAN_TTL_MS - 1 }).map(f => f.key)).toEqual(FOLDERS)
+      expect(findAgentsFolders(root, { now: () => 1_000 + SCAN_TTL_MS }).map(f => f.key)).toContain('projects/new')
+    })
+
+    it('reads a root written with ~ from the home folder', async () => {
+      expect(resolveHomePath('~', root)).toBe(root)
+      expect(resolveHomePath('~/projects', root)).toBe(at('projects'))
+      expect(resolveHomePath(at('content'), root)).toBe(at('content'))
+      expect(findAgentsFolders('~', { fresh: true, homeDir: root }).map(f => f.key)).toEqual(FOLDERS)
+      invalidateFolderScan()
+      const result = await routeWorkingDirectory({ root: '~', workingDirectory: '~', message: `fix ~/projects/garden/plan.md`, sessionId: 's1' }, deps({ homeDir: root }))
+      expect(result).toMatchObject({ action: 'route', reason: 'path', target: at('projects/garden'), from: '(root)', to: 'projects/garden' })
     })
 
     it('follows a link to a folder once, never round a loop', () => {
       const elsewhere = join(outside, 'boat')
-      mkdirSync(join(elsewhere, '.agents'), { recursive: true })
+      mkdirSync(elsewhere, { recursive: true })
       writeFileSync(join(elsewhere, 'AGENTS.md'), '---\ndescription: the boat\n---\n')
       symlinkSync(elsewhere, at('projects/boat'))
       symlinkSync(at('projects'), at('projects/acme/loop'))
-      expect(findProjects(root).map(p => p.key)).toEqual(['content', 'content/drafts', 'projects/acme', 'projects/boat', 'projects/garden'])
-      expect(findProjects(root).find(p => p.key === 'projects/boat')!.path).toBe(at('projects/boat'))
+      expect(found().map(f => f.key)).toEqual(['content', 'content/drafts', 'projects/acme', 'projects/boat', 'projects/garden'])
+      expect(found().find(f => f.key === 'projects/boat')!.path).toBe(at('projects/boat'))
     })
 
     it('reads aliases as a list, a list under the key, or text with commas', () => {
-      project('p/flow', 'description: d\naliases: [Vườn rau, "watering" , vườn rau, ]')
-      project('p/block', 'description: d\naliases:\n  - câu cá\n  - "đi câu"')
-      project('p/flat', 'description: d\naliases:\n- one\n- two\ntitle: after the list')
-      project('p/text', 'description: d\nalias: shop, store')
-      project('p/none', 'description: d')
-      const aliases = Object.fromEntries(findProjects(root).filter(p => p.key.startsWith('p/')).map(p => [p.key, p.aliases]))
+      folder('p/flow', 'description: d\naliases: [Vườn rau, "watering" , vườn rau, ]')
+      folder('p/block', 'description: d\naliases:\n  - câu cá\n  - "đi câu"')
+      folder('p/flat', 'description: d\naliases:\n- one\n- two\ntitle: after the list')
+      folder('p/text', 'description: d\nalias: shop, store')
+      folder('p/none', 'description: d')
+      const aliases = Object.fromEntries(found().filter(f => f.key.startsWith('p/')).map(f => [f.key, f.aliases]))
       expect(aliases).toEqual({
         'p/block': ['câu cá', 'đi câu'],
         'p/flat': ['one', 'two'],
@@ -179,13 +249,19 @@ describe('cwd router', () => {
         'p/text': ['shop', 'store'],
       })
       expect(listed().find(c => c.key === 'p/flow')!.description).toBe('d (aliases: Vườn rau, watering)')
+      expect(listed().find(c => c.key === 'p/flat')!.description).toBe('after the list — d (aliases: one, two)')
       expect(splitFrontmatter('---\naliases:\n- a\ntitle: T\n---\nbody')).toEqual({ fields: { aliases: '', title: 'T' }, lists: { aliases: ['a'] }, body: 'body' })
     })
 
-    it('leaves out a project named like an option key, and offers at most MAX_CANDIDATES', () => {
-      project('last', 'description: a folder named last')
-      expect(listed().map(c => c.key)).toEqual(PROJECTS)
-      for (let i = 0; i <= MAX_CANDIDATES; i++) project(`many/p${String(i).padStart(3, '0')}`, `description: project ${i}`)
+    it('clips what the model reads about a folder to 400 characters', () => {
+      folder('long', `title: ${'t'.repeat(300)}\ndescription: ${'d'.repeat(300)}`)
+      expect(listed().find(c => c.key === 'long')!.description.length).toBeLessThanOrEqual(400)
+    })
+
+    it('leaves out a folder named like an option key, and offers at most MAX_CANDIDATES', () => {
+      folder('last', 'description: a folder named last')
+      expect(listed().map(c => c.key)).toEqual(FOLDERS)
+      for (let i = 0; i <= MAX_CANDIDATES; i++) folder(`many/p${String(i).padStart(3, '0')}`, `description: folder ${i}`)
       expect(listed()).toHaveLength(MAX_CANDIDATES)
     })
 
@@ -201,12 +277,12 @@ describe('cwd router', () => {
       expect(describeFolder(at('projects/notes/deeper'), root)).toBe('Workspace — Everything lives here.')
     })
 
-    it('does not run without a project with a description, and logs those without one', async () => {
-      for (const rel of PROJECTS) write(`${rel}/AGENTS.md`, '# No frontmatter')
+    it('does not run without a folder holding an AGENTS.md below the root', async () => {
+      for (const rel of FOLDERS) unlinkSync(at(`${rel}/AGENTS.md`))
       const model = jev({ target: pick('stay', 0.9) })
       expect(await route('plan the garden', '', { resolveClient: model.resolveClient })).toBeNull()
       expect(model.bodies).toHaveLength(0)
-      expect(logs.some(line => line.includes('never picked: content, content/drafts, projects/acme, projects/garden'))).toBe(true)
+      expect(logs.some(line => line.includes('no folder with an AGENTS.md below the context root'))).toBe(true)
     })
   })
 
@@ -263,15 +339,12 @@ describe('cwd router', () => {
       expect(keys('vườn rau'.normalize('NFD'))).toEqual(['projects/garden'])
     })
 
-    it('routes on an alias without asking the model, as on a folder name', async () => {
-      project('projects/garden', 'description: planting\naliases: [vườn rau]')
-      const model = jev({ target: pick('stay', 0.9) })
-      expect(await route('tưới vườn rau sáng nay', '', { resolveClient: model.resolveClient })).toMatchObject({ action: 'route', reason: 'alias', target: at('projects/garden') })
-      expect(model.bodies).toHaveLength(0)
-      // A name and an alias pointing at different folders: the model picks between them
-      const both = jev({ target: pick('projects/acme', 0.6) })
-      expect(await route('acme hay vườn rau?', '', { resolveClient: both.resolveClient })).toMatchObject({ action: 'route', reason: 'name', to: 'projects/acme' })
-      expect(Object.keys(both.bodies[0]!.questions.target!.criteria!)).toEqual(['projects/acme', 'projects/garden', 'stay', 'unclear'])
+    it('takes an alias like a folder name: a hint for the model, never a pick on its own', async () => {
+      folder('projects/garden', 'description: planting\naliases: [vườn rau]')
+      const model = jev({ target: pick('projects/garden', 0.6) })
+      expect(await route('tưới vườn rau sáng nay', '', { resolveClient: model.resolveClient })).toMatchObject({ action: 'route', reason: 'alias', target: at('projects/garden'), confidence: 0.6 })
+      expect(Object.keys(model.bodies[0]!.questions.target!.criteria!)).toEqual([...FOLDERS, 'stay', 'unclear'])
+      expect(await route('tưới vườn rau sáng nay', '', { resolveClient: jev({ target: pick('stay', 0.9) }).resolveClient })).toMatchObject({ action: 'stay', rule: 'stay_or_unclear' })
     })
 
     it('routes on a path without asking the model', async () => {
@@ -282,24 +355,34 @@ describe('cwd router', () => {
       expect(model.bodies).toHaveLength(0)
     })
 
-    it('routes from the root on the one folder named, without asking the model', async () => {
-      const model = jev({ target: pick('stay', 0.9) })
-      expect(await route('plan the garden for spring', '', { resolveClient: model.resolveClient })).toMatchObject({ action: 'route', reason: 'name', to: 'projects/garden' })
-      expect(model.bodies).toHaveLength(0)
+    it('asks the model when the message names one folder, which then needs only 0.5', async () => {
+      const model = jev({ target: pick('projects/garden', 0.55) })
+      expect(await route('plan the garden for spring', '', { resolveClient: model.resolveClient })).toMatchObject({ action: 'route', reason: 'name', to: 'projects/garden', confidence: 0.55 })
+      expect(Object.keys(model.bodies[0]!.questions.target!.criteria!)).toEqual([...FOLDERS, 'stay', 'unclear'])
+      expect(await route('plan the garden for spring', '', { resolveClient: jev({ target: pick('projects/garden', 0.45) }).resolveClient })).toMatchObject({ action: 'stay', rule: 'low_confidence' })
     })
 
-    it('only knows projects with a description: a path elsewhere keeps the session put, other names are no signal', async () => {
+    it('never moves on a common word that happens to name a folder', async () => {
+      folder('bot/social', 'description: posts for the social accounts of the bot')
       const model = jev({ target: pick('stay', 0.9) })
-      // A path in the root outside every project
+      expect(await route('viết bài social cho blog', '', { resolveClient: model.resolveClient })).toMatchObject({ action: 'stay', reason: 'model', rule: 'stay_or_unclear' })
+      expect(model.bodies).toHaveLength(1)
+      // Without any model, a name alone keeps the session at the root
+      expect(await route('viết bài social cho blog', '', { resolveClient: off })).toMatchObject({ action: 'stay', rule: 'no_answer' })
+    })
+
+    it('only knows folders holding an AGENTS.md: a path elsewhere keeps the session put, other names are no signal', async () => {
+      const model = jev({ target: pick('stay', 0.9) })
+      // A path in the root outside every folder found
       expect(await route(`look at ${at('projects/notes/todo.md')}`, '', { resolveClient: model.resolveClient })).toMatchObject({ action: 'stay', reason: 'path', rule: 'in_root' })
       expect(model.bodies).toHaveLength(0)
-      // `notes` is a folder, but no project: the model is asked, and never offered it
+      // `notes` is a folder without an AGENTS.md: the model is asked, and never offered it
       expect(await route('clean up my notes', '', { resolveClient: model.resolveClient })).toMatchObject({ action: 'stay', reason: 'model' })
-      expect(Object.keys(model.bodies[0]!.questions.target!.criteria!)).toEqual([...PROJECTS, 'stay', 'unclear'])
-      // Nor once it holds .agents without a description
-      mkdirSync(at('projects/notes/.agents'), { recursive: true })
+      expect(Object.keys(model.bodies[0]!.questions.target!.criteria!)).toEqual([...FOLDERS, 'stay', 'unclear'])
+      // Nor once it holds .agents
+      mkdirSync(at('projects/notes/.agents/skills'), { recursive: true })
       expect(await route('clean up my notes', '', { resolveClient: model.resolveClient })).toMatchObject({ action: 'stay', reason: 'model' })
-      expect(Object.keys(model.bodies[1]!.questions.target!.criteria!)).toEqual([...PROJECTS, 'stay', 'unclear'])
+      expect(Object.keys(model.bodies[1]!.questions.target!.criteria!)).toEqual([...FOLDERS, 'stay', 'unclear'])
     })
 
     it('never takes a word from a description for a hard signal', async () => {
@@ -309,10 +392,10 @@ describe('cwd router', () => {
       expect(model.bodies).toHaveLength(1)
     })
 
-    it('narrows the options to the folders named when several are', async () => {
+    it('offers every folder when several are named', async () => {
       const model = jev({ target: pick('projects/garden', 0.6) })
       expect(await route('acme or garden?', '', { resolveClient: model.resolveClient })).toMatchObject({ action: 'route', reason: 'name', to: 'projects/garden', confidence: 0.6 })
-      expect(Object.keys(model.bodies[0]!.questions.target!.criteria!)).toEqual(['projects/acme', 'projects/garden', 'stay', 'unclear'])
+      expect(Object.keys(model.bodies[0]!.questions.target!.criteria!)).toEqual([...FOLDERS, 'stay', 'unclear'])
     })
   })
 
@@ -344,7 +427,7 @@ describe('cwd router', () => {
     })
 
     it('routes from the root even when the session sits in a remembered folder', async () => {
-      const result = await route('plan the garden for spring', 'projects/acme')
+      const result = await route('plan the garden for spring', 'projects/acme', { resolveClient: jev({ target: pick('projects/garden', 0.6) }).resolveClient })
       expect(result).toMatchObject({ action: 'route', target: at('projects/garden'), from: 'projects/acme', to: 'projects/garden', reason: 'name' })
       // Into the project of the task folder it sits in, when a path says so
       expect(await route(`edit ${at('projects/acme/AGENTS.md')}`, 'projects/acme/tasks/rework')).toMatchObject({ action: 'route', reason: 'path', target: at('projects/acme') })
@@ -361,7 +444,7 @@ describe('cwd router', () => {
     })
 
     it('stays when the target is not a usable folder', async () => {
-      expect(await route('plan the garden for spring', '', { isValidDirectory: () => false })).toMatchObject({ action: 'stay', rule: 'invalid_target' })
+      expect(await route('plan the garden for spring', '', { isValidDirectory: () => false, resolveClient: jev({ target: pick('projects/garden', 0.9) }).resolveClient })).toMatchObject({ action: 'stay', rule: 'invalid_target' })
     })
 
     it('records what it did with every answer', async () => {
@@ -399,7 +482,7 @@ describe('cwd router', () => {
       const model = jev({ target: pick('last', 0.8) })
       expect(await last('continue', { resolveClient: model.resolveClient })).toMatchObject({ action: 'route', target: rework(), to: 'projects/acme/tasks/rework', last: true, reason: 'model', via: 'jev' })
       const criteria = model.bodies[0]!.questions.target!.criteria!
-      expect(keysOf(model.bodies[0]!)).toEqual([...PROJECTS, 'last', 'stay', 'unclear'])
+      expect(keysOf(model.bodies[0]!)).toEqual([...FOLDERS, 'last', 'stay', 'unclear'])
       expect(criteria.last).toContain('projects/acme/tasks/rework — the folder the previous chat worked in')
       expect(criteria.last).toContain('Rework pricing — Move the pricing endpoint to v2.')
       expect(JSON.stringify(model.bodies)).not.toContain(root)
@@ -439,18 +522,18 @@ describe('cwd router', () => {
       expect(model.bodies[0]!.questions.target!.criteria!['projects/garden']).toContain('Also the folder the previous chat worked in')
     })
 
-    it('is not offered when the message names folders, and never matched by name', async () => {
+    it('is offered when the message names folders too, and never matched by name', async () => {
       const model = jev({ target: pick('projects/garden', 0.6) })
       await last('acme or garden?', { resolveClient: model.resolveClient })
-      expect(keysOf(model.bodies[0]!)).toEqual(['projects/acme', 'projects/garden', 'stay', 'unclear'])
+      expect(keysOf(model.bodies[0]!)).toEqual([...FOLDERS, 'last', 'stay', 'unclear'])
       expect(await last('the rework again', { resolveClient: jev({ target: pick('stay', 0.9) }).resolveClient })).toMatchObject({ action: 'stay', reason: 'model' })
     })
 
     it('leaves out a project named by the reserved word', async () => {
-      project('last', 'description: a folder named last')
+      folder('last', 'description: a folder named last')
       const model = jev({ target: pick('stay', 0.9) })
       await route('continue', '', { resolveClient: model.resolveClient })
-      expect(keysOf(model.bodies[0]!)).toEqual([...PROJECTS, 'stay', 'unclear'])
+      expect(keysOf(model.bodies[0]!)).toEqual([...FOLDERS, 'stay', 'unclear'])
     })
   })
 
@@ -458,13 +541,14 @@ describe('cwd router', () => {
     const TASKS = ['241101-acme-build-lan-dashboard', '241102-acme_shop-forecast-tide', '241103-acme_shop-forecast-tide-north', '_archive/241001-acme-build-lan-dashboard', '.cache/lan-dashboard-build']
     const tasks = () => { for (const rel of TASKS) mkdirSync(join(root, 'projects/acme', rel), { recursive: true }) }
     const acme = () => listed().find(candidate => candidate.key === 'projects/acme')!
-    const projects = () => findProjects(root)
+    const projects = () => found()
+    const toAcme = () => ({ resolveClient: jev({ target: pick('projects/acme', 0.6) }).resolveClient })
     const lan = 'projects/acme/241101-acme-build-lan-dashboard'
 
     it('goes into the task folder the message names by two words', async () => {
       tasks()
-      expect(await route('tiếp task lan dashboard cho acme')).toMatchObject({ action: 'route', reason: 'name', target: at(lan), to: lan, task: lan })
-      expect(await route('acme')).toMatchObject({ action: 'route', target: at('projects/acme'), to: 'projects/acme' })
+      expect(await route('tiếp task lan dashboard cho acme', '', toAcme())).toMatchObject({ action: 'route', reason: 'name', target: at(lan), to: lan, task: lan })
+      expect(await route('acme', '', toAcme())).toMatchObject({ action: 'route', target: at('projects/acme'), to: 'projects/acme' })
     })
 
     it('stays in the project on one word, a tie, or only words of the project name', () => {
@@ -477,11 +561,13 @@ describe('cwd router', () => {
       expect(findTaskFolder(acme(), 'Lan DASHBOARD', projects())).toBe(at(lan))
     })
 
-    it('skips folders starting with _ or ., and projects, described or not', () => {
+    it('skips folders starting with _ or ., and folders holding an AGENTS.md (the model picks those itself)', () => {
       for (const rel of ['_spring-campaign', '.spring-campaign', 'spring-campaign']) mkdirSync(join(root, 'content', rel), { recursive: true })
       const content = () => listed().find(candidate => candidate.key === 'content')!
       expect(findTaskFolder(content(), 'the spring campaign', projects())).toBe(at('content/spring-campaign'))
       mkdirSync(at('content/spring-campaign/.agents'))
+      expect(findTaskFolder(content(), 'the spring campaign', projects())).toBe(at('content/spring-campaign'))
+      write('content/spring-campaign/AGENTS.md', '# Spring campaign')
       expect(findTaskFolder(content(), 'the spring campaign', projects())).toBeNull()
     })
 
@@ -518,7 +604,7 @@ describe('cwd router', () => {
 
     it('leaves out the words of a project name written with _ or .', () => {
       for (const rel of ['260623-shop_com-content-strategy', '260721-shop_com-strategy-keywords']) mkdirSync(join(root, 'projects/shop.com', rel), { recursive: true })
-      project('projects/shop.com', 'description: the shop')
+      folder('projects/shop.com', 'description: the shop')
       const shop = listed().find(candidate => candidate.key === 'projects/shop.com')!
       expect(findTaskFolder(shop, 'shop com strategy', projects())).toBeNull()
       expect(findTaskFolder(shop, 'shop com content', projects())).toBeNull()
@@ -527,15 +613,17 @@ describe('cwd router', () => {
 
     it('stays in the project when the task folder is not usable', async () => {
       tasks()
-      const result = await route('tiếp task lan dashboard cho acme', '', { isValidDirectory: path => path !== at(lan) })
+      const result = await route('tiếp task lan dashboard cho acme', '', { ...toAcme(), isValidDirectory: path => path !== at(lan) })
       expect(result).toMatchObject({ action: 'route', target: at('projects/acme'), to: 'projects/acme' })
       expect(result?.task).toBeUndefined()
     })
   })
 
   describe('skill folders', () => {
-    const withSkills = (message: string, skills: string[], extra: Partial<CwdRouterDeps> = {}) =>
-      routeWorkingDirectory({ root, workingDirectory: root, message, sessionId: 's1', skills }, deps(extra))
+    const withSkills = (message: string, skills: string[], extra: Partial<CwdRouterDeps> = {}) => {
+      invalidateFolderScan()
+      return routeWorkingDirectory({ root, workingDirectory: root, message, sessionId: 's1', skills }, deps(extra))
+    }
     /** A skill folder with its SKILL.md, below the root. */
     const skill = (rel: string) => {
       write(`${rel}/SKILL.md`, '---\nname: s\ndescription: d\n---\nbody')
@@ -605,7 +693,7 @@ describe('cwd router', () => {
       for (const dir of [ofRoot, plain, far, at('gone/.agents/skills/x'), at('.agents/skills/broken')]) {
         expect(folderOfMentionedSkills([dir], root)).toBeNull()
       }
-      expect(await withSkills('plan the garden', [ofRoot])).toMatchObject({ action: 'route', reason: 'name', to: 'projects/garden' })
+      expect(await withSkills('plan the garden', [ofRoot], { resolveClient: jev({ target: pick('projects/garden', 0.6) }).resolveClient })).toMatchObject({ action: 'route', reason: 'name', to: 'projects/garden' })
     })
 
     it('goes to one folder for several skills there, and ignores skills of different folders', async () => {
@@ -614,11 +702,11 @@ describe('cwd router', () => {
       const c = skill('projects/garden/.agents/skills/c')
       expect(folderOfMentionedSkills([a, b], root)).toBe(at('projects/notes'))
       expect(folderOfMentionedSkills([a, b, c], root)).toBeNull()
-      expect(await withSkills('plan the garden', [a, c])).toMatchObject({ action: 'route', reason: 'name', to: 'projects/garden' })
+      expect(await withSkills('plan the garden', [a, c], { resolveClient: jev({ target: pick('projects/garden', 0.6) }).resolveClient })).toMatchObject({ action: 'route', reason: 'name', to: 'projects/garden' })
     })
 
-    it('moves to the skill\'s folder even when no project has a description', async () => {
-      for (const rel of PROJECTS) write(`${rel}/AGENTS.md`, '# No frontmatter')
+    it('moves to the skill\'s folder even when no folder holds an AGENTS.md', async () => {
+      for (const rel of FOLDERS) unlinkSync(at(`${rel}/AGENTS.md`))
       const jot = skill('projects/notes/.agents/skills/jot')
       expect(await withSkills('hi', [jot])).toMatchObject({ action: 'route', reason: 'skill', to: 'projects/notes' })
       expect(await withSkills('hi', [])).toBeNull()
@@ -701,7 +789,7 @@ describe('cwd router', () => {
       const model = mini('stay')
       await route('check the watering schedule', 'projects/acme/tasks/rework', { resolveClient: off, askMiniModel: model.askMiniModel }, [{ name: 'shot.png', type: 'image' }])
       const [prompt] = model.prompts
-      expect(prompt).toContain('- projects/garden: planting calendar and watering\n')
+      expect(prompt).toContain('- projects/garden: Garden plans — planting calendar and watering\n')
       expect(prompt).toContain('Current folder: (root) — Workspace — Everything lives here.')
       expect(prompt).toContain('Attachments: shot.png (image)')
       expect(prompt).not.toContain('counts as stay')

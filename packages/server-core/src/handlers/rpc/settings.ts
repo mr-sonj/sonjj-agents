@@ -423,9 +423,10 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
 async function readAutoWorkingDirectoryProjects(config: { autoWorkingDirectory?: unknown; defaults?: { workingDirectory?: string } } | null | undefined) {
   const root = config?.defaults?.workingDirectory
   if (config?.autoWorkingDirectory !== true || !root) return {}
-  const { findProjects } = await import('../../decisions/cwd-router')
+  const { findAgentsFolders } = await import('../../decisions/cwd-router')
   return {
-    autoWorkingDirectoryProjects: findProjects(root).map(({ key, description, aliases }) => ({ path: key, description, aliases })),
+    // Looked for again each time the page loads, so new folders show up
+    autoWorkingDirectoryProjects: findAgentsFolders(root, { fresh: true }).map(({ key, description, aliases }) => ({ path: key, description, aliases })),
   }
 }
 

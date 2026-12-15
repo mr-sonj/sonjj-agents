@@ -27,9 +27,8 @@ describe('auto working directory', () => {
     }))
   }
 
-  /** A project the router can pick: a folder with `.agents/` and a description in its AGENTS.md. */
+  /** A folder the router can pick: one holding an AGENTS.md (here with a description). */
   function project(rel: string, description: string) {
-    mkdirSync(join(projectRoot, rel, '.agents'), { recursive: true })
     write(`${rel}/AGENTS.md`, `---\ndescription: ${description}\n---\n# ${rel}\n`)
   }
 
@@ -108,8 +107,10 @@ describe('auto working directory', () => {
     return managed
   }
 
-  it('moves the first message to the project it names, before the agent is created', async () => {
+  it('moves the first message to the folder it names, before the agent is created', async () => {
     const managed = await session('route')
+    // A name is only a hint: the small model still picks
+    smallModel(async () => 'projects/garden')
     await sm.sendMessage(managed.id, 'plan the garden for spring')
     const garden = join(projectRoot, 'projects/garden')
     expect(managed.workingDirectory).toBe(garden)
@@ -187,10 +188,11 @@ describe('auto working directory', () => {
     })
   }
 
-  it('keeps the folder when no project has a description', async () => {
-    write('projects/acme/AGENTS.md', '# Acme\n\nStorefront API.')
-    write('projects/garden/AGENTS.md', '---\ntitle: Garden\n---\n')
-    const managed = await session('no-description')
+  it('keeps the folder when no folder below the root holds an AGENTS.md', async () => {
+    rmSync(join(projectRoot, 'projects/acme/AGENTS.md'))
+    rmSync(join(projectRoot, 'projects/garden/AGENTS.md'))
+    cwdRouter.invalidateFolderScan()
+    const managed = await session('no-agents-md')
     const router = spyOn(cwdRouter, 'routeWorkingDirectory')
     await sm.sendMessage(managed.id, 'plan the garden for spring')
     expect(router).toHaveBeenCalledTimes(1)
@@ -313,6 +315,7 @@ describe('auto working directory', () => {
     const managed = await session('root-pick', { workingDirectory: acme, sdkCwd: acme, workingDirectoryOrigin: 'user' })
     sm.updateWorkingDirectory(managed.id, `${projectRoot}/`)
     expect(managed.workingDirectoryOrigin).toBe('default')
+    smallModel(async () => 'projects/garden')
     await sm.sendMessage(managed.id, 'plan the garden for spring')
     expect(managed.workingDirectory).toBe(join(projectRoot, 'projects/garden'))
   })
@@ -432,6 +435,7 @@ describe('auto working directory', () => {
       spyOn(sharedSkills, 'loadAllSkills').mockImplementation(((_ws: string, folder?: string) => (folder === notes ? [jot] : [jot, daily])) as never)
       const router = spyOn(cwdRouter, 'routeWorkingDirectory')
       const managed = await session('skill-lost')
+      smallModel(async () => 'projects/garden')
       await sm.sendMessage(managed.id, '[skill:ws-test:jot] [skill:ws-test:daily] plan the garden')
       expect(router.mock.calls[0]![0].skills).toEqual([])
       expect(managed.workingDirectory).toBe(join(projectRoot, 'projects/garden'))
