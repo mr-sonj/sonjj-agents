@@ -10,7 +10,7 @@
  * (no dependency on shared) use it directly, so every process resolves the same folders.
  */
 
-import { readdirSync, readFileSync, realpathSync, statSync, type Dirent } from 'node:fs';
+import { opendirSync, readFileSync, realpathSync, statSync, type Dir, type Dirent } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 
@@ -29,8 +29,19 @@ interface WorkspaceDirs {
 export const MAX_PROJECT_DEPTH = 4;
 /** Folders looked into at most while finding projects (a working directory such as the home folder holds many). */
 export const MAX_SCANNED_FOLDERS = 2_000;
+/** Entries of one folder read at most while finding projects (an attachments folder may hold thousands of files). */
+export const MAX_FOLDER_ENTRIES = 2_000;
+/** The longest a look for projects may take; what it found by then is used. */
+export const PROJECT_SCAN_BUDGET_MS = 250;
 /** How long the projects found stay current: their skill folders are looked up on every skill lookup. */
-const PROJECT_SCAN_TTL_MS = 30_000;
+export const PROJECT_SCAN_TTL_MS = 30_000;
+/** Folders holding packages or build output, never looked into (compared in lower case). */
+const SKIPPED_FOLDER_NAMES = new Set([
+  'node_modules', 'bower_components', 'jspm_packages', 'vendor', 'pods', 'carthage', 'deriveddata',
+  'build', 'dist', 'out', 'target', 'coverage', 'venv', 'site-packages',
+]);
+/** macOS packages, which look like folders (compared in lower case). */
+const PACKAGE_SUFFIXES = ['.app', '.framework', '.bundle', '.photoslibrary', '.musiclibrary', '.tvlibrary', '.xcodeproj', '.xcworkspace'];
 
 /**
  * Parsed directories per workspace root. Each lookup costs one stat of config.json, so
@@ -151,17 +162,34 @@ export function invalidateProjectSkillDirs(): void {
   projectScanCache.clear();
 }
 
-/** Folders never looked into for projects: hidden (`.git`, `.obsidian`), set aside (`_archive`), packages. */
+/**
+ * Folders never looked into for projects: hidden (`.git`, `.obsidian`, `.venv`), set aside (`_archive`,
+ * `__pycache__`), packages and build output (`node_modules`, `vendor`, `dist`, …) and macOS packages
+ * (`Photos Library.photoslibrary`).
+ */
 export function isSkippedProjectFolder(name: string): boolean {
-  return name.startsWith('.') || name.startsWith('_') || name === 'node_modules';
+  if (name.startsWith('.') || name.startsWith('_')) return true;
+  const lower = name.toLowerCase();
+  return SKIPPED_FOLDER_NAMES.has(lower) || PACKAGE_SUFFIXES.some(suffix => lower.endsWith(suffix));
 }
 
-function readEntries(dir: string): Dirent[] {
+/** The first `max` entries of `dir`, read one at a time (a folder may hold thousands); none when it cannot be read. */
+export function readFolderEntries(dir: string, max: number = MAX_FOLDER_ENTRIES): Dirent[] {
+  let handle: Dir | undefined;
+  const entries: Dirent[] = [];
   try {
-    return readdirSync(dir, { withFileTypes: true });
+    handle = opendirSync(dir);
+    for (let entry = handle.readSync(); entry && entries.length < max; entry = handle.readSync()) entries.push(entry);
   } catch {
-    return [];
+    // Unreadable, or gone while being read: what was read so far
+  } finally {
+    try {
+      handle?.closeSync();
+    } catch {
+      // Already closed
+    }
   }
+  return entries;
 }
 
 /** The entry is a folder, or a link to one. */
@@ -169,33 +197,58 @@ function isFolderEntry(dir: string, entry: Dirent): boolean {
   return entry.isDirectory() || (entry.isSymbolicLink() && realDirectory(join(dir, entry.name)) !== null);
 }
 
+export interface ProjectScanOptions {
+  /** The home folder, whose `Library` is never looked into (default: the user's home). */
+  homeDir?: string;
+  /** Clock, for tests (default `Date.now`). */
+  now?: () => number;
+  /** The longest the look may take (default `PROJECT_SCAN_BUDGET_MS`). */
+  budgetMs?: number;
+  /** Told when the look stops early (default `console.warn`: stdout may be a subprocess's channel). */
+  log?: (message: string) => void;
+}
+
 /**
  * The `.agents/skills` folders of the projects below `root`: folders holding a `.agents` folder
  * (the root's own does not count), at most `MAX_PROJECT_DEPTH` levels down, sorted by path below
- * the root. Folders starting with `.` or `_` and `node_modules` are never looked into; links to
- * folders are followed once. Stops after `MAX_SCANNED_FOLDERS` folders. Found again after
- * `PROJECT_SCAN_TTL_MS`.
+ * the root. Never looks into the folders `isSkippedProjectFolder` names or the home folder's
+ * `Library`, follows links to folders once, reads at most `MAX_FOLDER_ENTRIES` entries of a folder,
+ * and stops after `MAX_SCANNED_FOLDERS` folders or `PROJECT_SCAN_BUDGET_MS`, keeping what it found.
+ * Found again after `PROJECT_SCAN_TTL_MS`.
  */
-export function findProjectSkillDirs(root: string): string[] {
+export function findProjectSkillDirs(root: string, options: ProjectScanOptions = {}): string[] {
   const top = resolve(root);
+  const home = resolve(options.homeDir ?? homedir());
+  const now = options.now ?? Date.now;
   const cached = projectScanCache.get(top);
-  if (cached && Date.now() - cached.at < PROJECT_SCAN_TTL_MS) return cached.dirs;
+  if (cached && now() - cached.at < PROJECT_SCAN_TTL_MS) return cached.dirs;
 
+  const budget = options.budgetMs ?? PROJECT_SCAN_BUDGET_MS;
+  const started = now();
   const found: string[] = [];
   const seen = new Set([realDirectory(top) ?? top]);
-  let level = [{ path: top, entries: readEntries(top) }];
+  let level = [{ path: top, entries: readFolderEntries(top) }];
   let scanned = 0;
+  let stoppedAfter = '';
   scan: for (let depth = 1; depth <= MAX_PROJECT_DEPTH && level.length > 0; depth++) {
     const next: typeof level = [];
     for (const parent of level) {
       for (const entry of parent.entries) {
-        if (isSkippedProjectFolder(entry.name) || !isFolderEntry(parent.path, entry)) continue;
+        if (isSkippedProjectFolder(entry.name) || (entry.name === 'Library' && parent.path === home) || !isFolderEntry(parent.path, entry)) continue;
         const path = join(parent.path, entry.name);
         const real = realDirectory(path);
         if (!real || seen.has(real)) continue;
-        if (scanned++ >= MAX_SCANNED_FOLDERS) break scan;
+        if (scanned >= MAX_SCANNED_FOLDERS) {
+          stoppedAfter = `${MAX_SCANNED_FOLDERS} folders`;
+          break scan;
+        }
+        if (now() - started > budget) {
+          stoppedAfter = `${budget} ms`;
+          break scan;
+        }
+        scanned++;
         seen.add(real);
-        const entries = readEntries(path);
+        const entries = readFolderEntries(path);
         const skills = join(path, '.agents', 'skills');
         if (entries.some(child => child.name === '.agents' && isFolderEntry(path, child)) && realDirectory(skills)) found.push(skills);
         next.push({ path, entries });
@@ -203,9 +256,10 @@ export function findProjectSkillDirs(root: string): string[] {
     }
     level = next;
   }
+  if (stoppedAfter) (options.log ?? (message => console.warn(message)))(`[project_skills] stopped looking for projects after ${stoppedAfter}; found ${found.length}`);
 
   const byPath = (dir: string) => relative(top, dir);
   const dirs = found.sort((a, b) => (byPath(a) < byPath(b) ? -1 : byPath(a) > byPath(b) ? 1 : 0));
-  projectScanCache.set(top, { at: Date.now(), dirs });
+  projectScanCache.set(top, { at: now(), dirs });
   return dirs;
 }

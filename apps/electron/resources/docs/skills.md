@@ -97,8 +97,12 @@ its working directory (`defaults.workingDirectory`), with no list to keep:
 - A project is a folder below the working directory holding a `.agents/` folder; its skills are in
   `.agents/skills/`. The working directory's own `.agents/skills` is not one of them (it loads as the
   project level for sessions there; list it in `extraSkillDirs` to have it everywhere).
-- Projects are found at most 4 levels down. Folders starting with `.` or `_` (such as `_archive`) and
-  `node_modules` are never looked into; links to folders are followed once.
+- Projects are found at most 4 levels down; links to folders are followed once. The look never goes
+  into folders starting with `.` or `_` (`.obsidian`, `.git`, `_archive`), package and build folders
+  (`node_modules`, `vendor`, `Pods`, `build`, `dist`, `out`, `target`, `coverage`, `venv`,
+  `site-packages`, any case), macOS packages (names ending in `.app`, `.photoslibrary`, …) or the home
+  folder's own `Library`. It reads at most 2000 entries of a folder and stops after 2000 folders or
+  250 ms, keeping what it found, so a working directory such as the home folder stays quick.
 - Their folders come after those listed in `extraSkillDirs`, in path order, so a skill name found in
   two projects loads from the first. Settings lists the folders found.
 - A new project's skills are picked up within a few minutes; its folder is watched for changes once
