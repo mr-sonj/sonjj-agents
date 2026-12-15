@@ -6,10 +6,10 @@ Each feature lives on its own branch, based on `main` (a clean copy of upstream)
 
 | Branch | Feature |
 |---|---|
-| `feature/custom-skills-sources` | Custom skills and sources folders per workspace |
+| `feature/custom-skills-sources` | Custom skills and sources folders per workspace, extra skill folders, project skills |
 | `feature/custom-tweaks` | New sessions remember the last working directory |
 | `feature/agents-md-discovery` | `AGENTS.md` from working directories outside the workspace |
-| `feature/auto-working-directory` | A session's first message picks its project folder from a list you keep |
+| `feature/auto-working-directory` | A session's first message picks its project folder, from the projects that describe themselves |
 | `fix/gemini-vertex-tool-schemas` | Tool schemas that Gemini and Vertex AI accept |
 | `fix/openai-sse-finish-reason` | Tool calls through proxies that end the stream on the last tool chunk |
 | `feature/lan-remote-server` | Reliable connection to a self-hosted server on the LAN |
@@ -24,6 +24,10 @@ Branch: `feature/custom-skills-sources`
 A workspace can load its skills and sources from any folder instead of `<workspace>/skills` and
 `<workspace>/sources`, for example a folder shared between workspaces or kept in a git repo. Symlinked
 folders work. Set it in **Workspace Settings**; leave it empty to use the default folder.
+
+It can also load skills from more folders (**Extra Skill Folders**), and, with one switch there, from every
+project below the workspace's working directory: the `.agents/skills` folder of each folder holding
+`.agents/` (at most 4 levels down, skipping folders starting with `.` or `_`), with no list to keep.
 
 Main files: `packages/shared/src/workspaces/`, `packages/shared/src/config/watcher.ts`,
 `packages/session-tools-core/src/source-helpers.ts`,
@@ -58,15 +62,16 @@ Branch: `feature/auto-working-directory`
 
 A new session's first message can move the session to the project folder it is about before the agent
 starts, so the project's `AGENTS.md` and the shell's folder are right from the first turn. Turn it on per
-workspace in **Workspace Settings → Auto working directory** (off by default) and list the folders it may
-pick there, one `path (aliases): when to pick it` line each. An edit button lets an agent add new project
-folders and describe them, and an agent in any chat can do the same (it reads the bundled guide
-`docs/auto-working-directory.md`). With no list nothing moves. With it on, a new chat starts in the
+workspace in **Workspace Settings → Auto working directory** (off by default). There is no list to keep:
+the projects are the folders below the workspace's working directory holding `.agents/`, and one is picked
+only when the frontmatter of its `AGENTS.md` has a `description` (other names go in `aliases`). Settings
+shows the projects found and marks those without a description; an agent in any chat can make a folder a
+project (it reads the bundled guide `docs/auto-working-directory.md`). With it on, a new chat starts in the
 workspace's working directory, not in the folder remembered from an earlier session, and its first message
 picks from there: a skill it mentions from a folder's `.agents/skills` moves it to that folder first; then a
-path, a listed folder's name or alias counts; otherwise the decision model picks
+path, a project's folder name or alias counts; otherwise the decision model picks
 when it is on, else the small model of the session's connection (one short call, at most 8 seconds). The
-folder of your latest chat is offered for a message that continues earlier work, and once a listed folder
+folder of your latest chat is offered for a message that continues earlier work, and once a project
 is picked the session goes into a subfolder whose name the message gives (two words or more). When unsure
 the session works in the workspace's folder. It never acts after you pick a folder below it (picking the
 workspace's folder itself leaves it on), and never for tasks, kanban tiles, automations, subtasks, branches,
