@@ -159,11 +159,15 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
       defaultLlmConnection: config?.defaults?.defaultLlmConnection,
       enabledSourceSlugs: config?.defaults?.enabledSourceSlugs ?? [],
       chatStarters: config?.chatStarters ?? [],
+      // Only a stored `true` is on (a hand-written "true" is not)
+      autoWorkingDirectory: config?.autoWorkingDirectory === true,
+      ...(await readAutoWorkingDirectoryCandidates(config)),
     }
   })
 
   // Update a workspace setting
   server.handle(RPC_CHANNELS.workspace.SETTINGS_UPDATE, async (_ctx, workspaceId: string, key: string, value: unknown) => {
+    if (key === 'autoWorkingDirectory') return saveAutoWorkingDirectorySwitch(workspaceId, value, deps)
     const workspace = getWorkspaceOrThrow(workspaceId)
     const isDirectoryKey = key === 'skillsDirectory' || key === 'sourcesDirectory'
     const trimmedValue = (key === 'workingDirectory' || isDirectoryKey) && typeof value === 'string'
@@ -456,4 +460,37 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
     const { getNetworkProxySettings } = await import('@craft-agent/shared/config/storage')
     return getNetworkProxySettings()
   })
+}
+
+/**
+ * The folders auto working directory may move a session to (those holding an AGENTS.md below the
+ * working directory), as the model sees them, for the settings page: only while the switch is on,
+ * since finding them reads the folders.
+ */
+async function readAutoWorkingDirectoryCandidates(config: { autoWorkingDirectory?: unknown; defaults?: { workingDirectory?: string } } | null | undefined) {
+  const root = config?.defaults?.workingDirectory
+  if (config?.autoWorkingDirectory !== true || !root) return {}
+  const { describeFoundFolder, findAgentsFolders, folderCandidates } = await import('../../decisions/cwd-router')
+  // Looked for again each time the page loads, so new folders show up
+  const folders = findAgentsFolders(root, { fresh: true })
+  // Only those the router offers (it leaves out reserved names and keeps at most MAX_CANDIDATES)
+  const offered = new Set(folderCandidates(folders).map(candidate => candidate.key))
+  return {
+    autoWorkingDirectoryCandidates: folders
+      .filter(folder => offered.has(folder.key))
+      .map(folder => ({ path: folder.key, summary: describeFoundFolder(folder), skills: folder.skills })),
+  }
+}
+
+/** Auto working directory switch (top-level `autoWorkingDirectory`): stored as `true`, removed when off. */
+async function saveAutoWorkingDirectorySwitch(workspaceId: string, value: unknown, deps: HandlerDeps): Promise<void> {
+  if (typeof value !== 'boolean') throw new Error('autoWorkingDirectory must be true or false')
+  const workspace = getWorkspaceOrThrow(workspaceId)
+  const { loadWorkspaceConfig, saveWorkspaceConfig } = await import('@craft-agent/shared/workspaces')
+  const config = loadWorkspaceConfig(workspace.rootPath)
+  if (!config) throw new Error(`Failed to load workspace config: ${workspaceId}`)
+  if (value) config.autoWorkingDirectory = true
+  else delete config.autoWorkingDirectory
+  saveWorkspaceConfig(workspace.rootPath, config)
+  deps.platform.logger.info(`Workspace setting updated: autoWorkingDirectory (${value ? 'on' : 'off'})`)
 }

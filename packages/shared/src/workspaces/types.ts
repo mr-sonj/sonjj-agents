@@ -88,6 +88,14 @@ export interface WorkspaceConfig {
    */
   chatStarters?: ChatStarter[];
 
+  /**
+   * Auto working directory: a new session's first message may move the session to the project
+   * folder it is about (only `true` is on): a folder below `defaults.workingDirectory` holding
+   * `.agents/`, whose AGENTS.md frontmatter has a `description`. Guide for agents:
+   * `docs/auto-working-directory.md`.
+   */
+  autoWorkingDirectory?: boolean;
+
   createdAt: number;
   updatedAt: number;
 }

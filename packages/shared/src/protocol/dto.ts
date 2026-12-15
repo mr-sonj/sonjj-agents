@@ -884,6 +884,23 @@ export interface WorkspaceSettings {
   defaultLlmConnection?: string
   enabledSourceSlugs?: string[]
   chatStarters?: Array<{ label: string; prompt: string }>
+  /** Auto working directory switch: a session's first message may pick its project folder */
+  autoWorkingDirectory?: boolean
+  /**
+   * Auto working directory: the folders below the working directory holding an AGENTS.md, as the
+   * model sees them, sent only while the switch is on (read-only)
+   */
+  autoWorkingDirectoryCandidates?: AutoWorkingDirectoryCandidate[]
+}
+
+/** A folder auto working directory may move a session to: one holding an AGENTS.md below the working directory. */
+export interface AutoWorkingDirectoryCandidate {
+  /** Path below the working directory, with `/` */
+  path: string
+  /** What the model reads about it: `title — description (aliases: …)` from its AGENTS.md frontmatter; empty when it has none */
+  summary: string
+  /** Skills in its `.agents/skills` (folders holding a SKILL.md), or null when it has no such folder */
+  skills: number | null
 }
 
 // ---------------------------------------------------------------------------
