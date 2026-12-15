@@ -876,24 +876,21 @@ export interface WorkspaceSettings {
   chatStarters?: Array<{ label: string; prompt: string }>
   /** Auto working directory switch: a session's first message may pick its project folder */
   autoWorkingDirectory?: boolean
-  /** Auto working directory: the folders a session's first message may move to, one `path: note` line each */
-  autoWorkingDirectoryFolders?: string[]
-  /** Lines of that list that name no usable folder (read-only, checked by the server) */
-  autoWorkingDirectoryIssues?: AutoWorkingDirectoryIssue[]
+  /**
+   * Auto working directory: the projects found below the working directory (folders with `.agents/`),
+   * sent only while the switch is on (read-only)
+   */
+  autoWorkingDirectoryProjects?: AutoWorkingDirectoryProject[]
 }
 
-/** A line of the auto working directory folder list that is not used. */
-export interface AutoWorkingDirectoryIssue {
-  /** 1-based line number in the list */
-  line: number
-  /** The path as written */
+/** A project auto working directory found: a folder with `.agents/` below the working directory. */
+export interface AutoWorkingDirectoryProject {
+  /** Path below the working directory, with `/` */
   path: string
-  /**
-   * `no_path`: nothing before the `:`; `outside_root`: absolute, the working directory itself or
-   * outside it; `missing`: no such folder; `duplicate`: listed on an earlier line; `too_many`:
-   * beyond the 200 folders used.
-   */
-  kind: 'no_path' | 'outside_root' | 'missing' | 'duplicate' | 'too_many'
+  /** `description` in the frontmatter of its AGENTS.md; empty means the folder is never picked */
+  description: string
+  /** `aliases` in that frontmatter */
+  aliases: string[]
 }
 
 // ---------------------------------------------------------------------------

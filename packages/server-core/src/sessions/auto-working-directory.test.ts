@@ -20,12 +20,17 @@ describe('auto working directory', () => {
   let agentCreatedIn: Array<{ workingDirectory?: string; sdkCwd?: string }>
   let configBefore: string
 
-  function writeConfig(folders?: string[], { enabled = true }: { enabled?: boolean } = {}) {
+  function writeConfig({ enabled = true, root = true }: { enabled?: boolean; root?: boolean } = {}) {
     writeFileSync(join(wsRoot, 'config.json'), JSON.stringify({
-      id: 'ws-test', name: 'Test', slug: 'test', defaults: { workingDirectory: projectRoot },
+      id: 'ws-test', name: 'Test', slug: 'test', defaults: root ? { workingDirectory: projectRoot } : {},
       ...(enabled ? { autoWorkingDirectory: true } : {}),
-      ...(folders ? { autoWorkingDirectoryFolders: folders } : {}),
     }))
+  }
+
+  /** A project the router can pick: a folder with `.agents/` and a description in its AGENTS.md. */
+  function project(rel: string, description: string) {
+    mkdirSync(join(projectRoot, rel, '.agents'), { recursive: true })
+    write(`${rel}/AGENTS.md`, `---\ndescription: ${description}\n---\n# ${rel}\n`)
   }
 
   /** A throwaway agent for the small model, answering `reply`. */
@@ -51,9 +56,9 @@ describe('auto working directory', () => {
     }))
     projectRoot = mkdtempSync(join(tmpdir(), 'sm-auto-cwd-root-'))
     write('AGENTS.md', '# Root')
-    write('projects/acme/AGENTS.md', '# Acme\n\nStorefront API.')
-    write('projects/garden/CLAUDE.md', '# Garden\n\nPlanting calendar.')
-    writeConfig(['projects/acme: storefront API', 'projects/garden: planting and watering'])
+    project('projects/acme', 'storefront API')
+    project('projects/garden', 'planting and watering')
+    writeConfig()
     configBefore = readFileSync(join(wsRoot, 'config.json'), 'utf-8')
 
     sm = new SessionManager()
@@ -182,24 +187,19 @@ describe('auto working directory', () => {
     })
   }
 
-  it('does not ask when the workspace lists no folders', async () => {
-    writeConfig()
-    const managed = await session('no-list')
+  it('keeps the folder when no project has a description', async () => {
+    write('projects/acme/AGENTS.md', '# Acme\n\nStorefront API.')
+    write('projects/garden/AGENTS.md', '---\ntitle: Garden\n---\n')
+    const managed = await session('no-description')
     const router = spyOn(cwdRouter, 'routeWorkingDirectory')
     await sm.sendMessage(managed.id, 'plan the garden for spring')
-    expect(router).not.toHaveBeenCalled()
+    expect(router).toHaveBeenCalledTimes(1)
+    expect(await router.mock.results[0]!.value).toBeNull()
     expect(managed.workingDirectory).toBe(projectRoot)
   })
 
-  it('passes the folder list to the router', async () => {
-    const managed = await session('list')
-    const router = spyOn(cwdRouter, 'routeWorkingDirectory').mockResolvedValue(null)
-    await sm.sendMessage(managed.id, 'hello')
-    expect(router.mock.calls[0]![0].folders).toEqual(['projects/acme: storefront API', 'projects/garden: planting and watering'])
-  })
-
   it('does not ask while the workspace switch is off', async () => {
-    writeConfig(['projects/acme: storefront API', 'projects/garden: planting and watering'], { enabled: false })
+    writeConfig({ enabled: false })
     const managed = await session('switch-off')
     const router = spyOn(cwdRouter, 'routeWorkingDirectory')
     await sm.sendMessage(managed.id, 'plan the garden for spring')
@@ -288,13 +288,6 @@ describe('auto working directory', () => {
     await sm.sendMessage(managed.id, 'check the storefront prices')
     expect(existsSync(folder)).toBe(false)
     expect(existsSync(join(wsRoot, 'sessions', 'pi-folder'))).toBe(true)
-  })
-
-  it('reads a list an agent wrote as one string', async () => {
-    writeFileSync(join(wsRoot, 'config.json'), JSON.stringify({ ...JSON.parse(readFileSync(join(wsRoot, 'config.json'), 'utf-8')), autoWorkingDirectoryFolders: 'projects/acme: storefront API\nprojects/garden: planting' }))
-    const managed = await session('string-list')
-    await sm.sendMessage(managed.id, 'plan the garden for spring')
-    expect(managed.workingDirectory).toBe(join(projectRoot, 'projects/garden'))
   })
 
   it('never moves a session that already has an agent', async () => {
@@ -393,8 +386,8 @@ describe('auto working directory', () => {
       ['no client opened it (an automation, a task, Crafty)', {}, undefined],
       ['it is a kanban tile', { applyTaskLabel: true, sessionStatus: 'todo' }, client],
       ['it carries a task\'s label', { labels: ['task-item-1'] }, client],
-      ['the workspace switch is off', {}, client, () => writeConfig(['projects/acme: storefront API'], { enabled: false })],
-      ['the workspace lists no folders', {}, client, () => writeConfig()],
+      ['the workspace switch is off', {}, client, () => writeConfig({ enabled: false })],
+      ['the workspace has no working directory', {}, client, () => writeConfig({ root: false })],
     ]
     for (const [why, options, internal, setup] of kept) {
       it(`keeps the remembered folder when ${why}`, async () => {

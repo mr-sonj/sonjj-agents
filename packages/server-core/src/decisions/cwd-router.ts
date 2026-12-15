@@ -8,25 +8,25 @@
  * without a clear signal, or without an answer, the session works in the root.
  *
  * A skill the message mentions from a folder's `.agents/skills` comes before everything: the session
- * works in that folder (inside the root), listed or not. Otherwise the only folders it may move to
- * are those the workspace lists (`autoWorkingDirectoryFolders`, paths relative to the context root,
- * the workspace's `defaults.workingDirectory`), each with a note on when to pick it; a listed
- * folder's AGENTS.md/CLAUDE.md adds to that note. Hard signals are checked next: a path in the
- * message or an attachment, then a listed folder's name in the message (words in the notes are
- * never hard signals). A model is asked only when they do not
+ * works in that folder (inside the root). Otherwise the only folders it may move to are the projects
+ * below the context root (the workspace's `defaults.workingDirectory`): folders holding `.agents/`
+ * whose AGENTS.md frontmatter has a `description`, which says when to pick it (see `findProjects`).
+ * Hard signals are checked next: a path in the message or an attachment, then a project's folder
+ * name or one of its `aliases` in the message (words in descriptions are never hard signals). A
+ * model is asked only when they do not
  * settle it: the decision model (Jev) when the decision layer is on (which folder is the message
  * about), else the session connection's small model (`askMiniModel`), which answers with one
  * folder key and no confidence. Only paths relative to the root reach either provider.
  *
- * SessionManager decides when this runs and applies the result; apart from reading the listed
- * folders this module has no side effects.
+ * SessionManager decides when this runs and applies the result; apart from reading the folders
+ * below the root this module has no side effects.
  */
 
 import { readdirSync, readFileSync, readlinkSync, realpathSync, statSync, type Dirent } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { DecisionRequest, DecisionResult } from '@craft-agent/shared/decisions'
-import type { AutoWorkingDirectoryIssue, CreateSessionOptions } from '@craft-agent/shared/protocol'
+import type { CreateSessionOptions } from '@craft-agent/shared/protocol'
 import type { WorkingDirectoryOrigin } from '@craft-agent/shared/sessions'
 import { isValidWorkingDirectory } from '../utils/path-validation'
 import { FOREGROUND_MAX_DEADLINE_MS, openDecisionPoint, recordDecisionOutcome, type DecisionPointDeps } from './decision-point'
@@ -36,16 +36,20 @@ export const ROUTE_FROM_ROOT_AT = 0.7
 /** Below this the model's pick never moves the session. */
 export const MIN_TARGET_CONFIDENCE = 0.5
 
-/** Folders of the list used at most (the model takes up to 255 options). */
+/** Projects offered at most (the model takes up to 255 options). */
 export const MAX_CANDIDATES = 200
+/** How deep below the root a project folder may be (`a/b/c/d` is 4). */
+export const MAX_PROJECT_DEPTH = 4
+/** Folders looked into at most while finding projects (a root such as the home folder holds many). */
+export const MAX_SCANNED_FOLDERS = 2_000
 /** Folder names shorter than this are not matched in the message. */
 export const MIN_NAME_LENGTH = 4
 /** Message characters sent to the model. */
 export const MESSAGE_MAX_CHARS = 2_000
 /** Characters of a folder's context-file description sent to the model. */
 export const DESCRIPTION_MAX_CHARS = 200
-/** Characters of a folder's note in the list sent to the model. */
-export const NOTE_MAX_CHARS = 400
+/** Characters of a project's `description` sent to the model. */
+export const PROJECT_DESCRIPTION_MAX_CHARS = 400
 /** Words of a task folder's name the message must contain to go into it from its project. */
 export const MIN_TASK_NAME_WORDS = 2
 /** Shorter words of a folder name or message are not counted. */
@@ -60,12 +64,16 @@ const CONTEXT_FILE_READ_BYTES = 16 * 1024
 /** Context files, in priority order, matched case-insensitively. */
 const CONTEXT_FILE_NAMES = ['agents.md', 'claude.md']
 const DESCRIPTION_FIELDS = ['project_role', 'description', 'title']
+/** A project's marker folder, its context file, and the frontmatter keys read from it. */
+const PROJECT_MARKER = '.agents'
+const PROJECT_FILE = 'agents.md'
+const ALIAS_FIELDS = ['aliases', 'alias']
 
 const STAY = 'stay'
 const UNCLEAR = 'unclear'
 /** The option for the folder the latest chat worked in. */
 export const LAST = 'last'
-/** Option keys a listed folder may not have. */
+/** Option keys a project may not have. */
 const RESERVED_KEYS = new Set([STAY, UNCLEAR, LAST])
 const ROOT_LABEL = '(root)'
 
@@ -81,7 +89,19 @@ export interface CwdCandidate {
   /** Absolute path below the root. */
   path: string
   description: string
-  /** Other names for the folder, written in parentheses after its path (NFC). */
+  /** Other names for the folder, from its AGENTS.md frontmatter `aliases` (NFC). */
+  aliases: string[]
+}
+
+/** A folder below the root holding `.agents/`, as `findProjects` found it. */
+export interface FoundProject {
+  /** Path below the root with `/` separators. */
+  key: string
+  /** Absolute path below the root (as walked, links not followed). */
+  path: string
+  /** `description` in the frontmatter of its AGENTS.md, flattened; empty: never picked by the router. */
+  description: string
+  /** `aliases` (or `alias`) in that frontmatter: a list or comma-separated text (NFC, no repeats in any case). */
   aliases: string[]
 }
 
@@ -93,9 +113,9 @@ export interface NamedCandidate extends CwdCandidate {
   match: CwdNameMatch
 }
 
-/** Why no listed folder was picked (the session works in the root), or why it stays where it is. */
+/** Why no project was picked (the session works in the root), or why it stays where it is. */
 export type CwdStayRule =
-  | 'in_root'         // the paths in the message are in the root, outside every listed folder
+  | 'in_root'         // the paths in the message are in the root, outside every project
   | 'no_answer'       // no (usable) answer from the model
   | 'stay_or_unclear' // the model picked `stay` or `unclear`
   | 'low_confidence'  // the pick is below MIN_TARGET_CONFIDENCE
@@ -136,8 +156,6 @@ export interface CwdRouterInput {
   message: string
   attachments?: readonly { path?: string; name: string; type?: string }[]
   sessionId?: string
-  /** The workspace's folder list (`autoWorkingDirectoryFolders`, see `parseFolderList`). */
-  folders: readonly string[] | undefined
   /** The folder the latest chat worked in (see `pickLastWorkingDirectory`): offered for a follow-up. */
   lastWorkingDirectory?: string
   /**
@@ -209,8 +227,8 @@ export function isPlainChatRequest(options: CreateSessionOptions | undefined): b
 }
 
 /** The workspace switch is on and there is something to pick: a root and at least one line in the list. */
-export function isAutoWorkingDirectoryOn(config: { autoWorkingDirectory?: unknown; autoWorkingDirectoryFolders?: unknown; defaults?: { workingDirectory?: string } } | null | undefined): boolean {
-  return config?.autoWorkingDirectory === true && !!config.defaults?.workingDirectory && readFolderListLines(config.autoWorkingDirectoryFolders).length > 0
+export function isAutoWorkingDirectoryOn(config: { autoWorkingDirectory?: unknown; defaults?: { workingDirectory?: string } } | null | undefined): boolean {
+  return config?.autoWorkingDirectory === true && !!config.defaults?.workingDirectory
 }
 
 // ── Candidates ──────────────────────────────────────────────────────────
@@ -239,93 +257,88 @@ function isDirectory(path: string): boolean {
   }
 }
 
-/** A line of the folder list that is not used, and why. */
-export type FolderListIssue = AutoWorkingDirectoryIssue
+/** The entry is a folder, or a link to one. */
+function isFolderEntry(dir: string, entry: Dirent): boolean {
+  return entry.isDirectory() || (entry.isSymbolicLink() && isDirectory(join(dir, entry.name)))
+}
 
-/**
- * The folder list as stored: a string (split into lines) or an array of strings, without
- * trailing spaces or trailing blank lines. Throws on anything else.
- */
-export function normalizeFolderListLines(value: unknown): string[] {
-  if (value === undefined || value === null) return []
-  const lines = typeof value === 'string' ? value.split(/\r?\n/) : value
-  if (!Array.isArray(lines) || !lines.every(line => typeof line === 'string')) {
-    throw new Error('autoWorkingDirectoryFolders must be a list of lines')
+/** Folders never looked into for projects: hidden (`.git`, `.obsidian`), set aside (`_archive`), packages. */
+export function isSkippedFolder(name: string): boolean {
+  return name.startsWith('.') || name.startsWith('_') || name === 'node_modules'
+}
+
+/** `aliases: [a, b]`, a list under the key, or `a, b`: trimmed, NFC, without blanks or repeats in any case. */
+function aliasesOf(fields: Record<string, string>, lists: Record<string, string[]>): string[] {
+  const raw: string[] = []
+  for (const field of ALIAS_FIELDS) {
+    if (lists[field]) raw.push(...lists[field]!)
+    const value = fields[field]?.trim()
+    if (value) raw.push(...(value.startsWith('[') && value.endsWith(']') ? value.slice(1, -1) : value).split(','))
   }
-  const trimmed = (lines as string[]).flatMap(line => line.split(/\r?\n/)).map(line => line.trimEnd())
-  while (trimmed.length > 0 && trimmed[trimmed.length - 1] === '') trimmed.pop()
-  return trimmed
-}
-
-/**
- * The folder list as found in config.json, never throwing: like `normalizeFolderListLines`, but an
- * entry that is not a string (a hand edit such as `{ "path": … }`) becomes its JSON text, so it is
- * reported as a line naming no folder instead of breaking the settings page or the router.
- */
-export function readFolderListLines(value: unknown): string[] {
-  const asLine = (entry: unknown) => (typeof entry === 'string' ? entry : JSON.stringify(entry) ?? String(entry))
-  if (value === undefined || value === null) return []
-  return normalizeFolderListLines(Array.isArray(value) ? value.map(asLine) : typeof value === 'string' ? value : [asLine(value)])
-}
-
-/** A listed folder's note, its aliases, then what its AGENTS.md/CLAUDE.md says, when it has one. */
-function describeListedFolder(path: string, note: string, aliases: readonly string[]): string {
-  const file = contextFileIn(readEntries(path))
-  const fromFile = file ? describeContextFileAt(join(path, file)) : ''
-  const own = [clip(note, NOTE_MAX_CHARS), aliases.length ? `(aliases: ${aliases.join(', ')})` : ''].filter(Boolean).join(' ')
-  return own && fromFile ? `${own} (${fromFile})` : own || fromFile
-}
-
-/** `path (alias, alias)` → the path and its aliases (trimmed, NFC, without blanks or repeats in any case). */
-function splitAliases(head: string): { written: string; aliases: string[] } {
-  const match = /^(.*?)\s*\(([^()]*)\)$/.exec(head)
-  if (!match) return { written: head, aliases: [] }
   const aliases: string[] = []
-  for (const raw of match[2]!.split(',')) {
-    const alias = raw.trim().normalize('NFC')
+  for (const item of raw) {
+    const alias = unquote(item).trim().normalize('NFC')
     if (alias && !aliases.some(seen => seen.toLocaleLowerCase() === alias.toLocaleLowerCase())) aliases.push(alias)
   }
-  return { written: match[1]!.trim(), aliases }
+  return aliases
+}
+
+function readProject(root: string, path: string, entries: readonly Dirent[]): FoundProject {
+  const file = entries.find(entry => entry.name.toLowerCase() === PROJECT_FILE && !entry.isDirectory())
+  const { fields, lists } = splitFrontmatter(file ? readHead(join(path, file.name)) : '')
+  return { key: keyOf(root, path), path, description: clip(fields.description ?? '', PROJECT_DESCRIPTION_MAX_CHARS), aliases: aliasesOf(fields, lists) }
 }
 
 /**
- * The workspace's folder list (`autoWorkingDirectoryFolders`): the only folders the router may
- * move a session to. One line per folder, `<path relative to the root>: <when to pick it>`;
- * blank lines and lines starting with `#` are skipped, and a folder name may not contain `:`.
- * Aliases go in parentheses after the path: `<path> (<alias>, <alias>): <note>`.
- * Lines naming no folder below the root are reported as issues and skipped. `describe: false`
- * only checks the lines (no context files are read).
+ * The projects below `root`: folders holding a `.agents` folder (the root's own does not count), at
+ * most `MAX_PROJECT_DEPTH` levels down, sorted by path. Folders starting with `.` or `_` and
+ * `node_modules` are never looked into; links to folders are followed once. A project's subfolders
+ * are looked into too (a project may hold others). Stops after `MAX_SCANNED_FOLDERS` folders.
  */
-export function parseFolderList(
-  lines: readonly string[] | undefined,
-  root: string,
-  options: { describe?: boolean } = {},
-): { candidates: CwdCandidate[]; issues: FolderListIssue[] } {
-  const rootPath = resolve(root)
-  const candidates: CwdCandidate[] = []
-  const issues: FolderListIssue[] = []
-  const seen = new Set<string>()
-  ;(lines ?? []).forEach((raw, index) => {
-    const text = raw.trim()
-    if (!text || text.startsWith('#')) return
-    const colon = text.indexOf(':')
-    const { written, aliases } = splitAliases((colon >= 0 ? text.slice(0, colon) : text).trim())
-    const note = colon >= 0 ? text.slice(colon + 1).trim() : ''
-    const rel = written.replace(/^\.[\\/]+/, '').replace(/[\\/]+$/, '')
-    const line = index + 1
-    if (!rel) return void issues.push({ line, path: written, kind: 'no_path' })
-    const path = resolve(rootPath, rel)
-    if (isAbsolute(rel) || rel.startsWith('~') || path === rootPath || !isWithin(rootPath, path)) {
-      return void issues.push({ line, path: written, kind: 'outside_root' })
+export function findProjects(root: string): FoundProject[] {
+  const top = resolve(root)
+  const projects: FoundProject[] = []
+  const seen = new Set([realpathOrNull(top) ?? top])
+  let level = [{ path: top, entries: readEntries(top) }]
+  let scanned = 0
+  for (let depth = 1; depth <= MAX_PROJECT_DEPTH && level.length > 0; depth++) {
+    const next: typeof level = []
+    for (const parent of level) {
+      for (const entry of parent.entries) {
+        if (isSkippedFolder(entry.name) || !isFolderEntry(parent.path, entry)) continue
+        const path = join(parent.path, entry.name)
+        const real = realpathOrNull(path)
+        if (!real || seen.has(real)) continue
+        if (scanned++ >= MAX_SCANNED_FOLDERS) return sortProjects(projects)
+        seen.add(real)
+        const entries = readEntries(path)
+        if (entries.some(child => child.name === PROJECT_MARKER && isFolderEntry(path, child))) projects.push(readProject(top, path, entries))
+        next.push({ path, entries })
+      }
     }
-    const key = keyOf(rootPath, path)
-    if (seen.has(key)) return void issues.push({ line, path: written, kind: 'duplicate' })
-    seen.add(key)
-    if (!isDirectory(path)) return void issues.push({ line, path: written, kind: 'missing' })
-    if (candidates.length >= MAX_CANDIDATES) return void issues.push({ line, path: written, kind: 'too_many' })
-    candidates.push({ key, path, aliases, description: options.describe === false ? note : describeListedFolder(path, note, aliases) })
-  })
-  return { candidates, issues }
+    level = next
+  }
+  return sortProjects(projects)
+}
+
+function sortProjects(projects: FoundProject[]): FoundProject[] {
+  return projects.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
+}
+
+/**
+ * The folders the router may move to: projects with a description (at most `MAX_CANDIDATES`), each
+ * described by it and its aliases. Projects named like an option key (`stay`, `unclear`, `last`) are left out.
+ */
+export function projectCandidates(projects: readonly FoundProject[]): CwdCandidate[] {
+  return projects
+    .filter(project => project.description && !RESERVED_KEYS.has(project.key))
+    .slice(0, MAX_CANDIDATES)
+    .map(project => ({
+      key: project.key,
+      path: project.path,
+      aliases: project.aliases,
+      description: [project.description, project.aliases.length ? `(aliases: ${project.aliases.join(', ')})` : ''].filter(Boolean).join(' '),
+    }))
 }
 
 /**
@@ -346,7 +359,7 @@ export function pickLastWorkingDirectory(
 
 /**
  * The `last` option for `folder`, or `null` when it is not usable (missing, the root, outside it,
- * rejected by `isValid`). When it is a listed folder, that folder's description says so instead and
+ * rejected by `isValid`). When it is a project on offer, that project's description says so instead and
  * `candidates` comes back with the note added.
  */
 function lastOption(
@@ -458,13 +471,17 @@ function unquote(value: string): string {
   return v
 }
 
-/** Top-level scalar fields of a leading `---` frontmatter block (block scalars folded), and the body after it. */
-export function splitFrontmatter(content: string): { fields: Record<string, string>; body: string } {
+/**
+ * Top-level scalar fields of a leading `---` frontmatter block (block scalars folded), the items of
+ * top-level lists written one `- item` per line under their key, and the body after the block.
+ */
+export function splitFrontmatter(content: string): { fields: Record<string, string>; lists: Record<string, string[]>; body: string } {
   const lines = content.replace(/^\uFEFF/, '').split(/\r?\n/)
-  if (lines[0]?.trim() !== '---') return { fields: {}, body: content }
+  if (lines[0]?.trim() !== '---') return { fields: {}, lists: {}, body: content }
   const end = lines.findIndex((line, i) => i > 0 && (line.trim() === '---' || line.trim() === '...'))
-  if (end < 0) return { fields: {}, body: content }
+  if (end < 0) return { fields: {}, lists: {}, body: content }
   const fields: Record<string, string> = {}
+  const lists: Record<string, string[]> = {}
   let i = 1
   while (i < end) {
     const match = /^([A-Za-z_][\w-]*)\s*:(.*)$/.exec(lines[i]!)
@@ -473,17 +490,24 @@ export function splitFrontmatter(content: string): { fields: Record<string, stri
     const key = match[1]!
     let value = match[2]!.trim()
     if (value === '' || /^[>|][+-]?$/.test(value)) {
-      // A block scalar or a plain scalar continued on indented lines
+      // A block scalar, a plain scalar continued on indented lines, or (after a bare key) a list
       const parts: string[] = []
-      while (i < end && (/^\s+\S/.test(lines[i]!) || lines[i]!.trim() === '')) {
-        if (!/^\s*-\s/.test(lines[i]!)) parts.push(lines[i]!.trim())
+      const items: string[] = []
+      while (i < end) {
+        const line = lines[i]!
+        const item = value === '' ? /^\s*-\s+(.*)$/.exec(line) : null
+        if (item) items.push(unquote(item[1]!))
+        else if (/^\s+\S/.test(line) || line.trim() === '') {
+          if (!/^\s*-\s/.test(line)) parts.push(line.trim())
+        } else break
         i++
       }
       value = parts.join(' ')
+      if (items.length > 0) lists[key] = items
     }
     fields[key] = unquote(value)
   }
-  return { fields, body: lines.slice(end + 1).join('\n') }
+  return { fields, lists, body: lines.slice(end + 1).join('\n') }
 }
 
 function stripInlineMarkdown(text: string): string {
@@ -533,13 +557,18 @@ export function describeContextFile(content: string): string {
   return clip(headingAndFirstParagraph(body))
 }
 
-function describeContextFileAt(file: string): string {
+/** The start of a context file (`CONTEXT_FILE_READ_BYTES`), or `''` when it cannot be read. */
+function readHead(file: string): string {
   try {
     const content = readFileSync(file, 'utf-8')
-    return describeContextFile(content.length > CONTEXT_FILE_READ_BYTES ? content.slice(0, CONTEXT_FILE_READ_BYTES) : content)
+    return content.length > CONTEXT_FILE_READ_BYTES ? content.slice(0, CONTEXT_FILE_READ_BYTES) : content
   } catch {
     return ''
   }
+}
+
+function describeContextFileAt(file: string): string {
+  return describeContextFile(readHead(file))
 }
 
 /** Description of `folder` from the nearest context file on the way up to `root` (a task folder without one gets its project's). */
@@ -666,11 +695,11 @@ function wordsOf(text: string): Set<string> {
 
 /**
  * The task folder of `project` the message names: of its direct subfolders (not starting with
- * `.` or `_`, not themselves listed), the one sharing the most words with the message, leaving out
+ * `.` or `_`, not themselves projects), the one sharing the most words with the message, leaving out
  * the words of the project's own path (its name and the folders above it). It needs
  * `MIN_TASK_NAME_WORDS`, and no other folder as many unless only it holds one of `paths`; else `null`.
  */
-export function findTaskFolder(project: CwdCandidate, message: string, listed: readonly CwdCandidate[], paths: readonly string[] = []): string | null {
+export function findTaskFolder(project: CwdCandidate, message: string, projects: readonly { path: string }[], paths: readonly string[] = []): string | null {
   const projectWords = wordsOf(project.path)
   const messageWords = wordsOf(message)
   let best: string[] = []
@@ -678,7 +707,7 @@ export function findTaskFolder(project: CwdCandidate, message: string, listed: r
   for (const entry of readEntries(project.path).slice(0, MAX_TASK_FOLDERS)) {
     if (!entry.isDirectory() || entry.name.startsWith('.') || entry.name.startsWith('_')) continue
     const path = join(project.path, entry.name)
-    if (listed.some(candidate => candidate.path === path)) continue
+    if (projects.some(other => other.path === path)) continue
     let score = 0
     for (const word of wordsOf(entry.name)) if (!projectWords.has(word) && messageWords.has(word)) score++
     if (score > bestScore) {
@@ -693,16 +722,16 @@ export function findTaskFolder(project: CwdCandidate, message: string, listed: r
 }
 
 /**
- * A route to a listed folder goes into the task folder the message names, when it is usable.
+ * A route to a project goes into the task folder the message names, when it is usable.
  * Attachments inside the project add the words of their path below it; `paths` break a tie.
  */
-function intoTaskFolder(ctx: CwdRouteContext, route: CwdRoute, input: CwdRouterInput, candidates: readonly CwdCandidate[], paths: readonly string[]): CwdRoute {
+function intoTaskFolder(ctx: CwdRouteContext, route: CwdRoute, input: CwdRouterInput, candidates: readonly CwdCandidate[], projects: readonly FoundProject[], paths: readonly string[]): CwdRoute {
   if (route.action !== 'route' || route.last || route.reason === 'skill') return route
   const project = candidates.find(candidate => candidate.path === route.target)
   if (!project) return route
   const below = (input.attachments ?? [])
     .map(attachment => (attachment.path && isAbsolute(attachment.path) && isWithin(project.path, resolve(attachment.path)) ? relative(project.path, resolve(attachment.path)) : ''))
-  const task = findTaskFolder(project, [input.message, ...below].join(' '), candidates, paths)
+  const task = findTaskFolder(project, [input.message, ...below].join(' '), projects, paths)
   if (!task || !ctx.isValid(task)) return route
   const key = keyOf(ctx.root, task)
   return { ...route, target: task, to: key, task: key }
@@ -888,8 +917,9 @@ function settle(ctx: CwdRouteContext, pick: CwdRoute): CwdRoute {
 
 /**
  * Where the session's first message says it should work, picked from the root. `null` when the
- * router does not apply (the folder is outside the root, or no listed folder is usable). Never
- * throws on a model failure; a filesystem error may throw, so callers wrap it.
+ * router does not apply (the folder is outside the root, or no mentioned skill's folder and no
+ * project with a description). Never throws on a model failure; a filesystem error may throw, so
+ * callers wrap it.
  */
 export async function routeWorkingDirectory(input: CwdRouterInput, deps: CwdRouterDeps = {}): Promise<CwdRoute | null> {
   const tag = '[decision:auto_working_directory]'
@@ -899,13 +929,6 @@ export async function routeWorkingDirectory(input: CwdRouterInput, deps: CwdRout
     deps.log?.(`${tag} skipped: the working directory is outside the context root`)
     return null
   }
-  const parsed = parseFolderList(input.folders, root)
-  const issues = parsed.issues
-  // Reserved option keys: such a folder can be neither offered nor told apart from them
-  const listed = parsed.candidates.filter(candidate => !RESERVED_KEYS.has(candidate.key))
-  if (issues.length > 0) deps.log?.(`${tag} folder list lines skipped: ${issues.map(issue => `${issue.line} (${issue.kind})`).join(', ')}`)
-  if (listed.length === 0) return null
-
   const ctx: CwdRouteContext = {
     root,
     workingDirectory,
@@ -916,10 +939,19 @@ export async function routeWorkingDirectory(input: CwdRouterInput, deps: CwdRout
   const skillFolder = folderOfMentionedSkills(input.skills ?? [], root)
   if (skillFolder) return settle(ctx, judgeHardSignal(ctx, { key: keyOf(root, skillFolder), path: skillFolder, description: '', aliases: [] }, 'skill'))
 
-  const { option: last, candidates } = lastOption(input.lastWorkingDirectory, root, listed, ctx.isValid)
+  const projects = findProjects(root)
+  const described = projectCandidates(projects)
+  const undescribed = projects.filter(project => !project.description).map(project => project.key)
+  if (undescribed.length > 0) deps.log?.(`${tag} projects without a description, never picked: ${undescribed.slice(0, 10).join(', ')}${undescribed.length > 10 ? ` and ${undescribed.length - 10} more` : ''}`)
+  if (described.length === 0) {
+    deps.log?.(`${tag} skipped: no project with a description below the context root`)
+    return null
+  }
+
+  const { option: last, candidates } = lastOption(input.lastWorkingDirectory, root, described, ctx.isValid)
   const paths = collectMessagePaths(input.message, input.attachments, { workingDirectory, root, homeDir: deps.homeDir })
   const picked = await pickFromRoot(ctx, input, candidates, last, paths, deps)
-  const route = settle(ctx, intoTaskFolder(ctx, picked.route, input, candidates, paths))
+  const route = settle(ctx, intoTaskFolder(ctx, picked.route, input, candidates, projects, paths))
   // What happened to the session, for the decision model's answers only
   recordDecisionOutcome(picked.decision, {
     action: route.action,

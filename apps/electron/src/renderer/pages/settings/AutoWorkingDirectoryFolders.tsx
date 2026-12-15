@@ -3,74 +3,38 @@
  *
  * Everything about the workspace's auto working directory on one card: the switch
  * (`autoWorkingDirectory`), which model picks (the decision model when it is on, else the
- * connection's small model), and the folder list (`autoWorkingDirectoryFolders`): the only folders
- * a session's first message may move to, one `path: when to pick it` line each, saved shortly
- * after typing stops. The server checks the lines; those naming no usable folder are listed under
- * the box. The edit button lets an agent in the working directory update the list (it reads the
- * project folders and writes the notes); the box reloads when its popover closes.
+ * connection's small model), and, while it is on, the projects the server finds below the working
+ * directory (folders holding `.agents/`). A project is picked only when its AGENTS.md frontmatter has
+ * a `description`; those without one are shown as never picked, so the user knows which to fill in.
+ * Nothing here is edited: the projects describe themselves.
  */
 
 import * as React from 'react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { SettingsCard, SettingsSection, SettingsTextarea, SettingsToggle } from '@/components/settings'
-import { EditButton, EditPopover, getEditConfig } from '@/components/ui/EditPopover'
-import { useActiveWorkspace } from '@/context/AppShellContext'
+import { SettingsCard, SettingsRow, SettingsSection, SettingsToggle } from '@/components/settings'
 import { DECISION_SETTINGS_CHANGED_EVENT } from '@/atoms/permission-modes'
-import type { AutoWorkingDirectoryIssue } from '../../../shared/types'
-
-/** Wait after the last keystroke before saving. */
-const SAVE_DELAY_MS = 800
-
-/** Lines that name a folder (not blank, not a `#` comment). */
-function hasFolderLine(text: string): boolean {
-  return text.split('\n').some(line => line.trim() !== '' && !line.trim().startsWith('#'))
-}
+import type { AutoWorkingDirectoryProject } from '../../../shared/types'
 
 export function AutoWorkingDirectoryFolders({ workspaceId }: { workspaceId: string }) {
   const { t } = useTranslation()
-  // Folder holding config.json (on the server for a remote workspace)
-  const workspaceRootPath = useActiveWorkspace()?.rootPath ?? ''
   const [enabled, setEnabled] = useState(false)
   // The decision model is on and can be called: it picks, else the connection's small model
   const [usesJev, setUsesJev] = useState(false)
-  const [text, setText] = useState('')
-  const [issues, setIssues] = useState<AutoWorkingDirectoryIssue[]>([])
+  const [projects, setProjects] = useState<AutoWorkingDirectoryProject[]>([])
   const [workingDirectory, setWorkingDirectory] = useState('')
-  const [editOpen, setEditOpen] = useState(false)
-  // Typed but not saved yet: a reload must not overwrite it
-  const pending = useRef<string | null>(null)
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const load = useCallback(async (keepText: boolean) => {
+  const load = useCallback(async () => {
     const settings = await window.electronAPI.getWorkspaceSettings(workspaceId)
     if (!settings) return
     setEnabled(settings.autoWorkingDirectory === true)
-    setIssues(settings.autoWorkingDirectoryIssues ?? [])
+    setProjects(settings.autoWorkingDirectoryProjects ?? [])
     setWorkingDirectory(settings.workingDirectory ?? '')
-    if (!keepText) setText((settings.autoWorkingDirectoryFolders ?? []).join('\n'))
   }, [workspaceId])
 
-  const save = useCallback(async () => {
-    if (timer.current) clearTimeout(timer.current)
-    timer.current = null
-    const value = pending.current
-    if (value === null) return
-    pending.current = null
-    try {
-      await window.electronAPI.updateWorkspaceSetting(workspaceId, 'autoWorkingDirectoryFolders', value.split('\n'))
-      // Fresh issues for what was saved; the text stays as typed
-      await load(true)
-    } catch (error) {
-      toast.error(t("settings.workspace.failedToSave", { setting: t("settings.workspace.autoWorkingDirectory") }), {
-        description: error instanceof Error ? error.message : String(error),
-      })
-    }
-  }, [workspaceId, load, t])
-
   useEffect(() => {
-    load(false).catch(error => console.error('Failed to load the auto working directory folders:', error))
+    load().catch(error => console.error('Failed to load the auto working directory settings:', error))
   }, [load])
 
   // Which model picks, kept current when the AI settings page saves decision model settings
@@ -101,67 +65,26 @@ export function AutoWorkingDirectoryFolders({ workspaceId }: { workspaceId: stri
     setEnabled(checked)
     try {
       await window.electronAPI.updateWorkspaceSetting(workspaceId, 'autoWorkingDirectory', checked)
+      // The server lists the projects only while the switch is on
+      await load()
     } catch (error) {
       setEnabled(!checked)
       toast.error(t("settings.workspace.failedToSave", { setting: t("settings.workspace.autoWorkingDirectory") }), {
         description: error instanceof Error ? error.message : String(error),
       })
     }
-  }, [workspaceId, t])
+  }, [workspaceId, load, t])
 
-  // Save what is still pending when the page closes
-  const saveRef = useRef(save)
-  useEffect(() => { saveRef.current = save }, [save])
-  useEffect(() => () => { void saveRef.current() }, [])
-
-  const handleChange = useCallback((value: string) => {
-    setText(value)
-    pending.current = value
-    if (timer.current) clearTimeout(timer.current)
-    timer.current = setTimeout(() => { void save() }, SAVE_DELAY_MS)
-  }, [save])
-
-  const handleEditOpenChange = useCallback((open: boolean) => {
-    setEditOpen(open)
-    if (open) {
-      // The agent edits the saved list
-      void save()
-    } else {
-      // It may have changed the list
-      load(pending.current !== null).catch(error => console.error('Failed to reload the auto working directory folders:', error))
-    }
-  }, [save, load])
-
-  // Literal t() keys keep the i18n coverage check effective.
-  const issueText = (issue: AutoWorkingDirectoryIssue): string => {
-    const values = { line: issue.line, path: issue.path }
-    switch (issue.kind) {
-      case 'no_path': return t("settings.workspace.autoWorkingDirectoryIssueNoPath", values)
-      case 'outside_root': return t("settings.workspace.autoWorkingDirectoryIssueOutsideRoot", values)
-      case 'missing': return t("settings.workspace.autoWorkingDirectoryIssueMissing", values)
-      case 'duplicate': return t("settings.workspace.autoWorkingDirectoryIssueDuplicate", values)
-      case 'too_many': return t("settings.workspace.autoWorkingDirectoryIssueTooMany", values)
-    }
+  const describe = (project: AutoWorkingDirectoryProject): React.ReactNode => {
+    if (!project.description) return <span className="text-warning">{t("settings.workspace.autoWorkingDirectoryNoDescription")}</span>
+    const aliases = project.aliases.length > 0 ? ` ${t("settings.workspace.autoWorkingDirectoryAliases", { aliases: project.aliases.join(', ') })}` : ''
+    return `${project.description}${aliases}`
   }
-
-  const editConfig = getEditConfig('auto-working-directory', workspaceRootPath)
 
   return (
     <SettingsSection
       title={t("settings.workspace.autoWorkingDirectory")}
       description={t("settings.workspace.autoWorkingDirectoryDesc")}
-      action={
-        workspaceRootPath && workingDirectory ? (
-          <EditPopover
-            trigger={<EditButton />}
-            {...editConfig}
-            // The agent looks for the projects in the working directory
-            workingDirectory={workingDirectory}
-            open={editOpen}
-            onOpenChange={handleEditOpenChange}
-          />
-        ) : null
-      }
     >
       <SettingsCard>
         <SettingsToggle
@@ -171,24 +94,15 @@ export function AutoWorkingDirectoryFolders({ workspaceId }: { workspaceId: stri
           onCheckedChange={checked => { void handleEnabledChange(checked) }}
           inCard
         />
-        <SettingsTextarea
-          value={text}
-          onChange={handleChange}
-          placeholder={t("settings.workspace.autoWorkingDirectoryPlaceholder")}
-          rows={6}
-          inCard
-        />
+        {enabled && workingDirectory && projects.map(project => (
+          <SettingsRow key={project.path} label={<span className="font-mono">{project.path}</span>} description={describe(project)} inCard />
+        ))}
       </SettingsCard>
       {!workingDirectory && (
         <p className="mt-1 text-label-sm text-tertiary">{t("settings.workspace.autoWorkingDirectoryNoRoot")}</p>
       )}
-      {enabled && workingDirectory && !hasFolderLine(text) && (
-        <p className="mt-1 text-label-sm text-tertiary">{t("settings.workspace.autoWorkingDirectoryEmptyList")}</p>
-      )}
-      {issues.length > 0 && (
-        <ul role="status" className="mt-1 space-y-0.5 text-label-sm text-destructive">
-          {issues.map(issue => <li key={`${issue.line}-${issue.kind}`}>{issueText(issue)}</li>)}
-        </ul>
+      {enabled && workingDirectory && projects.length === 0 && (
+        <p className="mt-1 text-label-sm text-tertiary">{t("settings.workspace.autoWorkingDirectoryNoProjects")}</p>
       )}
     </SettingsSection>
   )

@@ -117,7 +117,7 @@ import { buildGuardedModeCheck } from '../decisions/guarded-mode'
 import { buildSubagentModelPicker } from '../decisions/subagent-models'
 import { assessPermissionRisks } from '../decisions/permission-risks'
 import { checkAutomationCondition } from '../decisions/automation-condition'
-import { anchorRelativeMentions, describeRoute, folderOfMentionedSkills, isAutoWorkingDirectoryOn, isSameRealDirectory, isPlainChatRequest, isSameDirectory, pickLastWorkingDirectory, readFolderListLines, resolveWorkingDirectoryOrigin, routeWorkingDirectory, type CwdRoute } from '../decisions/cwd-router'
+import { anchorRelativeMentions, describeRoute, folderOfMentionedSkills, isAutoWorkingDirectoryOn, isSameRealDirectory, isPlainChatRequest, isSameDirectory, pickLastWorkingDirectory, resolveWorkingDirectoryOrigin, routeWorkingDirectory, type CwdRoute } from '../decisions/cwd-router'
 import type { WorkingDirectoryOrigin } from '@craft-agent/shared/sessions'
 import { listLabels, loadLabelConfig } from '@craft-agent/shared/labels/storage'
 import { extractLabelId, resolveSessionLabels, findTaskItemLabelId, resolveTaskScopeLabelId, LabelEntrySet, canonicalizeSessionLabels, foldsValueCase, type LabelConfig } from '@craft-agent/shared/labels'
@@ -6569,11 +6569,10 @@ export class SessionManager implements ISessionManager {
     try {
       const config = loadWorkspaceConfig(managed.workspace.rootPath)
       const root = config?.defaults?.workingDirectory
-      // Only the folders the workspace lists can be picked (an agent may have written it by hand)
-      const folders = readFolderListLines(config?.autoWorkingDirectoryFolders)
-      if (!root || !from || !folders.length) return
+      if (!root || !from) return
+      // The router finds the projects below the root itself (folders with `.agents/` and a description)
       const route = await routeWorkingDirectory(
-        { root, workingDirectory: from, message, attachments, sessionId: managed.id, folders, lastWorkingDirectory: this.lastChatWorkingDirectory(managed), skills: this.mentionedSkillDirs(managed, message, root) },
+        { root, workingDirectory: from, message, attachments, sessionId: managed.id, lastWorkingDirectory: this.lastChatWorkingDirectory(managed), skills: this.mentionedSkillDirs(managed, message, root) },
         {
           log: line => sessionLog.info(line),
           // Without the decision model: the small model of the connection this session will use
