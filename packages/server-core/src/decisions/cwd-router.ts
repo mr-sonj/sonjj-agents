@@ -14,8 +14,9 @@
  * `findAgentsFolders`, `folderCandidates`). A path in the message or an attachment settles it
  * without a model. Otherwise a model picks: the decision model (Jev) when the decision layer is on
  * (which folder is the message about), else the session connection's small model (`askMiniModel`),
- * which answers with one folder key and no confidence. A folder whose name or alias the message
- * names needs less confidence from the decision model, but a name never picks on its own. Only
+ * which answers with one folder key and how sure it is (0–100). Either needs `ROUTE_FROM_ROOT_AT`;
+ * a folder whose name or alias the message names needs less (`MIN_TARGET_CONFIDENCE`), but a name
+ * never picks on its own. Only
  * paths relative to the root reach either provider.
  *
  * SessionManager decides when this runs and applies the result; apart from reading the folders
@@ -31,7 +32,7 @@ import type { WorkingDirectoryOrigin } from '@craft-agent/shared/sessions'
 import { isValidWorkingDirectory } from '../utils/path-validation'
 import { FOREGROUND_MAX_DEADLINE_MS, openDecisionPoint, recordDecisionOutcome, type DecisionPointDeps } from './decision-point'
 
-/** The decision model's pick needs this much confidence without a hard signal. */
+/** A model's pick (the decision model's, or the small model's when it gives a number) needs this much confidence without a hard signal. */
 export const ROUTE_FROM_ROOT_AT = 0.7
 /** Below this the model's pick never moves the session. */
 export const MIN_TARGET_CONFIDENCE = 0.5
@@ -95,6 +96,11 @@ const TARGET_INSTRUCTIONS = 'Which project folder is this message about?'
 const STAY_CRITERION = 'Not clearly about any listed folder, or about the current one'
 const UNCLEAR_CRITERION = 'Cannot tell'
 const LAST_CRITERION = 'the folder the previous chat worked in. Pick it only when the message continues earlier work ("continue", "keep going", "làm tiếp", "tiếp tục"), not for a new topic.'
+/** The small model's reply: a key and how sure it is, read by `parseMiniModelAnswer`. */
+const MINI_MODEL_REPLY = [
+  'Reply with exactly one key from the list, a space, and how sure you are that the chat belongs in that folder, from 0 to 100',
+  '(for example: projects/acme 85). Give a low number when the message could as well belong to another listed folder or to none. Nothing else.',
+].join(' ')
 /** How the small model reads the folder list. */
 const MINI_MODEL_RULES = [
   'How to pick:',
@@ -928,41 +934,75 @@ export function buildMiniModelPrompt(input: {
     '',
     ...MINI_MODEL_RULES,
     '',
-    'Reply with exactly one key from the list, nothing else.',
+    MINI_MODEL_REPLY,
   ].join('\n')
 }
 
-/**
- * The option key the small model replied with: the whole reply, give or take surrounding quotes,
- * backticks and a final period, must be one key (`stay` and `unclear` included). `null` otherwise.
- */
-export function parseMiniModelAnswer(text: string | null | undefined, options: readonly CwdCandidate[]): string | null {
-  if (!text) return null
+/** The small model's pick, and how sure it said it is (0–1) when it said. */
+export interface MiniModelAnswer {
+  key: string
+  confidence?: number
+}
+
+/** Trim surrounding quotes and backticks, and a final period, until nothing changes. */
+function trimAnswer(text: string): string {
   let answer = text.trim()
   for (let previous = ''; previous !== answer;) {
     previous = answer
     answer = answer.replace(/^[`"']+|[`"']+$/g, '').replace(/\.$/, '').trim()
   }
-  if (!answer) return null
-  const keys = [...options.map(option => option.key), STAY, UNCLEAR]
+  return answer
+}
+
+/** `answer` as one of `keys`, exactly or in another case when only one key matches so. */
+function matchKey(answer: string, keys: readonly string[]): string | null {
   if (keys.includes(answer)) return answer
   const folded = keys.filter(key => key.toLowerCase() === answer.toLowerCase())
   return folded.length === 1 ? folded[0]! : null
 }
 
-/** Apply the route rules to the small model's pick. It gives no confidence: its pick is taken. `named`: candidates named in the message. */
+/**
+ * The option key the small model replied with (`stay` and `unclear` included) and the 0–100 number
+ * after it, as 0–1: the whole reply, give or take surrounding quotes, backticks, a final period and
+ * a `%`, must be one key, or one key and a number. The whole reply is tried as a key first (a folder
+ * name may end in a number). `null` otherwise.
+ */
+export function parseMiniModelAnswer(text: string | null | undefined, options: readonly CwdCandidate[]): MiniModelAnswer | null {
+  if (!text) return null
+  const answer = trimAnswer(text.replace(/\s+/g, ' '))
+  if (!answer) return null
+  const keys = [...options.map(option => option.key), STAY, UNCLEAR]
+  const whole = matchKey(answer, keys)
+  if (whole) return { key: whole }
+  const scored = /^(.+?)[\s:,]+(\d{1,3})\s*%?$/.exec(answer)
+  if (!scored) return null
+  const number = Number(scored[2])
+  const key = number <= 100 ? matchKey(trimAnswer(scored[1]!), keys) : null
+  return key ? { key, confidence: number / 100 } : null
+}
+
+/**
+ * Apply the route rules to the small model's pick. With a number it needs the decision model's
+ * confidence (`ROUTE_FROM_ROOT_AT`, `MIN_TARGET_CONFIDENCE` for a folder the message names); a pick
+ * without one is taken. `named`: candidates named in the message.
+ */
 export function judgeMiniModelAnswer(
   ctx: CwdRouteContext,
-  choice: string | null,
+  answer: MiniModelAnswer | null,
   options: readonly CwdCandidate[],
   named: readonly NamedCandidate[],
 ): CwdRoute {
   const via = 'mini_model' as const
-  if (choice === STAY || choice === UNCLEAR) return stay(ctx, 'model', 'stay_or_unclear', { via })
-  const target = choice ? options.find(option => option.key === choice) : undefined
+  const confidence = answer?.confidence
+  const sure = confidence !== undefined ? { confidence } : {}
+  if (answer?.key === STAY || answer?.key === UNCLEAR) return stay(ctx, 'model', 'stay_or_unclear', { via, ...sure })
+  const target = answer ? options.find(option => option.key === answer.key) : undefined
   if (!target) return stay(ctx, 'model', 'no_answer', { via })
-  const reason = named.find(candidate => candidate.key === target.key)?.match ?? 'model'
-  const picked = { ...pickedLabel(ctx, target), via }
+  const hit = named.find(candidate => candidate.key === target.key)?.match
+  const reason = hit ?? 'model'
+  const picked = { ...pickedLabel(ctx, target), via, ...sure }
+  if (confidence !== undefined && confidence < MIN_TARGET_CONFIDENCE) return stay(ctx, reason, 'low_confidence', picked)
+  if (confidence !== undefined && !hit && confidence < ROUTE_FROM_ROOT_AT) return stay(ctx, reason, 'below_threshold', picked)
   if (!ctx.isValid(target.path)) return stay(ctx, reason, 'invalid_target', picked)
   return { action: 'route', target: target.path, reason, from: ctx.from, ...picked }
 }

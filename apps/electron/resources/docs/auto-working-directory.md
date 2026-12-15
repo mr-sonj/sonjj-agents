@@ -54,8 +54,8 @@ aliases: [acme, storefront]
 - `aliases` (optional): other names the user calls the folder by, as `[a, b]`, one `- name` per line under the key, or
   `a, b`.
 - A folder's own name or one of its aliases in the message (4+ characters, whole word, any case, accents as written) is
-  a hint, never a pick on its own: the model still decides, and with the decision model a folder the message names needs
-  a confidence of 0.5 instead of 0.7. A common word that happens to name a folder ("social", "sites") does not move the
+  a hint, never a pick on its own: the model still decides, and a folder the message names needs a confidence of 0.5
+  instead of 0.7. A common word that happens to name a folder ("social", "sites") does not move the
   session unless the model picks it.
 - A folder named `stay`, `unclear` or `last` right below the root cannot be picked (those are reserved words). At most
   200 folders are offered.
@@ -109,5 +109,6 @@ a name shows what the model reads about it.
 A path in the message or an attachment decides first: the deepest folder holding an `AGENTS.md` that contains it (or
 the root). Otherwise the decision model (Jev) picks when it is on in Settings → AI, and needs a confidence of 0.7 (0.5
 for a folder the message names); else the small model of the session's connection does (one short call, at most 8
-seconds, no confidence). Only the message, attachment names, the folders' descriptions and paths relative to the root
+seconds): it replies with a folder and how sure it is from 0 to 100, and needs the same 70 (50 for a folder the message
+names), otherwise the chat stays at the root. A reply without a number is taken as it is. Only the message, attachment names, the folders' descriptions and paths relative to the root
 are sent, never absolute paths.

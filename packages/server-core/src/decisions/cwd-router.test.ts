@@ -783,10 +783,40 @@ describe('cwd router', () => {
       expect(await route('when should we plant tomatoes?', '', withMini(' "Projects/Garden" '))).toMatchObject({ action: 'route', to: 'projects/garden' })
       expect(await route('when should we plant tomatoes?', '', withMini('I would pick projects/garden'))).toMatchObject({ action: 'stay', rule: 'no_answer', via: 'mini_model' })
       const options = listed()
-      expect(parseMiniModelAnswer('STAY', options)).toBe('stay')
-      expect(parseMiniModelAnswer('content/drafts\n', options)).toBe('content/drafts')
+      expect(parseMiniModelAnswer('STAY', options)).toEqual({ key: 'stay' })
+      expect(parseMiniModelAnswer('content/drafts\n', options)).toEqual({ key: 'content/drafts' })
       expect(parseMiniModelAnswer('projects/notes', options)).toBeNull()
       expect(parseMiniModelAnswer('', options)).toBeNull()
+    })
+
+    it('reads how sure the small model is after its pick, from 0 to 100', () => {
+      const options = listed()
+      expect(parseMiniModelAnswer('projects/garden 85', options)).toEqual({ key: 'projects/garden', confidence: 0.85 })
+      expect(parseMiniModelAnswer('`projects/garden` 85%', options)).toEqual({ key: 'projects/garden', confidence: 0.85 })
+      expect(parseMiniModelAnswer('Projects/Garden\n60.', options)).toEqual({ key: 'projects/garden', confidence: 0.6 })
+      expect(parseMiniModelAnswer('projects/garden: 0', options)).toEqual({ key: 'projects/garden', confidence: 0 })
+      expect(parseMiniModelAnswer('unclear 90', options)).toEqual({ key: 'unclear', confidence: 0.9 })
+      expect(parseMiniModelAnswer('projects/garden 150', options)).toBeNull()
+      expect(parseMiniModelAnswer('projects/notes 80', options)).toBeNull()
+      // A folder name may end in a number or hold a space: the whole reply as a key comes first
+      const spaced = [...options, { key: 'old site 2', path: at('old site 2'), description: '', aliases: [] }]
+      expect(parseMiniModelAnswer('old site 2', spaced)).toEqual({ key: 'old site 2' })
+      expect(parseMiniModelAnswer('old site 2 75', spaced)).toEqual({ key: 'old site 2', confidence: 0.75 })
+    })
+
+    it('moves only when the small model is sure: 70, or 50 for a folder the message names; else the root', async () => {
+      expect(await route('when should we plant tomatoes?', '', withMini('projects/garden 85'))).toMatchObject({ action: 'route', reason: 'model', via: 'mini_model', to: 'projects/garden', confidence: 0.85 })
+      expect(await route('when should we plant tomatoes?', '', withMini('projects/garden 60'))).toMatchObject({ action: 'stay', rule: 'below_threshold', via: 'mini_model', to: 'projects/garden', confidence: 0.6 })
+      expect(await route('when should we plant tomatoes?', '', withMini('projects/garden 30'))).toMatchObject({ action: 'stay', rule: 'low_confidence', to: 'projects/garden', confidence: 0.3 })
+      expect(await route('plan the garden beds', '', withMini('projects/garden 60'))).toMatchObject({ action: 'route', reason: 'name', to: 'projects/garden', confidence: 0.6 })
+      expect(await route('plan the garden beds', '', withMini('projects/garden 40'))).toMatchObject({ action: 'stay', rule: 'low_confidence' })
+      // A session in a remembered folder goes back to the root when the pick is not sure
+      expect(await route('when should we plant tomatoes?', 'projects/acme', withMini('projects/garden 60'))).toMatchObject({ action: 'route', target: root, to: '(root)', rule: 'below_threshold' })
+    })
+
+    it('takes a pick without a number as before', async () => {
+      expect(await route('when should we plant tomatoes?', '', withMini('projects/garden'))).toMatchObject({ action: 'route', to: 'projects/garden' })
+      expect((await route('when should we plant tomatoes?', '', withMini('projects/garden')))!.confidence).toBeUndefined()
     })
 
     it('stays on stay, unclear, an unknown key, no reply or an error', async () => {
@@ -838,6 +868,7 @@ describe('cwd router', () => {
       expect(prompt).toContain('- unclear: Cannot tell')
       expect(prompt).toContain('<message>\ncheck the watering schedule\n</message>')
       expect(prompt).toContain('never pick a folder for work its description excludes')
+      expect(prompt).toContain('how sure you are')
       expect(prompt).not.toContain(root)
       const bare = buildMiniModelPrompt({ message: 'x', current: { path: '(root)', description: '' }, options: [] })
       expect(bare).toContain('Current folder: (root)')

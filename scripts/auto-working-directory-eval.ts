@@ -65,6 +65,7 @@ export interface CaseResult {
   id: string
   message: string
   expect: string
+  accept?: string[]
   /** Where the session would work, as a project key (a task folder counts as its project). */
   got: string
   /** The folder itself (a task folder below the project, when the route went into one). */
@@ -76,6 +77,10 @@ export interface CaseResult {
   rule?: CwdRoute['rule']
   via?: CwdRoute['via']
   confidence?: number
+  /** The project the model picked, also when a threshold kept the session at the root (`sweep`). */
+  picked?: string
+  /** The message names the picked folder (by name or alias): the lower threshold applies. */
+  named?: boolean
   /** The decision model's probabilities, best first (`--via jev`). */
   probabilities?: [string, number][]
   /** The small model's reply as given (`--via mini`). */
@@ -155,6 +160,36 @@ export function summarize(results: readonly CaseResult[]): EvalSummary {
 }
 
 const pct = (n: number, d: number) => (d ? `${((100 * n) / d).toFixed(1)}%` : '-')
+
+/** Thresholds `sweep` tries, in percent. */
+export const SWEEP_THRESHOLDS = [0, 50, 60, 70, 75, 80, 85, 90, 95]
+
+/**
+ * What the results would be if a model's pick needed `threshold` (0–1) to move the session, and a
+ * folder the message names `min(threshold, namedThreshold)`. Picks without a confidence and hard
+ * signals (a path, a skill) are kept as they were.
+ */
+export function rescoreAt(results: readonly CaseResult[], threshold: number, namedThreshold = 0.5): CaseResult[] {
+  return results.map(result => {
+    if (result.picked === undefined || result.confidence === undefined || result.reason === 'path' || result.reason === 'skill') return result
+    const needed = result.named ? Math.min(threshold, namedThreshold) : threshold
+    const got = result.confidence >= needed ? result.picked : ROOT_KEY
+    // A route that went into a task folder keeps it; a simulated move goes to the project itself
+    const gotFolder = got === result.got ? result.gotFolder : got
+    return { ...result, got, gotFolder, outcome: scoreCase(result.expect, result.accept, got) }
+  })
+}
+
+export function formatSweep(results: readonly CaseResult[]): string {
+  const withConfidence = results.filter(result => result.confidence !== undefined).length
+  const lines = [`Threshold sweep (${withConfidence}/${results.length} picks gave a confidence; named folders need min(t, 50)):`,
+    '      t   right   ±1 folder   other project   stayed at root   moved when it should stay']
+  for (const percent of SWEEP_THRESHOLDS) {
+    const summary = summarize(rescoreAt(results, percent / 100))
+    lines.push(`    ${String(percent).padStart(3)}  ${pct(summary.right, summary.total).padStart(6)}  ${pct(summary.right + summary.outcomes.nested, summary.total).padStart(10)}  ${String(summary.outcomes.wrong_folder).padStart(14)}  ${String(summary.outcomes.missed).padStart(15)}  ${String(summary.outcomes.false_move).padStart(26)}`)
+  }
+  return lines.join('\n')
+}
 
 export function formatSummary(summary: EvalSummary, label: string): string {
   const lines = [
@@ -477,6 +512,9 @@ async function run(args: Record<string, string | string[] | boolean | undefined>
       got,
       gotFolder,
       outcome: scoreCase(item.expect, item.accept, got),
+      accept: item.accept,
+      picked: route?.to && route.to !== '(root)' ? projectOf(join(root, route.to), root, candidates) : undefined,
+      named: route?.reason === 'name' || route?.reason === 'alias',
       kind: item.kind,
       reason: route?.reason,
       rule: route?.rule,
@@ -491,6 +529,7 @@ async function run(args: Record<string, string | string[] | boolean | undefined>
 
   const summary = summarize(results)
   console.log(`\n${formatSummary(summary, label)}`)
+  if (results.some(result => result.confidence !== undefined)) console.log(`\n${formatSweep(results)}`)
   const misses = results.filter(result => result.outcome !== 'right')
   if (misses.length) {
     console.log('\n  Misses:')

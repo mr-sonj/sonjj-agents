@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { parseMessageList, projectOf, readCases, scoreCase, summarize, type CaseResult } from '../auto-working-directory-eval.ts'
+import { parseMessageList, projectOf, readCases, rescoreAt, scoreCase, summarize, type CaseResult } from '../auto-working-directory-eval.ts'
 
 const candidates = [
   { key: 'work/acme', path: '/r/work/acme', description: '', aliases: [] },
@@ -82,5 +82,28 @@ describe('readCases', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+})
+
+describe('rescoreAt', () => {
+  const base = { message: 'm', ms: 1, gotFolder: '' }
+  const results: CaseResult[] = [
+    // Routed at 0.8 to the right folder
+    { ...base, id: 'a', expect: 'notes', got: 'notes', gotFolder: 'notes', picked: 'notes', confidence: 0.8, reason: 'model', outcome: 'right' },
+    // Kept at the root at 0.6, the pick was wrong
+    { ...base, id: 'b', expect: 'notes', got: '(root)', picked: 'work/acme', confidence: 0.6, reason: 'model', rule: 'below_threshold', outcome: 'missed' },
+    // Named folder at 0.55, kept by a 0.7 threshold for unnamed only
+    { ...base, id: 'c', expect: 'work/acme', got: 'work/acme', gotFolder: 'work/acme/260101-x', picked: 'work/acme', named: true, confidence: 0.55, reason: 'name', outcome: 'right' },
+    // A path: never re-judged
+    { ...base, id: 'd', expect: 'notes', got: 'notes', reason: 'path', outcome: 'right' },
+  ]
+
+  it('moves a pick at or above the threshold and keeps the rest at the root', () => {
+    expect(rescoreAt(results, 0.5).map(r => [r.id, r.got, r.outcome])).toEqual([['a', 'notes', 'right'], ['b', 'work/acme', 'wrong_folder'], ['c', 'work/acme', 'right'], ['d', 'notes', 'right']])
+    expect(rescoreAt(results, 0.9).map(r => [r.id, r.got, r.outcome])).toEqual([['a', '(root)', 'missed'], ['b', '(root)', 'missed'], ['c', 'work/acme', 'right'], ['d', 'notes', 'right']])
+  })
+
+  it('keeps the task folder of a route that still moves', () => {
+    expect(rescoreAt(results, 0.5).find(r => r.id === 'c')!.gotFolder).toBe('work/acme/260101-x')
   })
 })
