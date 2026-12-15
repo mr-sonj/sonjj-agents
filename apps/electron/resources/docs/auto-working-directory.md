@@ -69,9 +69,9 @@ How the folders are found, so a big root (the home folder, a vault) stays quick:
 - At most 2000 entries of a folder are read, and the look stops after 2000 folders or 250 ms, keeping what it found
   (the server log says so). What it found is kept for 30 seconds.
 
-**Workspace Settings → Auto working directory** (right below Advanced) lists the folders found while the switch is on,
-as a tree of folder names, each with how many skills its `.agents/skills` holds; hovering a name shows what the model
-reads about it.
+**Workspace Settings → Auto working directory** (right below Advanced) shows how many folders it found while the switch
+is on; a click lists them as a tree of folder names, each with how many skills its `.agents/skills` holds, and hovering
+a name shows what the model reads about it.
 
 ## Describing a folder for it
 

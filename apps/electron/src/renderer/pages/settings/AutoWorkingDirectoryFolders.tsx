@@ -4,14 +4,16 @@
  * Everything about the workspace's auto working directory on one card: the switch
  * (`autoWorkingDirectory`), which model picks (the decision model when it is on, else the
  * connection's small model), and, while it is on, the folders the server finds below the working
- * directory (those holding an AGENTS.md) as a tree of names, each with its number of skills; what the
- * model reads about a folder shows on hover. Nothing here is edited: the folders describe themselves
+ * directory (those holding an AGENTS.md): how many, and on a click a compact tree of their names, each
+ * with its number of skills; what the model reads about a folder shows on hover. Nothing here is edited: the folders describe themselves
  * in their AGENTS.md.
  */
 
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { ChevronRight } from 'lucide-react'
+import { cn } from '@/lib/utils'
 import { SettingsCard, SettingsRow, SettingsSection, SettingsToggle } from '@/components/settings'
 import { DECISION_SETTINGS_CHANGED_EVENT } from '@/atoms/permission-modes'
 import type { AutoWorkingDirectoryCandidate } from '../../../shared/types'
@@ -23,6 +25,7 @@ export function AutoWorkingDirectoryFolders({ workspaceId }: { workspaceId: stri
   // The decision model is on and can be called: it picks, else the connection's small model
   const [usesJev, setUsesJev] = useState(false)
   const [candidates, setCandidates] = useState<AutoWorkingDirectoryCandidate[]>([])
+  const [showFolders, setShowFolders] = useState(false)
   const [workingDirectory, setWorkingDirectory] = useState('')
 
   const load = useCallback(async () => {
@@ -88,22 +91,33 @@ export function AutoWorkingDirectoryFolders({ workspaceId }: { workspaceId: stri
           onCheckedChange={checked => { void handleEnabledChange(checked) }}
           inCard
         />
-        {enabled && workingDirectory && toFolderTree(candidates).map(({ item, depth, label }) => (
+        {enabled && workingDirectory && candidates.length > 0 && (
           <SettingsRow
-            key={item.path}
-            // Only the name: what the model reads about it shows on hover (the AGENTS.md has it all)
-            label={
-              <div style={{ paddingLeft: depth * 16 }}>
-                <span className="font-mono" title={item.summary ? `${item.path}\n${item.summary}` : item.path}>{label}</span>
-              </div>
-            }
+            label={t("settings.workspace.autoWorkingDirectoryFound", { count: candidates.length })}
+            onClick={() => setShowFolders(open => !open)}
             inCard
           >
-            {item.skills ? (
-              <span className="text-label-sm text-tertiary whitespace-nowrap">{t("settings.workspace.autoWorkingDirectorySkills", { count: item.skills })}</span>
-            ) : null}
+            <ChevronRight aria-hidden className={cn('h-4 w-4 text-tertiary transition-transform', showFolders && 'rotate-90')} />
           </SettingsRow>
-        ))}
+        )}
+        {enabled && workingDirectory && showFolders && candidates.length > 0 && (
+          // Compact rows in a box of their own height, so a long list does not stretch the page.
+          // Only the names: what the model reads about a folder shows on hover (its AGENTS.md has it all).
+          <div className="max-h-80 overflow-y-auto py-1.5">
+            {toFolderTree(candidates).map(({ item, depth, label }) => (
+              <div
+                key={item.path}
+                className="flex items-center justify-between gap-4 px-3.5 py-0.5 text-label-sm"
+                title={item.summary ? `${item.path}\n${item.summary}` : item.path}
+              >
+                <span className="font-mono truncate" style={{ paddingLeft: depth * 16 }}>{label}</span>
+                {item.skills ? (
+                  <span className="text-tertiary whitespace-nowrap">{t("settings.workspace.autoWorkingDirectorySkills", { count: item.skills })}</span>
+                ) : null}
+              </div>
+            ))}
+          </div>
+        )}
       </SettingsCard>
       {!workingDirectory && (
         <p className="mt-1 text-label-sm text-tertiary">{t("settings.workspace.autoWorkingDirectoryNoRoot")}</p>
