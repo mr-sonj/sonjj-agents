@@ -45,9 +45,12 @@ aliases: [acme, storefront]
 ...
 ```
 
-- The model reads `title — description (aliases: a, b)`, up to 400 characters. A folder with none of these is still
-  offered, by its path alone, so a folder whose name says little needs a `description`: what the folder is, its topics
-  and the words the user would use for it, in the user's own language.
+- The model reads `title — description (aliases: a, b)`, up to 1,000 characters, then `[contains: …]`: up to 15 names
+  of the folder's own folders (`name/`) and notes (without `.md`), then other files. A folder with none of these is
+  still offered, by its path alone, so a folder whose name says little needs a `description`: what the folder is, its
+  topics and the words the user would use for it, in the user's own language. Say what the folder is not for too
+  (for example `Not for: editing published pages`): the model is told never to pick a folder for work its description
+  excludes, and to pick a folder nested in another only for its own narrower subject.
 - `aliases` (optional): other names the user calls the folder by, as `[a, b]`, one `- name` per line under the key, or
   `a, b`.
 - A folder's own name or one of its aliases in the message (4+ characters, whole word, any case, accents as written) is

@@ -12,7 +12,9 @@ import {
   type DecisionRecorder,
 } from '@craft-agent/shared/decisions'
 import {
+  FOLDER_DESCRIPTION_MAX_CHARS,
   MAX_CANDIDATES,
+  MAX_CONTENT_NAMES,
   MAX_FOLDER_DEPTH,
   MESSAGE_MAX_CHARS,
   SCAN_TTL_MS,
@@ -134,9 +136,9 @@ describe('cwd router', () => {
   describe('finding folders', () => {
     it('finds the folders holding an AGENTS.md below the root, sorted, each described by its title and description', () => {
       expect(listed().map(c => [c.key, c.description])).toEqual([
-        ['content', 'Content studio — blog posts and newsletters'],
+        ['content', 'Content studio — blog posts and newsletters [contains: drafts/]'],
         ['content/drafts', 'articles waiting for review'],
-        ['projects/acme', 'storefront API, prices and endpoints'],
+        ['projects/acme', 'storefront API, prices and endpoints [contains: tasks/]'],
         ['projects/garden', 'Garden plans — planting calendar and watering'],
       ])
       expect(listed().map(c => c.path)).toEqual(FOLDERS.map(rel => at(rel)))
@@ -280,9 +282,22 @@ describe('cwd router', () => {
       expect(splitFrontmatter('---\naliases:\n- a\ntitle: T\n---\nbody')).toEqual({ fields: { aliases: '', title: 'T' }, lists: { aliases: ['a'] }, body: 'body' })
     })
 
-    it('clips what the model reads about a folder to 400 characters', () => {
-      folder('long', `title: ${'t'.repeat(300)}\ndescription: ${'d'.repeat(300)}`)
-      expect(listed().find(c => c.key === 'long')!.description.length).toBeLessThanOrEqual(400)
+    it('clips the title, description and aliases the model reads about a folder, but not the names inside it', () => {
+      folder('long', `title: ${'t'.repeat(700)}\ndescription: ${'d'.repeat(700)}\naliases: [long-one]`)
+      write('long/notes.md', 'x')
+      const description = listed().find(c => c.key === 'long')!.description
+      expect(description.endsWith(' [contains: notes]')).toBe(true)
+      expect(description.length - ' [contains: notes]'.length).toBeLessThanOrEqual(FOLDER_DESCRIPTION_MAX_CHARS)
+    })
+
+    it('lists the names inside a folder for the model: folders, then notes without .md, then other files, none hidden, set aside, built or a context file', () => {
+      folder('named', 'description: d')
+      for (const file of ['b-note.md', 'a.html', 'CLAUDE.md', '.hidden.md', '_draft.md']) write(`named/${file}`, 'x')
+      for (const dir of ['zeta', 'node_modules', '_archive', '.git']) mkdirSync(at(`named/${dir}`), { recursive: true })
+      expect(found().find(f => f.key === 'named')!.contents).toEqual(['zeta/', 'b-note', 'a.html'])
+      for (let i = 0; i < MAX_CONTENT_NAMES + 3; i++) write(`named/n${String(i).padStart(2, '0')}.md`, 'x')
+      invalidateFolderScan()
+      expect(found().find(f => f.key === 'named')!.contents).toHaveLength(MAX_CONTENT_NAMES)
     })
 
     it('leaves out a folder named like an option key, and offers at most MAX_CANDIDATES', () => {
@@ -822,6 +837,7 @@ describe('cwd router', () => {
       expect(prompt).not.toContain('counts as stay')
       expect(prompt).toContain('- unclear: Cannot tell')
       expect(prompt).toContain('<message>\ncheck the watering schedule\n</message>')
+      expect(prompt).toContain('never pick a folder for work its description excludes')
       expect(prompt).not.toContain(root)
       const bare = buildMiniModelPrompt({ message: 'x', current: { path: '(root)', description: '' }, options: [] })
       expect(bare).toContain('Current folder: (root)')

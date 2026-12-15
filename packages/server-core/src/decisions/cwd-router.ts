@@ -54,8 +54,10 @@ export const MIN_NAME_LENGTH = 4
 export const MESSAGE_MAX_CHARS = 2_000
 /** Characters of a folder's context-file description sent to the model. */
 export const DESCRIPTION_MAX_CHARS = 200
+/** Names of a folder's files and folders sent to the model with its description. */
+export const MAX_CONTENT_NAMES = 15
 /** Characters of a folder's description (title, description, aliases) sent to the model. */
-export const FOLDER_DESCRIPTION_MAX_CHARS = 400
+export const FOLDER_DESCRIPTION_MAX_CHARS = 1_000
 /** Words of a task folder's name the message must contain to go into it from its project. */
 export const MIN_TASK_NAME_WORDS = 2
 /** Shorter words of a folder name or message are not counted. */
@@ -93,6 +95,14 @@ const TARGET_INSTRUCTIONS = 'Which project folder is this message about?'
 const STAY_CRITERION = 'Not clearly about any listed folder, or about the current one'
 const UNCLEAR_CRITERION = 'Cannot tell'
 const LAST_CRITERION = 'the folder the previous chat worked in. Pick it only when the message continues earlier work ("continue", "keep going", "làm tiếp", "tiếp tục"), not for a new topic.'
+/** How the small model reads the folder list. */
+const MINI_MODEL_RULES = [
+  'How to pick:',
+  '- Pick the folder whose work the message is about, even when the message names another folder, site or tool in passing.',
+  '- A description may say what the folder is not for ("Không gồm", "not for"): never pick a folder for work its description excludes.',
+  '- A folder listed below another (its key starts with the other key) is for its own narrower subject; pick it only for that subject, else the folder above.',
+  '- [contains: …] lists files and folders inside: a message naming one of them is likely about that folder.',
+]
 const LAST_LISTED_NOTE = 'Also the folder the previous chat worked in: pick it for a follow-up like "continue".'
 
 export interface CwdCandidate {
@@ -119,6 +129,8 @@ export interface FoundFolder {
   aliases: string[]
   /** Skills in its `.agents/skills` (folders holding a SKILL.md), or `null` when it has no such folder. */
   skills: number | null
+  /** Names of its own files and folders (`/` after a folder, no `.md`), at most `MAX_CONTENT_NAMES`: anchors a message may name. */
+  contents?: string[]
 }
 
 export interface FolderScanOptions {
@@ -352,7 +364,25 @@ function readFolder(root: string, path: string, file: string, entries: readonly 
     description: clip(fields.description ?? '', FOLDER_DESCRIPTION_MAX_CHARS),
     aliases: aliasesOf(fields, lists),
     skills: countSkills(path, entries),
+    contents: contentNames(entries),
   }
+}
+
+const CONTEXT_FILES = new Set(CONTEXT_FILE_NAMES)
+
+/** Folders first, then notes (named without `.md`), then other files. */
+function contentRank(name: string): number {
+  return name.endsWith('/') ? 0 : name.includes('.') ? 2 : 1
+}
+
+/** The folder's own files and folders a message may name: not hidden, set aside, context files or build output. */
+function contentNames(entries: readonly Dirent[]): string[] {
+  return entries
+    .filter(entry => !isSkippedFolder(entry.name) && !CONTEXT_FILES.has(entry.name.toLowerCase()) && (entry.isDirectory() || entry.isFile()))
+    .map(entry => (entry.isDirectory() ? `${entry.name}/` : entry.name.replace(/\.md$/i, '')))
+    .filter(name => name.length <= 60)
+    .sort((a, b) => contentRank(a) - contentRank(b) || a.localeCompare(b))
+    .slice(0, MAX_CONTENT_NAMES)
 }
 
 /** Folders found per root, with when they were found (`SCAN_TTL_MS`). */
@@ -421,9 +451,11 @@ export function findAgentsFolders(root: string, options: FolderScanOptions = {})
 }
 
 /** What the model reads about a folder: `title — description (aliases: …)`, each part when present (empty for none). */
-export function describeFoundFolder(folder: Pick<FoundFolder, 'title' | 'description' | 'aliases'>): string {
+export function describeFoundFolder(folder: Pick<FoundFolder, 'title' | 'description' | 'aliases' | 'contents'>): string {
   const text = [folder.title, folder.description].filter(Boolean).join(' — ')
-  return clip([text, folder.aliases.length ? `(aliases: ${folder.aliases.join(', ')})` : ''].filter(Boolean).join(' '), FOLDER_DESCRIPTION_MAX_CHARS)
+  const described = clip([text, folder.aliases.length ? `(aliases: ${folder.aliases.join(', ')})` : ''].filter(Boolean).join(' '), FOLDER_DESCRIPTION_MAX_CHARS)
+  const contents = folder.contents?.length ? `[contains: ${folder.contents.join(', ')}]` : ''
+  return [described, contents].filter(Boolean).join(' ')
 }
 
 /**
@@ -893,6 +925,8 @@ export function buildMiniModelPrompt(input: {
     '',
     'Folders (key: when to pick it):',
     ...options,
+    '',
+    ...MINI_MODEL_RULES,
     '',
     'Reply with exactly one key from the list, nothing else.',
   ].join('\n')
