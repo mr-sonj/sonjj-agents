@@ -12,13 +12,13 @@ import { getMiniAgentSystemPrompt, getSystemPrompt } from '../system'
 import { DOC_REFS } from '../../docs/index.ts'
 
 // Auto working directory: an agent in any session must find the guide and the workspace config,
-// so "make this folder a project auto working directory can pick" works in any chat.
+// so "describe this folder for auto working directory" works in any chat.
 describe('system prompt: auto working directory', () => {
   const prompt = getSystemPrompt(undefined, undefined, '/tmp/workspace', '/tmp/workspace')
 
   it('lists the guide in the configuration docs', () => {
     expect(DOC_REFS.autoWorkingDirectory).toBe('~/.craft-agent/docs/auto-working-directory.md')
-    expect(prompt).toContain(`| Auto Working Directory | \`${DOC_REFS.autoWorkingDirectory}\` | BEFORE making a folder a project a session's first message may move to, or turning that on or off |`)
+    expect(prompt).toContain(`| Auto Working Directory | \`${DOC_REFS.autoWorkingDirectory}\` | BEFORE describing a folder (its AGENTS.md frontmatter) for a session's first message to move to, or turning that on or off |`)
   })
 
   it('gives the workspace config path', () => {
@@ -32,14 +32,14 @@ describe('system prompt: auto working directory', () => {
 
   it('points the mini agent (Settings edit buttons) at the guide too', () => {
     const mini = getMiniAgentSystemPrompt('/tmp/workspace')
-    expect(mini).toContain(`switch in the workspace \`config.json\`, or making a folder a project it can pick, read \`${DOC_REFS.autoWorkingDirectory}\``)
+    expect(mini).toContain(`switch in the workspace \`config.json\`, or describing a folder for it (the frontmatter of its AGENTS.md), read \`${DOC_REFS.autoWorkingDirectory}\``)
   })
 
-  it('ships the guide with the switch and what makes a folder a project', () => {
+  it('ships the guide with the switch and how a folder is described and found', () => {
     const guide = join(import.meta.dir, '../../../../../apps/electron/resources/docs/auto-working-directory.md')
     expect(existsSync(guide)).toBe(true)
     const text = readFileSync(guide, 'utf-8')
-    for (const needle of ['`autoWorkingDirectory`', '`defaults.workingDirectory`', '`.agents/`', '`description`', '`aliases`', '## Skills, task folders and the last folder']) {
+    for (const needle of ['`autoWorkingDirectory`', '`defaults.workingDirectory`', '`AGENTS.md`', '`title`', '`description`', '`aliases`', '`node_modules`', '`Library`', '## Skills, task folders and the last folder']) {
       expect(text).toContain(needle)
     }
   })
