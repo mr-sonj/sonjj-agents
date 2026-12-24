@@ -57,6 +57,27 @@ describe('resolveServerPath fallback', () => {
     const paths = resolveBackendRuntimePaths(hostRuntime);
     expect(paths.piServerPath).toBe(join(primaryDir, 'index.js'));
   });
+
+  it('finds resources/ in the headless server package, which counts as a source checkout', () => {
+    // build-server.ts ships packages/server-core with its package.json, so the server runs as
+    // non-packaged, but the Pi bundle is only in resources/.
+    const appRoot = join(tmpBase, 'server-dist');
+    const bundled = join(appRoot, 'resources', 'pi-agent-server', 'index.js');
+    mkdirSync(join(appRoot, 'resources', 'pi-agent-server'), { recursive: true });
+    writeFileSync(bundled, '// bundled');
+    const hostRuntime: BackendHostRuntimeContext = {
+      appRootPath: appRoot,
+      resourcesPath: join(appRoot, 'resources'),
+      isPackaged: false,
+    };
+    expect(resolveBackendRuntimePaths(hostRuntime).piServerPath).toBe(bundled);
+
+    // A checkout's own build still wins
+    const built = join(appRoot, 'packages', 'pi-agent-server', 'dist', 'index.js');
+    mkdirSync(join(appRoot, 'packages', 'pi-agent-server', 'dist'), { recursive: true });
+    writeFileSync(built, '// built');
+    expect(resolveBackendRuntimePaths(hostRuntime).piServerPath).toBe(built);
+  });
 });
 
 describe('resolveRipgrepPath', () => {

@@ -8,6 +8,14 @@ follow the same rule and are named in the section; their details are in the
 0.16.5-mod.3 were numbered `<Craft Agents version>-mod.<n>`. Each feature is described in
 [FEATURES.md](FEATURES.md).
 
+## 1.1.1
+
+Built on Craft Agents 0.16.5.
+
+- **Headless server**: chats work again on every connection that is not a direct Claude one. They stopped with
+  "piServerPath not configured. Cannot spawn Pi subprocess." in 1.0.0 and 1.1.0. Releases now check for this
+  before the server is published.
+
 ## 1.1.0
 
 Built on Craft Agents 0.16.5.

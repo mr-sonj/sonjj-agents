@@ -176,7 +176,10 @@ function resolveServerPath(hostRuntime: BackendHostRuntimeContext, serverName: s
   return resolveUpwards(
     hostRuntime.appRootPath,
     join('packages', serverName, 'dist', 'index.js'),
-  );
+  )
+    // The headless server package looks like a checkout (see sourceCheckoutRoot in server-core)
+    // but ships the bundle in resources/ only.
+    ?? firstExistingPath([join(hostRuntime.appRootPath, 'resources', serverName, 'index.js')]);
 }
 
 /**
