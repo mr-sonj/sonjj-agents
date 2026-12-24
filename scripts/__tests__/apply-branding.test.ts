@@ -6,7 +6,8 @@ import { describe, expect, it } from 'bun:test'
 import { existsSync, readFileSync } from 'fs'
 import { join } from 'path'
 import { Glob } from 'bun'
-import { loadBrand, planBranding, renameText } from '../apply-branding'
+import { UPDATE_FEED_URL } from '../../apps/electron/src/main/update-feed'
+import { loadBrand, planBranding, planSharingOff, renameText } from '../apply-branding'
 
 const root = join(import.meta.dir, '../..')
 const brand = loadBrand(root)
@@ -40,10 +41,49 @@ describe('apply-branding', () => {
     expect(yml).not.toContain('CFBundleIconName')
   })
 
+  it('lets a release, and only a release, update itself from the fork', () => {
+    const upstream = JSON.parse(readFileSync(join(root, 'apps/electron/package.json'), 'utf8')).version
+    expect(JSON.parse(text('apps/electron/package.json')).version).toBe(upstream)
+
+    const version = `${upstream}-mod.7`
+    const release = planBranding(root, brand, undefined, undefined, version)
+    const yml = String(release.writes.get('apps/electron/electron-builder.yml'))
+    // The address the app accepts (update-feed.ts) is the one the build writes
+    expect(yml).toContain(`publish:\n  provider: generic\n  url: ${UPDATE_FEED_URL}\n  channel: latest\n`)
+    expect(yml).not.toContain('thecraftagents.com/electron')
+    expect(JSON.parse(String(release.writes.get('apps/electron/package.json'))).version).toBe(version)
+
+    const again = planBranding(root, brand, rel => {
+      const planned = release.writes.get(rel)
+      return typeof planned === 'string' ? planned : readFileSync(join(root, rel), 'utf8')
+    }, undefined, version)
+    expect([...again.writes].filter(([, content]) => typeof content === 'string')).toEqual([])
+
+    expect(() => planBranding(root, brand, undefined, undefined, '0.0.1-mod.1')).toThrow('does not match')
+  })
+
   it('sets the app identity electron-builder reads from package.json', () => {
     const pkg = JSON.parse(text('apps/electron/package.json'))
     expect(pkg.author).toEqual({ name: brand.author })
     expect(pkg.homepage).toBe(brand.homepage)
+    expect(pkg.description).toBe(brand.description)
+  })
+
+  it('brands the server package, the Docker image and the CLI help', () => {
+    const pkg = JSON.parse(text('packages/server/package.json'))
+    expect(pkg.author).toEqual({ name: brand.author })
+    expect(pkg.homepage).toBe(brand.homepage)
+    expect(pkg.description).toContain(brand.agentName)
+    expect(text('scripts/build-server.ts')).toContain(`Description=${brand.agentName} Server`)
+    expect(text('Dockerfile.server')).toContain(`image.source="${brand.homepage}"`)
+    expect(text('Dockerfile.server')).toContain(`image.description="${brand.name} Server`)
+    expect(text('apps/cli/src/index.ts')).toContain(`craft-cli — Terminal client for ${brand.agentName} server`)
+  })
+
+  it('fetches web pages, icons and pull requests under its own client name', () => {
+    expect(text('packages/pi-agent-server/src/tools/web-fetch.ts')).toContain('(compatible; SonjjAgent/1.0)')
+    expect(text('packages/shared/src/utils/icon.ts')).toContain("'User-Agent': 'Sonjj-Agent/1.0'")
+    expect(text('packages/server-core/src/services/pr-watch/github-client.ts')).toContain("USER_AGENT = 'sonjj-agents-pr-watch'")
   })
 
   it('keeps build scripts in step with the new artifact and bundle names', () => {
@@ -71,6 +111,58 @@ describe('apply-branding', () => {
     for (const rel of ['apps/electron/resources/Assets.car', 'apps/electron/resources/craft-logos']) {
       if (existsSync(join(root, rel))) expect(plan.deletes).toContain(rel)
     }
+  })
+
+  it('replaces the DMG background, the small logos and the sign-in page logo', () => {
+    for (const [asset, rel] of [
+      ['dmg-background.tiff', 'apps/electron/resources/dmg-background.tiff'],
+      ['icon.svg', 'apps/electron/resources/tool-icons/craft-agent.svg'],
+      ['icon.svg', 'apps/electron/src/renderer/assets/craft_logo_c.svg'],
+    ]) expect(plan.writes.get(rel)).toEqual(readFileSync(join(root, 'branding/assets', asset)))
+    // The first row of S, O, N, J, J
+    expect(text('packages/shared/src/branding.ts')).toContain(
+      "[\n  '  ████████    ██████    ██      ██      ██████      ██████',\n")
+    expect(text('packages/shared/src/auth/callback-page.ts')).toContain(`<title>${brand.name} - `)
+  })
+
+  it('renames the strings that call the app just "Craft", in every language', () => {
+    const locales = [...new Glob('packages/shared/src/i18n/locales/*.json').scanSync({ cwd: root })]
+    expect(locales.length).toBeGreaterThan(0)
+    for (const rel of locales) {
+      const strings = JSON.parse(text(rel))
+      for (const key of ['menu.craftMenu', 'onboarding.reauth.expired', 'onboarding.reauth.loginWithCraft']) {
+        expect(strings[key]).toContain(brand.name)
+        expect(strings[key]).not.toMatch(/Craft/)
+      }
+      // Craft the documents app is a source you can connect
+      expect(strings['hints.reviewGitHubPRs']).toContain('{source:Craft}')
+    }
+    expect(text('apps/electron/src/renderer/crafty/CraftyApp.tsx')).not.toContain('Open in Craft"')
+  })
+
+  it('turns off chat and page uploads to Craft but keeps revoking', () => {
+    expect(text('packages/shared/src/feature-flags.ts')).toMatch(/function isPagesSharingEnabled\(\): boolean \{[^}]*return false;/)
+    const rpc = text('packages/server-core/src/handlers/rpc/sessions.ts')
+    expect(rpc).not.toContain('sessionManager.shareToViewer(')
+    expect(rpc).not.toContain('sessionManager.updateShare(')
+    expect(rpc).toContain('sessionManager.revokeShare(sessionId)')
+
+    const ui = 'apps/electron/src/renderer/components/app-shell'
+    expect(text(`${ui}/SessionMenu.tsx`)).not.toContain('actions.share}')
+    expect(text(`${ui}/chat-header/ChatHeader.tsx`)).toContain('{item?.sharedUrl && !compact && <ChatShareMenu')
+    for (const file of ['SessionMenuParts.tsx', 'CompactSessionMenu.tsx', 'chat-header/ChatShareMenu.tsx']) {
+      expect(text(`${ui}/${file}`)).not.toContain('sessionMenu.updateShare')
+      expect(text(`${ui}/${file}`)).toContain('sessionMenu.stopSharing')
+    }
+  })
+
+  it('can turn off uploads without renaming the app', () => {
+    const { writes, deletes } = planSharingOff(root)
+    expect(deletes).toEqual([])
+    expect(writes.size).toBe(7)
+    expect(writes.get('packages/shared/src/feature-flags.ts')).toMatch(/function isPagesSharingEnabled\(\): boolean \{[^}]*return false;/)
+    expect(writes.get('packages/server-core/src/handlers/rpc/sessions.ts')).not.toContain('sessionManager.shareToViewer(')
+    for (const content of writes.values()) expect(content).not.toContain(brand.agentName)
   })
 
   it('changes nothing on a second run', () => {

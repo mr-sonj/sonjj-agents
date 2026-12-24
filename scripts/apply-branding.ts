@@ -1,10 +1,13 @@
 #!/usr/bin/env bun
 /**
  * Apply the fork's branding (branding/brand.json, branding/assets/) to the working tree
- * before a release build: app name, bundle id, icons, logos, and no update feed.
+ * before a release build: app name, bundle id, icons, logos, update feed, and no uploads of
+ * chats or pages to Craft's servers.
  *
  *   bun run scripts/apply-branding.ts            # rewrite files in place
  *   bun run scripts/apply-branding.ts --dry-run  # list what would change
+ *   bun run scripts/apply-branding.ts --release-version 0.14.0-mod.1  # also set the app's version and let it update itself
+ *   bun run scripts/apply-branding.ts --only-sharing  # keep the Craft name, just turn off uploads
  *
  * Run it on a fresh checkout (CI) and do not commit the result: keeping the rename out of the
  * source keeps upstream syncs free of conflicts. Every rule must find its upstream pattern (or
@@ -39,10 +42,21 @@ export interface BrandingPlan {
 const RENAME_GLOBS = [
   'apps/electron/src/**/*.{ts,tsx,html,json}',
   'apps/webui/src/**/*.{ts,tsx,html,json}',
+  'apps/cli/src/**/*.ts',
   'packages/*/src/**/*.{ts,tsx,json}',
   'apps/electron/scripts/*.{sh,ps1,cjs,ts}',
   'scripts/build/*.ts',
+  'scripts/build-server.ts',
+  'scripts/browser-tool.ts',
+  'scripts/install-server.sh',
   'apps/electron/electron-builder.yml',
+  'apps/electron/resources/docs/*.md',
+  'apps/electron/resources/themes/*.json',
+  'apps/electron/resources/tool-icons/tool-icons.json',
+  'apps/electron/resources/config-defaults.json',
+  'apps/*/package.json',
+  'packages/*/package.json',
+  'Dockerfile.server',
 ]
 const RENAME_SKIP_PATH = /(^|\/)__tests__\/|\.(test|spec|isolated)\.[jt]sx?$/
 
@@ -56,6 +70,11 @@ const ASSET_COPIES: Array<[string, string]> = [
   ['icon.png', 'apps/electron/resources/icon.png'],
   ['icon.svg', 'apps/electron/resources/icon.svg'],
   ['icon-1024.png', 'apps/electron/resources/source.png'],
+  ['icon.svg', 'apps/electron/resources/tool-icons/craft-agent.svg'],
+  ['icon.svg', 'apps/electron/src/renderer/assets/craft_logo_c.svg'],
+  ['dmg-background.tiff', 'apps/electron/resources/dmg-background.tiff'],
+  ['dmg-background.png', 'apps/electron/resources/dmg-background.png'],
+  ['dmg-background@2x.png', 'apps/electron/resources/dmg-background@2x.png'],
   ['icon.svg', 'apps/webui/src/public/favicon.svg'],
   ['web/favicon.ico', 'apps/webui/src/public/favicon.ico'],
   ['web/apple-touch-icon.png', 'apps/webui/src/public/apple-touch-icon.png'],
@@ -74,6 +93,67 @@ const DELETES = [
 const LOGO_COMPONENTS: Array<[string, string]> = [
   ['apps/electron/src/renderer/components/icons/CraftAgentsSymbol.tsx', 'symbol.svg'],
   ['apps/electron/src/renderer/components/icons/CraftAgentsLogo.tsx', 'logo.svg'],
+]
+
+/** Interface strings that call the app just "Craft" (elsewhere "Craft" is the documents app). */
+const SHORT_NAME_KEYS = /^\s*"(menu\.craftMenu|onboarding\.reauth\.expired|onboarding\.reauth\.loginWithCraft)":/
+
+const SHARING_OFF = 'Online sharing is turned off in this build.'
+
+/**
+ * Edits that turn off uploads to thecraftagents.com: shared chats and published pages. What is
+ * already online can still be opened, revoked and unpublished.
+ */
+const SHARING_RULES: Array<{ file: string; pattern: RegExp; replacement: string; done: RegExp }> = [
+  {
+    file: 'packages/shared/src/feature-flags.ts',
+    pattern: /(export function isPagesSharingEnabled\(\): boolean \{[^}]*)return true;/,
+    replacement: '$1return false;',
+    done: /export function isPagesSharingEnabled\(\): boolean \{[^}]*return false;/,
+  },
+  ...['shareToViewer', 'updateShare'].map(method => ({
+    file: 'packages/server-core/src/handlers/rpc/sessions.ts',
+    pattern: new RegExp(`(case '${method}':\\n\\s+)return sessionManager\\.${method}\\(sessionId\\)`),
+    replacement: `$1return { success: false, error: '${SHARING_OFF}' }`,
+    done: new RegExp(`case '${method}':\\n\\s+return \\{ success: false`),
+  })),
+  {
+    file: 'apps/electron/src/renderer/components/app-shell/SessionMenu.tsx',
+    pattern: /\{!sharedUrl \? \(\s*<MenuItem onClick=\{actions\.share\}>[\s\S]*?<\/MenuItem>\s*\) : \(/,
+    replacement: '{!sharedUrl ? null : (',
+    done: /\{!sharedUrl \? null : \(/,
+  },
+  {
+    file: 'apps/electron/src/renderer/components/app-shell/CompactSessionMenu.tsx',
+    pattern: /\{!sharedUrl \? \(\s*<Row [^\n]*onTap=\{onShare\} \/>\s*\) : \(/,
+    replacement: '{!sharedUrl ? null : (',
+    done: /\{!sharedUrl \? null : \(/,
+  },
+  {
+    file: 'apps/electron/src/renderer/components/app-shell/chat-header/ChatHeader.tsx',
+    pattern: /\{item && !compact && <ChatShareMenu /,
+    replacement: '{item?.sharedUrl && !compact && <ChatShareMenu ',
+    done: /\{item\?\.sharedUrl && !compact && <ChatShareMenu /,
+  },
+  // "Update share" uploads the chat again
+  {
+    file: 'apps/electron/src/renderer/components/app-shell/SessionMenuParts.tsx',
+    pattern: /\n *<MenuItem onClick=\{onUpdateShare\}>[\s\S]*?<\/MenuItem>/,
+    replacement: '',
+    done: /^(?![\s\S]*sessionMenu\.updateShare)/,
+  },
+  {
+    file: 'apps/electron/src/renderer/components/app-shell/CompactSessionMenu.tsx',
+    pattern: /\n *<Row [^\n]*onTap=\{onUpdateShare\} \/>/,
+    replacement: '',
+    done: /^(?![\s\S]*sessionMenu\.updateShare)/,
+  },
+  {
+    file: 'apps/electron/src/renderer/components/app-shell/chat-header/ChatShareMenu.tsx',
+    pattern: /\n *<StyledDropdownMenuItem onClick=\{actions\.updateShare\}>[\s\S]*?<\/StyledDropdownMenuItem>/,
+    replacement: '',
+    done: /^(?![\s\S]*sessionMenu\.updateShare)/,
+  },
 ]
 
 export function loadBrand(root: string): Brand {
@@ -106,26 +186,39 @@ function svgParts(svg: string, asset: string): { viewBox: string; d: string } {
   return { viewBox, d }
 }
 
-function brandBuilderConfig(file: string, text: string, brand: Brand): string {
+function brandBuilderConfig(file: string, text: string, brand: Brand, releaseVersion?: string): string {
   text = rule(file, text, /^appId: .+$/m, `appId: ${brand.appId}`)
   text = rule(file, text, /^productName: .+$/m, `productName: ${brand.name}`)
   text = rule(file, text, /^copyright: .+$/m, `copyright: ${brand.copyright}`)
   text = rule(file, text, /^(\s+)maintainer: .+$/m, `$1maintainer: "${brand.author}"`, `maintainer: "${brand.author}"`)
-  // No update feed: the app must never download the official Craft Agents release.
-  text = rule(file, text, /^publish:\n(?:[ \t]+.*\n)+/m, 'publish: null\n', /^publish: null$/m)
+  // The app must never download the official Craft Agents release. Only a release updates itself,
+  // from this fork's GitHub releases; other builds have no version to compare and get no feed.
+  // `channel` is set because electron-builder would otherwise name it "mod" after the version.
+  const feed = releaseVersion
+    ? `publish:\n  provider: generic\n  url: ${brand.homepage}/releases/latest/download\n  channel: latest\n`
+    : 'publish: null\n'
+  text = rule(file, text, /^publish:(?: null\n|\n(?:[ \t]+.*\n)+)/m, feed)
   // Assets.car is removed, so macOS uses icon.icns instead of looking for "AppIcon" in it.
   return text.replace(/^[ \t]*CFBundleIconName: AppIcon\n/m, '')
 }
 
 function brandPackageJson(file: string, text: string, brand: Brand): string {
   const pkg = JSON.parse(text)
-  for (const key of ['author', 'homepage', 'description']) {
+  for (const key of ['author', 'homepage']) {
     if (!(key in pkg)) throw new Error(`${file}: "${key}" not found — upstream changed, update scripts/apply-branding.ts`)
   }
   pkg.author = { name: brand.author }
   pkg.homepage = brand.homepage
-  pkg.description = brand.description
   return JSON.stringify(pkg, null, 2) + '\n'
+}
+
+/** `0.14.0` → `0.14.0-mod.1`, the version electron-updater compares with the newest release's. */
+function setReleaseVersion(file: string, text: string, version: string): string {
+  const current = JSON.parse(text).version.replace(/-mod\..*$/, '')
+  if (!version.startsWith(`${current}-mod.`)) {
+    throw new Error(`Release version ${version} does not match ${file} (expected ${current}-mod.<n>)`)
+  }
+  return rule(file, text, /"version": "[^"]*"/, `"version": "${version}"`)
 }
 
 function brandLogo(file: string, text: string, svg: { viewBox: string; d: string }): string {
@@ -136,6 +229,23 @@ function brandLogo(file: string, text: string, svg: { viewBox: string; d: string
   return text
     .replace(/(\s)viewBox="[^"]*"/, `$1viewBox="${svg.viewBox}"`)
     .replace(/(\s)d="[^"]*"/, `$1d="${svg.d}"`)
+}
+
+/** The wordmark as block characters, for the sign-in result page. Reads the runs gridPath() writes. */
+function textLogo(svg: { viewBox: string; d: string }): string[] {
+  const [, , width, height] = svg.viewBox.split(' ').map(Number)
+  const grid = Array.from({ length: height }, () => Array<string>(width).fill('  '))
+  for (const [, x, y, w] of svg.d.matchAll(/M(\d+),(\d+)h(\d+)/g)) grid[+y].fill('██', +x, +x + +w)
+  return grid.map(row => row.join(''))
+}
+
+/** Only the edits that turn off uploads to Craft's servers, for a build that keeps the Craft name. */
+export function planSharingOff(root: string): BrandingPlan {
+  const texts = new Map<string, string>()
+  for (const { file, pattern, replacement, done } of SHARING_RULES) {
+    texts.set(file, rule(file, texts.get(file) ?? readFileSync(join(root, file), 'utf8'), pattern, replacement, done))
+  }
+  return { writes: new Map([...texts].filter(([rel, text]) => text !== readFileSync(join(root, rel), 'utf8'))), deletes: [] }
 }
 
 /**
@@ -151,6 +261,7 @@ export function planBranding(
     return existsSync(p) ? readFileSync(p, 'utf8') : null
   },
   scan: (pattern: string) => Iterable<string> = pattern => new Glob(pattern).scanSync({ cwd: root }),
+  releaseVersion?: string,
 ): BrandingPlan {
   const texts = new Map<string, string>()
   const get = (rel: string): string => {
@@ -171,13 +282,54 @@ export function planBranding(
   }
 
   const builder = 'apps/electron/electron-builder.yml'
-  set(builder, brandBuilderConfig(builder, get(builder), brand))
+  set(builder, brandBuilderConfig(builder, get(builder), brand, releaseVersion))
 
   const pkg = 'apps/electron/package.json'
-  set(pkg, brandPackageJson(pkg, get(pkg), brand))
+  set(pkg, rule(pkg, brandPackageJson(pkg, get(pkg), brand), /"description": "[^"]*"/, `"description": "${brand.description}"`))
+  if (releaseVersion) set(pkg, setReleaseVersion(pkg, get(pkg), releaseVersion))
+
+  const serverPkg = 'packages/server/package.json'
+  set(serverPkg, brandPackageJson(serverPkg, get(serverPkg), brand))
+
+  const docker = 'Dockerfile.server'
+  set(docker, rule(docker, get(docker), /(image\.source=)"[^"]*"/, `$1"${brand.homepage}"`))
+
+  // The client name sent when fetching web pages, icons and GitHub pull requests
+  const webFetch = 'packages/pi-agent-server/src/tools/web-fetch.ts'
+  const webFetchAgent = `compatible; ${brand.agentName.replaceAll(' ', '')}/1.0`
+  set(webFetch, rule(webFetch, get(webFetch), /compatible; CraftAgent\/1\.0/, webFetchAgent))
+
+  const prWatch = 'packages/server-core/src/services/pr-watch/github-client.ts'
+  const prWatchAgent = `USER_AGENT = '${brand.artifactPrefix.toLowerCase()}-pr-watch'`
+  set(prWatch, rule(prWatch, get(prWatch), /USER_AGENT = 'craft-agents-pr-watch'/, prWatchAgent))
+
+  const icon = 'packages/shared/src/utils/icon.ts'
+  const iconAgent = `'User-Agent': '${brand.agentName.replaceAll(' ', '-')}/1.0'`
+  set(icon, rule(icon, get(icon), /'User-Agent': 'Craft-Agent\/1\.0'/, iconAgent))
 
   const prompt = 'packages/shared/src/prompts/system.ts'
   set(prompt, rule(prompt, get(prompt), /Co-Authored-By: Craft Agent <agents-noreply@craft\.do>/, `Co-Authored-By: ${brand.coAuthor}`))
+
+  for (const rel of [...texts.keys()].filter(path => path.startsWith('packages/shared/src/i18n/locales/'))) {
+    set(rel, get(rel).split('\n')
+      .map(line => SHORT_NAME_KEYS.test(line) ? line.replace(/(: ".*)\bCraft(?![a-z])/, `$1${brand.name}`) : line)
+      .join('\n'))
+  }
+
+  const crafty = 'apps/electron/src/renderer/crafty/CraftyApp.tsx'
+  set(crafty, rule(crafty, get(crafty), /"Open in Craft"/, `"Open in ${brand.name}"`))
+
+  const callback = 'packages/shared/src/auth/callback-page.ts'
+  set(callback, rule(callback, get(callback), /<title>Craft - /, `<title>${brand.name} - `))
+
+  const logo = 'packages/shared/src/branding.ts'
+  const wordmark = svgParts(readFileSync(join(root, 'branding/assets/logo.svg'), 'utf8'), 'logo.svg')
+  set(logo, rule(logo, get(logo), /(export const CRAFT_LOGO = \[\n)[\s\S]*?(\] as const;)/,
+    `$1${textLogo(wordmark).map(row => `  '${row}',\n`).join('')}$2`))
+
+  for (const { file, pattern, replacement, done } of SHARING_RULES) {
+    set(file, rule(file, get(file), pattern, replacement, done))
+  }
 
   for (const [rel, asset] of LOGO_COMPONENTS) {
     const svg = svgParts(readFileSync(join(root, 'branding/assets', asset), 'utf8'), asset)
@@ -205,11 +357,17 @@ export function applyPlan(root: string, plan: BrandingPlan): void {
 if (import.meta.main) {
   const root = join(import.meta.dir, '..')
   const dryRun = process.argv.includes('--dry-run')
+  const onlySharing = process.argv.includes('--only-sharing')
+  const versionFlag = process.argv.indexOf('--release-version')
+  const releaseVersion = versionFlag === -1 ? undefined : process.argv[versionFlag + 1]
+  if (versionFlag !== -1 && (!releaseVersion || onlySharing)) {
+    throw new Error('--release-version needs a version, and does not go with --only-sharing')
+  }
   const brand = loadBrand(root)
-  const plan = planBranding(root, brand)
+  const plan = onlySharing ? planSharingOff(root) : planBranding(root, brand, undefined, undefined, releaseVersion)
 
   for (const rel of plan.writes.keys()) console.log(`  update  ${rel}`)
   for (const rel of plan.deletes) console.log(`  delete  ${rel}`)
   if (!dryRun) applyPlan(root, plan)
-  console.log(`${dryRun ? 'Would apply' : 'Applied'} "${brand.name}" branding: ${plan.writes.size} files updated, ${plan.deletes.length} removed.`)
+  console.log(`${dryRun ? 'Would apply' : 'Applied'} ${onlySharing ? 'sharing-off edits' : `"${brand.name}" branding`}: ${plan.writes.size} files updated, ${plan.deletes.length} removed.`)
 }

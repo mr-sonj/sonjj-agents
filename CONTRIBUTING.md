@@ -1,6 +1,6 @@
-# Contributing to Craft Agents
+# Contributing to Sonjj Agents
 
-Thank you for your interest in contributing to Craft Agents! This document provides guidelines and instructions for contributing.
+Thank you for your interest in contributing to Sonjj Agents! This document provides guidelines and instructions for contributing.
 
 ## Getting Started
 
@@ -14,8 +14,8 @@ Thank you for your interest in contributing to Craft Agents! This document provi
 
 1. Clone the repository:
    ```bash
-   git clone https://github.com/craft-ai-agents/craft-agents-oss.git
-   cd craft-agents-oss
+   git clone https://github.com/mr-sonj/sonjj-agents.git
+   cd sonjj-agents
    ```
 
 2. Install dependencies:
@@ -99,7 +99,7 @@ How you tested these changes
 ## Project Structure
 
 ```
-craft-agents-oss/
+sonjj-agents/
 ├── apps/
 │   ├── electron/                   # Desktop GUI (primary interface)
 │   ├── webui/                      # Browser UI served by the headless server

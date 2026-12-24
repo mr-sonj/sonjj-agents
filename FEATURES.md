@@ -136,19 +136,27 @@ release pipeline:
 Main files: `scripts/`, `apps/electron/scripts/build-dmg.sh`, `apps/electron/scripts/build-win.ps1`,
 `apps/electron/vite.config.ts`, `apps/electron/electron-builder.yml`.
 
-## Sonjj Agents branding, no updates from Craft
+## Sonjj Agents branding, updates from this fork
 
 Craft's trademark policy asks forks to ship under their own name, so release builds are named
 **Sonjj Agents**, with their own icon and bundle id (`com.sonjj.agents`). The source keeps upstream's
 names so it stays easy to sync; `scripts/apply-branding.ts` applies `branding/` to a checkout right
 before building. See `branding/README.md`.
 
-The app never contacts the Craft update server, so a modded build cannot be replaced by the official
-release: it does not check on launch, and "Check for updates" opens this fork's GitHub releases page.
+Release builds update themselves from this fork's GitHub releases: they check on launch and on "Check for
+updates", download in the background, and install on restart or quit. The app never contacts the Craft
+update server, so a modded build cannot be replaced by the official release. A build you make yourself
+does not check, and "Check for updates" opens the releases page.
+
+Release builds do not upload chats or pages to thecraftagents.com: Share is hidden and the server refuses
+it. A chat or page shared before can still be opened, revoked and unpublished. To publish pages to a
+server of your own, set `CRAFT_PAGES_SHARE_API_URL` and `CRAFT_FEATURE_PAGES_SHARING=1`. Two things still
+use Craft's site: signing in to a source returns through its relay, and Help links to its documentation.
+
 Data stays in `~/.craft-agent`, shared with the official app.
 
 Main files: `branding/`, `scripts/apply-branding.ts`, `apps/electron/src/main/auto-update.ts`,
-`apps/electron/src/main/index.ts`.
+`apps/electron/src/main/update-feed.ts`.
 
 ## Fork files and releases
 
@@ -158,7 +166,7 @@ Files that exist only in this fork and touch nothing from upstream:
 - `CHANGELOG.md`, one section per release.
 - `.github/workflows/release.yml`: a tag `v<upstream version>-mod.<n>` on `main` builds the macOS,
   Windows, Linux and server packages with the branding applied and publishes them with
-  `SHA256SUMS.txt`, only if that commit passes `fork-validate.yml`. Run it by hand for a dry run that
+  `SHA256SUMS.txt` and the `latest*.yml` files the apps read to update themselves, only if that commit passes `fork-validate.yml`. Run it by hand for a dry run that
   keeps the files as workflow artifacts.
 - `.github/workflows/fork-validate.yml` runs upstream's validation suite and every test file the fork's
   commits add or change, on pushes to `main`, pull requests, and before a release is published.

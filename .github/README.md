@@ -1,7 +1,7 @@
 # Sonjj Agents
 
 A fork of [Craft Agents](https://github.com/craft-ai-agents/craft-agents-oss) with a few extra features,
-kept in sync with upstream. Everything Craft Agents does works the same here; the
+kept in sync with upstream. Apart from online sharing, which is turned off, everything Craft Agents does works the same here; the
 [upstream README](../README.md) is the guide to the app itself.
 
 Sonjj Agents is an independent project. It is not affiliated with or endorsed by Craft Docs Ltd.;
@@ -19,7 +19,9 @@ Sonjj Agents is an independent project. It is not affiliated with or endorsed by
 - **Gemini and Vertex AI** accept the tool list.
 - **Self-hosted server on the LAN**: plain `ws://` connections, automatic reconnect after sleep,
   unlock or a network change.
-- **Its own name, icon and bundle id**, and no updates from Craft's servers.
+- **Its own name, icon and bundle id**, updates from this repository instead of Craft's servers, and no chats or pages
+  uploaded to them. Signing in to a source (Google, Slack, an MCP server...) still returns through Craft's
+  relay.
 
 [FEATURES.md](../FEATURES.md) describes the features and
 [CHANGELOG.md](../CHANGELOG.md) has notes on the releases.
@@ -48,8 +50,10 @@ builds are **not signed**, so the system warns the first time you open them:
   Privacy & Security and click **Open Anyway**. Or, in Terminal:
   `xattr -dr com.apple.quarantine "/Applications/Sonjj Agents.app"`.
 
-The app does not update itself. **Check for updates** opens the releases page; watch the repository
-(Watch → Custom → Releases) to hear about new versions.
+The app updates itself from this repository's releases: it checks when it starts, downloads a new
+version in the background and installs it when you click **Restart** or quit the app. To check at any
+other time, use **Check for updates**. Version 0.16.5-mod.1 and builds you make yourself do not update
+themselves; install a newer release by hand.
 
 ### Next to the official app
 

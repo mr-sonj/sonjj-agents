@@ -9,7 +9,8 @@
 # The macOS build is signed with a Developer ID certificate and notarized when the repository has
 # the secrets CSC_LINK (the .p12 file, base64), CSC_KEY_PASSWORD, APPLE_ID,
 # APPLE_APP_SPECIFIC_PASSWORD and APPLE_TEAM_ID; without CSC_LINK it gets an ad-hoc signature.
-# Windows and Linux builds are not signed. Branding (scripts/apply-branding.ts) is applied to the checkout before
+# Windows and Linux builds are not signed. The apps update themselves from the newest release, which
+# therefore carries latest-mac.yml, latest.yml and latest-linux.yml next to the installers. Branding (scripts/apply-branding.ts) is applied to the checkout before
 # every build, as Craft's trademark policy asks of forks. Nothing is published unless the same
 # commit passes fork-validate.yml (typecheck, upstream's tests, the fork's tests).
 
@@ -124,7 +125,9 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Apply branding
-        run: bun run scripts/apply-branding.ts
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: bun run scripts/apply-branding.ts --release-version "$VERSION"
 
       - name: Import the signing certificate
         # Not left to electron-builder: 26.4.0 passes the .p12 password to
@@ -181,10 +184,6 @@ jobs:
           echo "Bundle id: $id, name: $name"
           [ "$id" = "com.sonjj.agents" ] || { echo "::error::Unexpected bundle id $id"; exit 1; }
           [ "$name" = "Sonjj Agents" ] || { echo "::error::Unexpected app name $name"; exit 1; }
-          if [ -e "$app/Contents/Resources/app-update.yml" ]; then
-            echo "::error::app-update.yml present: the app would look for updates"
-            exit 1
-          fi
           [ -x "$app/Contents/Resources/app/resources/bin/darwin-arm64/uv" ] || { echo "::error::uv missing"; exit 1; }
           [ -f "$app/Contents/Resources/app/resources/pi-agent-server/index.js" ] || { echo "::error::pi-agent-server missing"; exit 1; }
           for dup in pi-agent-server bin/darwin-arm64; do
@@ -206,6 +205,13 @@ jobs:
             echo "::notice::CSC_LINK secret not set: the macOS build is not signed"
           fi
 
+      - name: Check the update feed
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          app="$(find apps/electron/release -maxdepth 2 -name '*.app' -type d | head -1)"
+          bun run scripts/fork/check-update-feed.ts "$VERSION" "$app/Contents/Resources" apps/electron/release/latest-mac.yml
+
       - name: Upload
         uses: actions/upload-artifact@v4
         with:
@@ -213,6 +219,7 @@ jobs:
           path: |
             apps/electron/release/*.dmg
             apps/electron/release/*.zip
+            apps/electron/release/latest-mac.yml
           if-no-files-found: error
           retention-days: 3
 
@@ -241,9 +248,11 @@ jobs:
       # Windows paths once made branding skip files: a second run must find nothing left to change.
       - name: Apply branding
         shell: bash
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          bun run scripts/apply-branding.ts
-          bun run scripts/apply-branding.ts --dry-run | tee "$RUNNER_TEMP/branding.txt"
+          bun run scripts/apply-branding.ts --release-version "$VERSION"
+          bun run scripts/apply-branding.ts --release-version "$VERSION" --dry-run | tee "$RUNNER_TEMP/branding.txt"
           grep -q ': 0 files updated, 0 removed\.$' "$RUNNER_TEMP/branding.txt" || { echo "::error::Branding not fully applied"; exit 1; }
 
       # The build unpacks the uv zip with `unzip` (scripts/build/common.ts); runner image 20261207 has none on PATH
@@ -266,21 +275,25 @@ jobs:
           [ -f apps/electron/release/Sonjj-Agents-x64.exe ] || { echo "::error::Sonjj-Agents-x64.exe missing"; exit 1; }
           app=apps/electron/release/win-unpacked
           [ -f "$app/Sonjj Agents.exe" ] || { echo "::error::Sonjj Agents.exe missing"; exit 1; }
-          if [ -e "$app/resources/app-update.yml" ]; then
-            echo "::error::app-update.yml present: the app would look for updates"
-            exit 1
-          fi
           [ -f "$app/resources/app/resources/bin/win32-x64/uv.exe" ] || { echo "::error::uv missing"; exit 1; }
           [ -f "$app/resources/app/resources/pi-agent-server/index.js" ] || { echo "::error::pi-agent-server missing"; exit 1; }
           for dup in pi-agent-server bin/win32-x64; do
             [ ! -e "$app/resources/app/dist/resources/$dup" ] || { echo "::error::$dup packaged twice (dist/resources)"; exit 1; }
           done
 
+      - name: Check the update feed
+        shell: bash
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: bun run scripts/fork/check-update-feed.ts "$VERSION" apps/electron/release/win-unpacked/resources apps/electron/release/latest.yml
+
       - name: Upload
         uses: actions/upload-artifact@v4
         with:
           name: windows-x64
-          path: apps/electron/release/*.exe
+          path: |
+            apps/electron/release/*.exe
+            apps/electron/release/latest.yml
           if-no-files-found: error
           retention-days: 3
 
@@ -303,31 +316,39 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Apply branding
-        run: bun run scripts/apply-branding.ts
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: bun run scripts/apply-branding.ts --release-version "$VERSION"
 
       - name: Build AppImage (x64)
-        run: bash apps/electron/scripts/build-linux.sh x64
+        run: |
+          bash apps/electron/scripts/build-linux.sh x64
+          # The script renames the AppImage after electron-builder has written its name here
+          sed -i 's/x86_64\.AppImage/x64.AppImage/' apps/electron/release/latest-linux.yml
 
       - name: Check the AppImage
         run: |
           ls apps/electron/release
           [ -f apps/electron/release/Sonjj-Agents-x64.AppImage ] || { echo "::error::Sonjj-Agents-x64.AppImage missing"; exit 1; }
           app=apps/electron/release/linux-unpacked
-          if [ -e "$app/resources/app-update.yml" ]; then
-            echo "::error::app-update.yml present: the app would look for updates"
-            exit 1
-          fi
           [ -x "$app/resources/app/resources/bin/linux-x64/uv" ] || { echo "::error::uv missing"; exit 1; }
           [ -f "$app/resources/app/resources/pi-agent-server/index.js" ] || { echo "::error::pi-agent-server missing"; exit 1; }
           for dup in pi-agent-server bin/linux-x64; do
             [ ! -e "$app/resources/app/dist/resources/$dup" ] || { echo "::error::$dup packaged twice (dist/resources)"; exit 1; }
           done
 
+      - name: Check the update feed
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: bun run scripts/fork/check-update-feed.ts "$VERSION" apps/electron/release/linux-unpacked/resources apps/electron/release/latest-linux.yml
+
       - name: Upload
         uses: actions/upload-artifact@v4
         with:
           name: linux-x64
-          path: apps/electron/release/*.AppImage
+          path: |
+            apps/electron/release/*.AppImage
+            apps/electron/release/latest-linux.yml
           if-no-files-found: error
           retention-days: 3
 

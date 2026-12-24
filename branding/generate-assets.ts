@@ -5,7 +5,7 @@
  *   bun run branding/generate-assets.ts
  *
  * Writes branding/assets/ (committed). No image tools needed: PNG, ICO and ICNS are
- * encoded here, so this runs on any OS. scripts/apply-branding.ts copies the results
+ * encoded here (TIFF too), so this runs on any OS. scripts/apply-branding.ts copies the results
  * into the app at build time.
  */
 
@@ -41,6 +41,9 @@ const ICON = {
   gradient: { top: [0x34, 0x34, 0x3c], bottom: [0x18, 0x18, 0x1d] },
   glyph: { x: 292, y: 292, cell: 88, color: [0xf4, 0xf4, 0xf6] },
 }
+
+/** DMG window background (540x380, as in electron-builder.yml): a light grey fade with a faint symbol. Neutral greys, so rows pack well. */
+const DMG = { width: 540, height: 380, top: 0xfb, bottom: 0xee, glyph: { x: 215, y: 145, cell: 22, darken: 8 } }
 
 function joinLetters(word: string): string[] {
   const rows = ['', '', '', '', '']
@@ -163,13 +166,13 @@ function pngChunk(type: string, data: Uint8Array): Buffer {
   return out
 }
 
-function encodePng(rgba: Uint8Array, size: number): Buffer {
+function encodePng(rgba: Uint8Array, size: number, height = size): Buffer {
   const header = Buffer.alloc(13)
   header.writeUInt32BE(size, 0)
-  header.writeUInt32BE(size, 4)
+  header.writeUInt32BE(height, 4)
   header.set([8, 6, 0, 0, 0], 8) // 8-bit RGBA, no interlace
-  const raw = Buffer.alloc(size * (size * 4 + 1))
-  for (let y = 0; y < size; y++) {
+  const raw = Buffer.alloc(height * (size * 4 + 1))
+  for (let y = 0; y < height; y++) {
     raw[y * (size * 4 + 1)] = 0 // filter: none
     raw.set(rgba.subarray(y * size * 4, (y + 1) * size * 4), y * (size * 4 + 1) + 1)
   }
@@ -246,6 +249,87 @@ function encodeIcns(): Buffer {
   return Buffer.concat([header, ...blocks])
 }
 
+// ─── DMG background ───────────────────────────────────────────────────────────
+
+/** One grey level per pixel, `scale` pixels per DMG unit. */
+function renderDmg(scale: number): { width: number; height: number; grey: Uint8Array } {
+  const width = DMG.width * scale, height = DMG.height * scale
+  const grey = new Uint8Array(width * height)
+  for (let y = 0; y < height; y++) {
+    const base = DMG.top + (DMG.bottom - DMG.top) * (y / (height - 1))
+    const row = Math.floor((y / scale - DMG.glyph.y) / DMG.glyph.cell)
+    for (let x = 0; x < width; x++) {
+      const col = Math.floor((x / scale - DMG.glyph.x) / DMG.glyph.cell)
+      grey[y * width + x] = Math.round(base) - (SYMBOL[row]?.[col] === '#' ? DMG.glyph.darken : 0)
+    }
+  }
+  return { width, height, grey }
+}
+
+function dmgPng(scale: number): Buffer {
+  const { width, height, grey } = renderDmg(scale)
+  const rgba = new Uint8Array(grey.length * 4)
+  grey.forEach((v, i) => rgba.set([v, v, v, 255], i * 4))
+  return encodePng(rgba, width, height)
+}
+
+/** PackBits for one row of RGB bytes made of grey runs. */
+function packRow(row: Uint8Array): number[] {
+  const out: number[] = []
+  for (let x = 0; x < row.length; ) {
+    let end = x
+    while (end < row.length && row[end] === row[x]) end++
+    for (let left = (end - x) * 3; left > 0; ) {
+      const n = Math.min(128, left)
+      out.push(n === 1 ? 0 : 257 - n, row[x])
+      left -= n
+    }
+    x = end
+  }
+  return out
+}
+
+/** Multi-resolution TIFF (1x at 72 dpi, 2x at 144 dpi); Finder picks the one for the display. */
+function dmgTiff(): Buffer {
+  const header = Buffer.from([0x49, 0x49, 42, 0, 0, 0, 0, 0])
+  const chunks: Buffer[] = [header]
+  let offset = header.length
+  let link = { buf: header, at: 4 } // where the offset of the next directory goes
+  for (const scale of [1, 2]) {
+    const { width, height, grey } = renderDmg(scale)
+    const packed: number[] = []
+    for (let y = 0; y < height; y++) for (const b of packRow(grey.subarray(y * width, (y + 1) * width))) packed.push(b)
+    if (packed.length % 2) packed.push(0x80) // no-op byte: directories start on an even offset
+    const data = Buffer.from(packed)
+    const dir = offset + data.length
+    const entries = 12
+    const extra = dir + 2 + entries * 12 + 4
+    const [SHORT, LONG, RATIONAL] = [3, 4, 5]
+    const tags = [
+      [256, LONG, 1, width], [257, LONG, 1, height], [258, SHORT, 3, extra], [259, SHORT, 1, 32773],
+      [262, SHORT, 1, 2], [273, LONG, 1, offset], [277, SHORT, 1, 3], [278, LONG, 1, height],
+      [279, LONG, 1, data.length], [282, RATIONAL, 1, extra + 6], [283, RATIONAL, 1, extra + 6], [296, SHORT, 1, 2],
+    ]
+    const ifd = Buffer.alloc(2 + entries * 12 + 4 + 14)
+    ifd.writeUInt16LE(entries, 0)
+    tags.forEach(([tag, type, count, value], i) => {
+      ifd.writeUInt16LE(tag, 2 + i * 12)
+      ifd.writeUInt16LE(type, 4 + i * 12)
+      ifd.writeUInt32LE(count, 6 + i * 12)
+      ifd.writeUInt32LE(value, 10 + i * 12)
+    })
+    const tail = 2 + entries * 12 + 4
+    for (let c = 0; c < 3; c++) ifd.writeUInt16LE(8, tail + c * 2)
+    ifd.writeUInt32LE(72 * scale, tail + 6)
+    ifd.writeUInt32LE(1, tail + 10)
+    link.buf.writeUInt32LE(dir, link.at)
+    link = { buf: ifd, at: tail - 4 }
+    chunks.push(data, ifd)
+    offset += data.length + ifd.length
+  }
+  return Buffer.concat(chunks)
+}
+
 // ─── Write ────────────────────────────────────────────────────────────────────
 
 function write(name: string, data: string | Buffer): void {
@@ -269,3 +353,6 @@ write('web/apple-touch-icon.png', png(180))
 write('web/icon-192.png', png(192))
 write('web/icon-512.png', png(512))
 write('web/favicon.ico', encodeIco([16, 32, 48]))
+write('dmg-background.png', dmgPng(1))
+write('dmg-background@2x.png', dmgPng(2))
+write('dmg-background.tiff', dmgTiff())
