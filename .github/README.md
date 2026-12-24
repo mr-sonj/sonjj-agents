@@ -85,6 +85,25 @@ only; to serve the LAN, edit `/etc/systemd/system/craft-server.service` the same
 upstream's; see [Remote Server](../README.md#remote-server-headless) in the upstream README. Unlike
 the official app, this fork's app can connect to a plain `ws://` server.
 
+The server does not update itself. From its folder:
+
+```bash
+./update.sh               # update to the latest release; --check only looks
+./update.sh --rollback    # go back to the version before
+```
+
+It checks the download, starts the new version once on a spare port, and replaces the old one only if that
+works. Your data folder, `.env` and `docker-compose.yml` stay as they are. Restart the server afterwards; with
+the systemd service, run `sudo ./update.sh` and it restarts the service for you, or puts the old version back
+if the new one does not stay up. With Docker, run `docker compose up -d --build` after it.
+
+Version 1.0.0 came without the script. Get it once, in the server's folder:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/mr-sonj/sonjj-agents/main/scripts/sonjj/server-update/update.sh
+chmod +x update.sh
+```
+
 ## Build from source
 
 You need [Bun](https://bun.sh) 1.3 or later (releases use 1.3.10) and git.

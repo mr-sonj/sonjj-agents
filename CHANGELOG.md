@@ -8,6 +8,14 @@ follow the same rule and are named in the section; their details are in the
 0.16.5-mod.3 were numbered `<Craft Agents version>-mod.<n>`. Each feature is described in
 [FEATURES.md](FEATURES.md).
 
+## 1.1.0
+
+Built on Craft Agents 0.16.5.
+
+- **Headless server**: `./update.sh` in the server's folder updates it to the latest release, and
+  `./update.sh --rollback` goes back. A version that does not start is never installed. Servers on 1.0.0 have to
+  [download the script once](https://github.com/mr-sonj/sonjj-agents#headless-server).
+
 ## 1.0.0
 
 The first version of Sonjj Agents with its own version number. It follows 0.16.5-mod.3 and is built on

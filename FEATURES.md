@@ -108,6 +108,8 @@ For running the headless server on one machine and the desktop app on another:
   network comes back. Clicking a disconnected remote workspace reconnects it immediately; the
   cloud-off icon opens the reconnect screen.
 - `bun run server:start` reads `.env.server.local` (copy `.env.server.example`).
+- `./update.sh` in an unpacked server release updates it, and `--rollback` goes back
+  (`scripts/sonjj/server-update/`).
 
 Main files: `packages/server-core/src/transport/client.ts`, `apps/electron/src/preload/bootstrap.ts`,
 `apps/electron/src/main/index.ts`, `apps/electron/src/renderer/components/app-shell/WorkspaceSwitcher.tsx`.

@@ -697,11 +697,15 @@ echo ""
 `;
   writeFileSync(join(outputDir, 'install.sh'), installSh);
 
+  // update.sh — updates an unpacked server from the fork's releases
+  copyFileSync(join(config.rootDir, 'scripts/sonjj/server-update/update.sh'), join(outputDir, 'update.sh'));
+
   // Make scripts executable at build time
   for (const script of [
     join(binDir, 'craft-server'),
     join(outputDir, 'start.sh'),
     join(outputDir, 'install.sh'),
+    join(outputDir, 'update.sh'),
   ]) {
     chmodSync(script, 0o755);
   }
@@ -740,6 +744,8 @@ EXPOSE 9100
 ENTRYPOINT ["/app/bin/craft-server"]
 `;
   writeFileSync(join(outputDir, 'Dockerfile'), dockerfile);
+  // What update.sh keeps next to the server does not belong in the image
+  writeFileSync(join(outputDir, '.dockerignore'), '.previous\n.update\n');
 
   const dockerCompose = `version: "3.8"
 services:
