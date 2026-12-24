@@ -398,6 +398,11 @@ jobs:
             "out/Sonjj-Agents-server-${{ matrix.platform }}-${{ matrix.arch }}.tar.gz"
           ls -l out
 
+      # Outside the checkout: inside it, a package missing from the archive resolves from the
+      # repository's node_modules (0.16.5-mod.3 shipped without fast-uri and could not start).
+      - name: Check that the server starts
+        run: scripts/fork/check-server-archive.sh "out/Sonjj-Agents-server-${{ matrix.platform }}-${{ matrix.arch }}.tar.gz"
+
       - name: Upload
         uses: actions/upload-artifact@v4
         with:

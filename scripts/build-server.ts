@@ -278,17 +278,35 @@ function copyDependencyTree(
   cpSync(src, dest, { recursive: true, dereference: true });
 
   // Recurse into dependencies
-  const pkgPath = join(src, 'package.json');
-  if (existsSync(pkgPath)) {
-    try {
-      const pkg = JSON.parse(readFileSync(pkgPath, 'utf-8'));
-      for (const childDep of Object.keys(pkg.dependencies || {})) {
-        copyDependencyTree(childDep, srcModules, destModules, visited);
-      }
-    } catch {
-      // Skip if package.json is malformed
-    }
+  for (const childDep of readDependencies(src)) {
+    copyDependencyTree(childDep, srcModules, destModules, visited);
   }
+}
+
+/**
+ * Names a package depends on, plus those of the packages nested in its own node_modules. The nested
+ * ones are copied along with it, but what they need is usually hoisted to the root (ajv 8 inside
+ * ajv-formats needs the root's fast-uri), and nothing else would bring it in.
+ */
+function readDependencies(pkgDir: string): string[] {
+  const deps: string[] = [];
+  try {
+    const pkg = JSON.parse(readFileSync(join(pkgDir, 'package.json'), 'utf-8'));
+    deps.push(...Object.keys(pkg.dependencies || {}));
+  } catch {
+    // Skip if package.json is missing or malformed
+  }
+
+  const nested = join(pkgDir, 'node_modules');
+  if (!existsSync(nested)) return deps;
+  for (const name of readdirSync(nested)) {
+    if (name.startsWith('.')) continue;
+    const dirs = name.startsWith('@')
+      ? readdirSync(join(nested, name)).map((child) => join(nested, name, child))
+      : [join(nested, name)];
+    for (const dir of dirs) deps.push(...readDependencies(dir));
+  }
+  return deps;
 }
 
 /**

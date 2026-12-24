@@ -17,6 +17,8 @@ Craft Agents 0.16.5.
 - **Settings → About** names the Craft Agents version the app is built on and links to the license and
   notices, which now also ship with the app and the server.
 - The app and the server show the same version number.
+- **Headless server**: the download starts again. The one in 0.16.5-mod.3 was missing a package and stopped
+  right away; releases now start the server before it is published.
 
 ## 0.16.4-mod.1
 
