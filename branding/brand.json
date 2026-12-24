@@ -2,6 +2,8 @@
   "name": "Sonjj Agents",
   "agentName": "Sonjj Agent",
   "appId": "com.sonjj.agents",
+  "dataFolder": ".sonjj-agents",
+  "urlScheme": "sonjjagents",
   "artifactPrefix": "Sonjj-Agents",
   "author": "Sonjj",
   "homepage": "https://github.com/mr-sonj/sonjj-agents",

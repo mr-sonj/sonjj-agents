@@ -26,6 +26,10 @@ export interface Brand {
   name: string
   agentName: string
   appId: string
+  /** Folder in the user's home that holds everything the app stores. */
+  dataFolder: string
+  /** Scheme of links that open the app (`<scheme>://settings`). */
+  urlScheme: string
   artifactPrefix: string
   author: string
   homepage: string
@@ -61,7 +65,7 @@ const RENAME_GLOBS = [
   'packages/*/package.json',
   'Dockerfile.server',
 ]
-const RENAME_SKIP_PATH = /(^|\/)__tests__\/|\.(test|spec|isolated)\.[jt]sx?$/
+const RENAME_SKIP_PATH = /(^|\/)__tests__\/|\.(test|spec|isolated)\.[jt]sx?$|(^|[\\/])sonjj[\\/]data-folder[\\/]/
 
 /** Lines that credit Craft or point at its sites keep their wording ("the Craft Agents docs live at ..."). */
 const KEEP_LINE = /thecraftagents\.com|craft\.do|Based on Craft Agents/
@@ -184,6 +188,19 @@ export function parseChangelog(text: string): Array<{ version: string; notes: st
   })
 }
 
+/** Containers keep `~/.craft-agent`: existing volumes are mounted there (see CRAFT_CONFIG_DIR below). */
+const KEEP_DATA_FOLDER = new Set(['Dockerfile.server', 'scripts/build-server.ts'])
+
+/** Point text at the fork's data folder. Leaves `com.lukilabs.craft-agent` and `.craft-agent-1` alone. */
+export function renameDataFolder(text: string, brand: Brand): string {
+  return text.replace(/(?<!\w)\.craft-agent(?![\w-])/g, brand.dataFolder)
+}
+
+/** The scheme in links (`craftagents://`), comparisons (`'craftagents:'`) and as a string of its own. */
+export function renameUrlScheme(text: string, brand: Brand): string {
+  return text.replace(/(?<![\w/])craftagents(?=:|')/g, brand.urlScheme)
+}
+
 /** Rename Craft Agent(s) in text, leaving lines that reference Craft's sites alone. */
 export function renameText(text: string, brand: Brand): string {
   return text
@@ -304,7 +321,13 @@ export function planBranding(
     // under both would be written twice and the last write would drop the rename.
     for (const rel of [...scan(pattern)].map(path => path.replaceAll('\\', '/'))) {
       if (RENAME_SKIP_PATH.test(rel)) continue
-      set(rel, renameText(get(rel), brand))
+      let text = get(rel)
+      // Some languages put endings right after the name ("Craft Agentsből"), where \b does not match
+      if (rel.startsWith('packages/shared/src/i18n/locales/')) {
+        text = text.replace(/Craft Agents(?=\p{L})/gu, brand.name).replace(/Craft Agent(?=(?!s)\p{L})/gu, brand.agentName)
+      }
+      text = renameUrlScheme(renameText(text, brand), brand)
+      set(rel, KEEP_DATA_FOLDER.has(rel) ? text : renameDataFolder(text, brand))
     }
   }
 
@@ -328,6 +351,62 @@ export function planBranding(
     `$1import { LicenseRows } from '@/sonjj/about/LicenseRows'\n`, 'import { LicenseRows }'))
   set(about, rule(about, get(about), /(settings\.about\.restartToUpdate"[\s\S]*?\n {10}\)\}\n)( {8}<\/SettingsCard>)/,
     `$1          <LicenseRows craftVersion="${craftVersion}" />\n$2`, '<LicenseRows craftVersion='))
+
+  // The first import of each program: config/paths.ts settles the data folder as soon as it is loaded
+  for (const [rel, first, up] of [
+    ['apps/electron/src/main/index.ts', "import { loadShellEnv } from './shell-env'\n", '../../../../packages/shared/src'],
+    ['packages/server/src/index.ts', "import { join } from 'node:path'\n", '../../shared/src'],
+  ] as const) {
+    const adopt = `import '${up}/sonjj/data-folder/adopt.ts'\n`
+    if (get(rel).includes(adopt)) continue
+    const before = get(rel).split(first)
+    if (before.length !== 2 || /^import /m.test(before[0]!)) throw new Error(`${rel}: ${first.trim()} is not the first import — upstream changed, update scripts/apply-branding.ts`)
+    set(rel, before.join(adopt + first))
+  }
+
+  // Text the agent reads names the folder in use: with CRAFT_CONFIG_DIR (servers, Docker) that is another one
+  const shownFolder = `~/${brand.dataFolder}/`
+  const folderInUse = `(process.env.CRAFT_CONFIG_DIR?.trim() || '~/${brand.dataFolder}')`
+  const docs = 'packages/shared/src/docs/index.ts'
+  set(docs, rule(docs, get(docs), /APP_ROOT = '[^']*';/, `APP_ROOT = ${folderInUse};`))
+  for (const rel of [
+    'packages/shared/src/prompts/system.ts',
+    'packages/shared/src/config/validators.ts',
+    'packages/session-tools-core/src/tool-defs.ts',
+    'packages/session-tools-core/src/handlers/mermaid-validate.ts',
+  ]) {
+    let found = 0
+    set(rel, get(rel).split('\n').map(line => {
+      const at = line.indexOf(shownFolder)
+      if (at === -1 || /^\s*(\/\/|\*|\/\*)/.test(line)) return line
+      found++
+      // In a template when one is open on this line, or when no string starts on it (a multi-line template)
+      const before = line.slice(0, at)
+      const inTemplate = before.split('`').length % 2 === 0 || !before.includes("'")
+      return line.replace(shownFolder, () => !inTemplate ? `' + ${folderInUse} + '/` : `\${${folderInUse}}/`)
+    }).join('\n'))
+    if (!found && !get(rel).includes(folderInUse)) throw new Error(`${rel}: data folder not mentioned — upstream changed, update scripts/apply-branding.ts`)
+  }
+
+  // Paths the agent takes from the interface or a guide are resolved the same way
+  const paths = 'packages/shared/src/utils/paths.ts'
+  set(paths, rule(paths, get(paths), /^import \{ existsSync \} from 'fs';\n(?!import \{ resolveShownPath)/m,
+    `import { existsSync } from 'fs';\nimport { resolveShownPath } from '../sonjj/data-folder/shown-path.ts';\n`, 'import { resolveShownPath }'))
+  set(paths, rule(paths, get(paths), /let expanded = inputPath;/, 'let expanded = resolveShownPath(inputPath);'))
+
+  // Checks on config files also know Craft's folder, still in use in Docker and by CRAFT_CONFIG_DIR
+  const inPattern = `\\${brand.dataFolder}\\/`
+  const eitherFolder = `\\.(?:${brand.dataFolder.slice(1)}|craft-agent)\\/`
+  for (const rel of ['packages/shared/src/agent/core/config-validator.ts', 'packages/shared/src/agent/core/path-processor.ts']) {
+    if (!get(rel).includes(inPattern) && !get(rel).includes(eitherFolder)) throw new Error(`${rel}: data folder patterns not found — upstream changed, update scripts/apply-branding.ts`)
+    set(rel, get(rel).replaceAll(inPattern, eitherFolder))
+  }
+
+  // Images set the folder their volume is mounted on
+  set(buildServer, rule(buildServer, get(buildServer), /(ENV CRAFT_IS_PACKAGED=true\n)(?!ENV CRAFT_CONFIG_DIR)/,
+    '$1ENV CRAFT_CONFIG_DIR=/root/.craft-agent\n', 'ENV CRAFT_CONFIG_DIR=/root/.craft-agent'))
+  set('Dockerfile.server', rule('Dockerfile.server', get('Dockerfile.server'), /(USER craftagents\n\n)(?!ENV CRAFT_CONFIG_DIR)/,
+    '$1ENV CRAFT_CONFIG_DIR=/home/craftagents/.craft-agent\n', 'ENV CRAFT_CONFIG_DIR=/home/craftagents/.craft-agent'))
 
   const docker = 'Dockerfile.server'
   set(docker, rule(docker, get(docker), /(image\.source=)"[^"]*"/, `$1"${brand.homepage}"`))

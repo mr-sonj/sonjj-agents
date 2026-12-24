@@ -158,7 +158,10 @@ use Craft's site: signing in to a source returns through its relay, and Help lin
 The app has its own version number, set in `CHANGELOG.md`. Settings → About names the Craft Agents version it
 is built on and links to the license and notices.
 
-Data stays in `~/.craft-agent`, shared with the official app.
+Data lives in `~/.sonjj-agents`, and links to the app start with `sonjjagents://`, so it runs next to the
+official app. The first start copies an existing `~/.craft-agent` and leaves the original as it is; from then on the
+two are separate. With `CRAFT_CONFIG_DIR` set, that folder is used and nothing is copied. Docker images keep
+`/root/.craft-agent`, where existing volumes are mounted.
 
 Main files: `branding/`, `scripts/apply-branding.ts`, `apps/electron/src/main/auto-update.ts`,
 `apps/electron/src/main/update-feed.ts`.

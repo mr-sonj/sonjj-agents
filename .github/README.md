@@ -58,9 +58,10 @@ themselves; install a newer release by hand.
 
 ### Next to the official app
 
-Sonjj Agents keeps Craft Agents' data folder (`~/.craft-agent`) and `craftagents://` links, so you can
-switch between the two without losing workspaces or sessions. Install only one of them on a machine:
-with both installed, sign-in links may open the other app.
+Since 1.2.0 Sonjj Agents has its own data folder (`~/.sonjj-agents`) and links (`sonjjagents://`), so both apps
+can be installed on one machine. The first start copies your workspaces, sessions and sign-ins from
+`~/.craft-agent`; the original stays as it is, and later changes in one app do not show up in the other. Keep
+`~/.craft-agent` if you want to continue older chats: some of them still run in it.
 
 ### Headless server
 

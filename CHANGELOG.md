@@ -8,6 +8,17 @@ follow the same rule and are named in the section; their details are in the
 0.16.5-mod.3 were numbered `<Craft Agents version>-mod.<n>`. Each feature is described in
 [FEATURES.md](FEATURES.md).
 
+## 1.2.0
+
+Built on Craft Agents 0.16.5.
+
+- **Its own data folder**: Sonjj Agents now keeps everything in `~/.sonjj-agents` and no longer shares `~/.craft-agent`
+  with Craft Agents. The first start copies your workspaces, sessions, settings and sign-ins; the old folder is not
+  changed. Keep it: some older chats still run in it. A folder set with `CRAFT_CONFIG_DIR` and Docker volumes stay
+  where they are.
+- **Its own links**: `sonjjagents://` instead of `craftagents://`, so the two apps no longer open each other's links.
+- The Hungarian interface no longer calls the app Craft Agents in a few places.
+
 ## 1.1.1
 
 Built on Craft Agents 0.16.5.

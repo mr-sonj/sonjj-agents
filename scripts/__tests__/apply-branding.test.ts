@@ -7,6 +7,7 @@ import { existsSync, readFileSync } from 'fs'
 import { join } from 'path'
 import { Glob } from 'bun'
 import { UPDATE_FEED_URL } from '../../apps/electron/src/main/update-feed'
+import { DATA_FOLDER } from '../../packages/shared/src/sonjj/data-folder'
 import { loadBrand, parseChangelog, planBranding, planSharingOff, renameText } from '../apply-branding'
 
 const root = join(import.meta.dir, '../..')
@@ -126,9 +127,49 @@ describe('apply-branding', () => {
       if (/\/resources\/(legal|release-notes)\//.test(rel)) continue // credits
       for (const line of content.split('\n')) {
         if (/thecraftagents\.com|craft\.do|(Based on|fork of) Craft Agents/.test(line)) continue
-        expect(`${rel}: ${line}`).not.toMatch(/Craft Agents?\b/)
+        expect(`${rel}: ${line}`).not.toMatch(/Craft Agents?(?!Events)/)
       }
     }
+  })
+
+  it('uses its own data folder and links everywhere', () => {
+    expect(brand.dataFolder).toBe(DATA_FOLDER)
+    expect(text('packages/shared/src/config/paths.ts')).toContain(`DEFAULT_CONFIG_DIR_NAME = '${brand.dataFolder}'`)
+    expect(text('packages/shared/src/interceptor-common.ts')).toContain(`join(homedir(), '${brand.dataFolder}')`)
+    expect(text('packages/shared/src/utils/url-safety.ts')).toContain(`INTERNAL_DEEPLINK_SCHEME = '${brand.urlScheme}:'`)
+    expect(text('apps/electron/src/main/index.ts')).toContain(`CRAFT_DEEPLINK_SCHEME || '${brand.urlScheme}'`)
+    for (const [rel, content] of plan.writes) {
+      if (typeof content !== 'string' || /\/resources\/(legal|release-notes)\//.test(rel)) continue
+      for (const line of content.split('\n')) {
+        expect(`${rel}: ${line}`).not.toMatch(/(?<![\w/])craftagents(:|')/)
+        if (!['Dockerfile.server', 'scripts/build-server.ts'].includes(rel)) expect(`${rel}: ${line}`).not.toMatch(/(?<!\w)\.craft-agent(?![\w-])/)
+      }
+    }
+  })
+
+  it('brings the data over before anything reads the data folder', () => {
+    for (const rel of ['apps/electron/src/main/index.ts', 'packages/server/src/index.ts']) {
+      const imported = text(rel).match(/^import .*'(.+)'$/m)![1]!
+      expect(imported).toEndWith('/sonjj/data-folder/adopt.ts')
+      expect(existsSync(join(root, rel, '..', imported))).toBe(true)
+    }
+  })
+
+  it('sends the agent to the folder in use when CRAFT_CONFIG_DIR sets another one', () => {
+    const inUse = `(process.env.CRAFT_CONFIG_DIR?.trim() || '~/${brand.dataFolder}')`
+    expect(text('packages/shared/src/docs/index.ts')).toContain(`APP_ROOT = ${inUse};`)
+    expect(text('packages/shared/src/prompts/system.ts')).toContain(`local doc in \${${inUse}}/docs/`)
+    expect(text('packages/session-tools-core/src/tool-defs.ts')).toContain(`Read ' + ${inUse} + '/docs/pages.md`)
+    expect(text('packages/shared/src/config/validators.ts')).toContain(`suggestion: 'See ' + ${inUse} + '/docs/skills.md`)
+    expect(text('packages/shared/src/config/validators.ts')).toContain(`in \${${inUse}}/tool-icons/\``)
+    expect(text('packages/shared/src/utils/paths.ts')).toContain('let expanded = resolveShownPath(inputPath);')
+    expect(text('packages/shared/src/agent/core/config-validator.ts')).toContain('/\\.(?:sonjj-agents|craft-agent)\\/config\\.json$/')
+  })
+
+  it('keeps the folder that Docker volumes are mounted on', () => {
+    expect(text('scripts/build-server.ts')).toContain('- craft-data:/root/.craft-agent')
+    expect(text('scripts/build-server.ts')).toContain('ENV CRAFT_CONFIG_DIR=/root/.craft-agent')
+    expect(text('Dockerfile.server')).toContain('ENV CRAFT_CONFIG_DIR=/home/craftagents/.craft-agent')
   })
 
   it('swaps logos and icons and removes Craft artwork', () => {

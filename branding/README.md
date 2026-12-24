@@ -35,14 +35,18 @@ upstream file no longer matches what it expects, so a release cannot silently sh
 
 - Version and What's New: both come from [CHANGELOG.md](../CHANGELOG.md). Its newest `## <x.y.z>` section
   is the version being built, and its sections replace Craft's release notes in the app.
+- Data folder and links: the app keeps its data in `~/.sonjj-agents` and opens `sonjjagents://` links. On the
+  first start it copies an existing `~/.craft-agent` and leaves the original as it is
+  (`packages/shared/src/sonjj/data-folder/`). Docker images stay on `/root/.craft-agent`, where existing volumes are
+  mounted.
 - License: Settings → About names the Craft Agents version the app is built on and links to the license
   and notices, which also ship in the app under `resources/legal/`.
 
 ## What stays
 
 - Craft's version number in the root and the other packages. Nothing compares it with the app's version.
-- The `craftagents://` URL scheme, the `~/.craft-agent` data folder and `CRAFT_*` environment
-  variables, so switching between this fork and the official app keeps your data.
+- `CRAFT_*` environment variables and internal package names. `CRAFT_CONFIG_DIR` still picks another data
+  folder; nothing is copied then.
 - Signing in to a source (Google, Microsoft, Slack, MCP) returns through Craft's relay at
   thecraftagents.com, the redirect address those apps are registered with. For an MCP source,
   `mcp.oauthRelay: false` skips it.
