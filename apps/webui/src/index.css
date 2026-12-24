@@ -8,6 +8,7 @@
 @source "../../electron/src/renderer/contexts/**/*.{ts,tsx,jsx}";
 @source "../../electron/src/renderer/hooks/**/*.{ts,tsx,jsx}";
 @source "../../electron/src/renderer/pages/**/*.{ts,tsx,jsx}";
+@source "../../electron/src/renderer/sonjj/**/*.{ts,tsx,jsx}";
 @source "../../electron/src/renderer/tabs/**/*.{ts,tsx,jsx}";
 @source "../../../packages/ui/src/components/**/*.{ts,tsx,jsx}";
 @source "../../../packages/ui/src/lib/**/*.{ts,tsx,jsx}";

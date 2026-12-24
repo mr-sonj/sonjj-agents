@@ -5,7 +5,7 @@ import { RemoteBrowserPaneManager } from './RemoteBrowserPaneManager'
 import { validateFilePath, getWorkspaceAllowedDirs } from '@craft-agent/server-core/handlers'
 import { createScopedLogger, CONSOLE_LOGGER, type PlatformServices, type Logger } from '@craft-agent/server-core/runtime'
 import { basename, dirname, join } from 'path'
-import { existsSync } from 'fs'
+import { existsSync, rmSync } from 'fs'
 import { readFile, writeFile, mkdir } from 'fs/promises'
 import { createHash, randomUUID } from 'node:crypto'
 import { type AgentEvent, type AgentCarryOverState, type ChatOptions, getPermissionMode, setPermissionMode, setGuardedModeActiveResolver, clampPermissionMode, planExecutionMode, parsePermissionMode, hydratePreviousPermissionMode, getPermissionModeDiagnostics, type PermissionMode, unregisterSessionScopedToolCallbacks, mergeSessionScopedToolCallbacks, AbortReason, type AuthRequest, type AuthResult, type CredentialAuthRequest, type BrowserPaneFns, generateConversationSummary, resolveKeepBackgroundTasksAlive } from '@craft-agent/shared/agent'
@@ -39,7 +39,8 @@ import {
   type WorkspaceInfo,
 } from '@craft-agent/shared/config'
 import type { ActiveSessionInfo, ContextUsageSnapshot, PermissionRisk, SessionProcessingStatus } from '@craft-agent/core/types'
-import { loadWorkspaceConfig } from '@craft-agent/shared/workspaces'
+import { loadWorkspaceConfig, saveWorkspaceConfig } from '@craft-agent/shared/workspaces'
+import { resolveNewSessionWorkingDirectory, resolveWorkingDirectoryUpdate, normalizeDirPath } from './working-directory'
 import {
   // Session persistence functions
   listSessionsAsync as listStoredSessionsAsync,
@@ -97,6 +98,7 @@ import { launchOutputFile, readBackgroundTaskOutput } from './background-task-ou
 import { messageToStored, storedToMessage, withoutRetractedMessages, type Message, type StoredAttachment, type ToolDisplayMeta, type TokenUsage } from '@craft-agent/core/types'
 import { formatPathsToRelative, formatToolInputPaths, perf, encodeIconToDataUrlAsync, getEmojiIcon, resetSummarizationClient, resolveToolIcon, readFileAttachment, selectSpreadMessages, normalizePath, mapWithConcurrency } from '@craft-agent/shared/utils'
 import { loadAllSkills, loadSkillBySlug, invalidateSkillsCache, type LoadedSkill } from '@craft-agent/shared/skills'
+import { parseMentions } from '@craft-agent/shared/mentions'
 import { invalidateContextFileCache } from '@craft-agent/shared/prompts/system'
 import { getToolIconsDir, getMiniModel } from '@craft-agent/shared/config'
 import { getDefaultSummarizationModel } from '@craft-agent/shared/config/models'
@@ -116,8 +118,13 @@ import { buildGuardedModeCheck } from '../decisions/guarded-mode'
 import { buildSubagentModelPicker } from '../decisions/subagent-models'
 import { assessPermissionRisks } from '../decisions/permission-risks'
 import { checkAutomationCondition } from '../decisions/automation-condition'
+import { anchorRelativeMentions, describeRoute, folderOfMentionedSkills, isAutoWorkingDirectoryOn, isSameRealDirectory, isPlainChatRequest, isSameDirectory, pickLastWorkingDirectory, resolveHomePath, resolveWorkingDirectoryOrigin, routeWorkingDirectory, type CwdRoute, type CwdRouterInput } from '../decisions/cwd-router'
+import { appendFolderCorrection, folderCorrection, type RoutedFolder } from '../decisions/folder-corrections'
+import { DraftRoutes, draftKey, recentChats, recentFolders, type ChatRecord } from '../sonjj/auto-folder'
+import type { FolderDraft, FolderSuggestions } from '@craft-agent/shared/protocol'
+import type { WorkingDirectoryOrigin } from '@craft-agent/shared/sessions'
 import { listLabels, loadLabelConfig } from '@craft-agent/shared/labels/storage'
-import { extractLabelId, resolveSessionLabels, findTaskItemLabelId, LabelEntrySet, canonicalizeSessionLabels, foldsValueCase, type LabelConfig } from '@craft-agent/shared/labels'
+import { extractLabelId, resolveSessionLabels, findTaskItemLabelId, resolveTaskScopeLabelId, LabelEntrySet, canonicalizeSessionLabels, foldsValueCase, type LabelConfig } from '@craft-agent/shared/labels'
 import { ensureLabelsExist, ensureTaskItemLabel } from '@craft-agent/shared/labels/crud'
 import { loadStatusConfig } from '@craft-agent/shared/statuses/storage'
 import { AutomationSystem, createPromptHistoryEntry, appendAutomationHistoryEntry, type AutomationSystemMetadataSnapshot, type PendingPrompt } from '@craft-agent/shared/automations'
@@ -821,6 +828,13 @@ interface ManagedSession {
   // SDK cwd for session storage - set once at creation, never changes.
   // Ensures SDK can find session transcripts regardless of workingDirectory changes.
   sdkCwd?: string
+  // Where workingDirectory came from: the first message may replace it only when 'default' or
+  // 'inherited' (workspace switch `autoWorkingDirectory`). Absent in older sessions: treated as 'explicit'.
+  workingDirectoryOrigin?: WorkingDirectoryOrigin
+  // Folder picks in the chat since the session loaded (runtime only): a pick while the router runs wins
+  workingDirectoryPicks?: number
+  // What auto working directory did with the first message, until the user moves the chat (runtime only)
+  autoRoutedFolder?: RoutedFolder
   // Shared viewer URL (if shared via viewer)
   sharedUrl?: string
   // Shared session ID in viewer (for revoke)
@@ -1355,6 +1369,8 @@ export function canSteerTextPayload(
 
 export class SessionManager implements ISessionManager {
   private sessions: Map<string, ManagedSession> = new Map()
+  /** Auto working directory: what the router said about the messages new chats are writing. */
+  private readonly draftRoutes = new DraftRoutes()
   /** Test seam for HANDOFF_SUMMARY_WAIT_MS. */
   private handoffSummaryWaitMs = HANDOFF_SUMMARY_WAIT_MS
   // Delta batching for performance - reduces IPC events from 50+/sec to ~20/sec
@@ -2266,6 +2282,14 @@ export class SessionManager implements ISessionManager {
     }
 
     return changed
+  }
+
+  /**
+   * Re-point the workspace's ConfigWatcher after skillsDirectory/sourcesDirectory is saved,
+   * without waiting for the fs event on config.json (Bun on Linux can miss atomic renames).
+   */
+  refreshWorkspaceDirectoryPaths(workspaceRootPath: string): void {
+    this.configWatchers.get(workspaceRootPath)?.refreshDirectoryPaths()
   }
 
   /**
@@ -3358,8 +3382,9 @@ export class SessionManager implements ISessionManager {
     // Transport concern, deliberately NOT on the wire DTO: by default every created session is
     // announced to the renderer (see notifySessionCreated). Callers that announce it themselves
     // pass `{ emitCreatedEvent: false }`: the `sessions:create` RPC tells every client but the
-    // caller, which adds the session from the return value.
-    internal?: { emitCreatedEvent?: boolean },
+    // caller, which adds the session from the return value. `fromClient`: a client asked for it
+    // (`sessions:create`), so a plain chat starts at the workspace's folder when auto working directory is on.
+    internal?: { emitCreatedEvent?: boolean; fromClient?: boolean },
   ): Promise<Session> {
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) {
@@ -3383,7 +3408,8 @@ export class SessionManager implements ISessionManager {
       ?? wsConfig?.defaults?.permissionMode
       ?? globalDefaults.workspaceDefaults.permissionMode
 
-    const userDefaultWorkingDir = wsConfig?.defaults?.workingDirectory || undefined
+    // Folder remembered from an earlier pick wins; otherwise the configured project folder.
+    const userDefaultWorkingDir = resolveNewSessionWorkingDirectory(wsConfig?.defaults)
     // Resolve thinking level with caller-first precedence, matching permissionMode above:
     //   caller override → workspace default → global default.
     // normalizeThinkingLevel() tolerates undefined/unknown inputs.
@@ -3469,6 +3495,23 @@ export class SessionManager implements ISessionManager {
           resolvedWorkingDir = project.config.workingDirectory
         }
       }
+    }
+
+    // Where the folder came from. Compared with the configured project folder rather than
+    // `userDefaultWorkingDir`, so a folder remembered from an earlier session counts as inherited.
+    let workingDirectoryOrigin = resolveWorkingDirectoryOrigin({
+      requested: options?.workingDirectory,
+      resolved: resolvedWorkingDir,
+      configuredDefault: wsConfig?.defaults?.workingDirectory || undefined,
+      boundElsewhere: !!resolvedProjectId || !!options?.parentSessionId || !!options?.branchFromSessionId,
+    })
+    // Auto working directory: a plain chat a client opens starts at the workspace's folder rather than
+    // one remembered from an earlier session; its first message picks the folder. Tasks, automations
+    // and the rest keep the remembered folder.
+    if (workingDirectoryOrigin === 'inherited' && internal?.fromClient && isPlainChatRequest(options) && isAutoWorkingDirectoryOn(wsConfig)
+      && !this.hasTaskLabel(options?.labels, () => loadLabelConfig(workspaceRootPath).labels)) {
+      resolvedWorkingDir = wsConfig!.defaults!.workingDirectory
+      workingDirectoryOrigin = 'default'
     }
 
     // Validate branch request up-front so branch metadata is only set for valid branches.
@@ -3668,6 +3711,7 @@ export class SessionManager implements ISessionManager {
       name: options?.name,
       permissionMode: defaultPermissionMode,
       workingDirectory: resolvedWorkingDir,
+      workingDirectoryOrigin,
       hidden: options?.hidden,
       sessionStatus: options?.sessionStatus,
       // Automations, spawn_session and task flows hand in labels unvalidated: store them canonical
@@ -6516,10 +6560,37 @@ export class SessionManager implements ISessionManager {
    * so the SDK will use the new path for transcript storage. This prevents the
    * confusing "bash shell runs from a different directory" warning when the user
    * changes the working directory before their first message.
+   *
+   * An empty `path` means "reset": the session goes back to the workspace's project
+   * folder (`defaults.workingDirectory`). The renderer sends '' rather than a concrete
+   * path so a remote server resolves its own folder, never the client's local one.
+   *
+   * The pick is remembered under `defaults.lastSessionWorkingDirectory` so the next new
+   * session starts in the same folder, and a reset clears it. Callers that are not acting
+   * on a user's folder choice (task-draft adoption) pass `persistAsDefault: false`.
    */
-  updateWorkingDirectory(sessionId: string, path: string): void {
+  updateWorkingDirectory(sessionId: string, path: string, opts?: { persistAsDefault?: boolean }): void {
     const managed = this.sessions.get(sessionId)
     if (managed) {
+      const wsConfig = loadWorkspaceConfig(managed.workspace.rootPath)
+      const isReset = !normalizeDirPath(path)
+      const resolved = resolveWorkingDirectoryUpdate(path, wsConfig?.defaults?.workingDirectory)
+      if (!resolved) {
+        // Reset with no project folder configured. workspace.rootPath is deliberately not a
+        // fallback: it is the app's internal storage folder (~/.craft-agent/workspaces/<slug>),
+        // never what a user means by "back to the project".
+        sessionLog.warn(`Session ${sessionId}: reset ignored — workspace has no project folder configured`)
+        this.sendEvent({
+          type: 'working_directory_error',
+          sessionId,
+          error: 'No project folder is set for this workspace. Set one in Workspace Settings.',
+        }, managed.workspace.id)
+        return
+      }
+      // Reassigned so the rest of this method — and the events it emits — work on the
+      // resolved target rather than the '' a reset arrives as.
+      path = resolved
+
       const validation = isValidWorkingDirectory(path)
       if (!validation.valid) {
         sessionLog.warn(`Session ${sessionId}: rejected working directory "${path}" — ${validation.reason}`)
@@ -6532,6 +6603,7 @@ export class SessionManager implements ISessionManager {
       }
 
       managed.workingDirectory = path
+      managed.workingDirectoryOrigin = this.noteWorkingDirectoryPick(managed, path, isReset)
 
       // Invalidate filesystem caches that depend on working directory
       invalidateContextFileCache(path)
@@ -6562,7 +6634,265 @@ export class SessionManager implements ISessionManager {
       this.persistSession(managed)
       // Notify renderer of the working directory change
       this.sendEvent({ type: 'working_directory_changed', sessionId, workingDirectory: path }, managed.workspace.id)
+
+      // Remember the folder for the next new session. Written under its own key so it never
+      // overwrites the project folder the user configured in Workspace Settings.
+      if (opts?.persistAsDefault !== false && wsConfig) {
+        wsConfig.defaults = wsConfig.defaults || {}
+        if (isReset) delete wsConfig.defaults.lastSessionWorkingDirectory
+        else wsConfig.defaults.lastSessionWorkingDirectory = path
+        saveWorkspaceConfig(managed.workspace.rootPath, wsConfig)
+      }
     }
+  }
+
+  /**
+   * A folder picked in the chat is the user's, the workspace's own folder too; a reset leaves the
+   * first message free to pick again (`default`). Counted, so a pick made while the router runs is
+   * never overridden.
+   */
+  private noteWorkingDirectoryPick(managed: ManagedSession, path: string, isReset: boolean): WorkingDirectoryOrigin {
+    managed.workingDirectoryPicks = (managed.workingDirectoryPicks ?? 0) + 1
+    this.noteFolderCorrection(managed, path, isReset)
+    this.draftRoutes.drop(managed.id)
+    return isReset ? 'default' : 'user'
+  }
+
+  /** Log the first move away from where the router put (or left) the chat, or said it would: that is where it was wrong. */
+  private noteFolderCorrection(managed: ManagedSession, path: string, isReset: boolean): void {
+    let routed = managed.autoRoutedFolder
+    let stage: 'draft' | undefined
+    if (!routed) {
+      const route = isReset ? undefined : this.draftRoutes.latest(managed.id)
+      const root = loadWorkspaceConfig(managed.workspace.rootPath)?.defaults?.workingDirectory
+      if (!route || !root) return
+      routed = { route, root, folder: route.target ?? join(resolveHomePath(root), route.from === '(root)' ? '' : route.from) }
+      stage = 'draft'
+    }
+    const correction = folderCorrection(routed, path, { id: managed.id, userMessages: managed.messages.filter(m => m.role === 'user').length, stage })
+    if (!correction) return
+    managed.autoRoutedFolder = undefined
+    sessionLog.info(`[auto-working-directory] Session ${managed.id}: the user moved it from ${correction.auto} to ${correction.user}`)
+    appendFolderCorrection(correction).catch(error => sessionLog.warn('[auto-working-directory] could not log a correction:', error))
+  }
+
+  /** A chat of the user's own: no task, kanban, automation, hidden, mini, unattended or child session. */
+  private isMainChat(managed: ManagedSession, labelConfigs: () => LabelConfig[]): boolean {
+    return isAttendedSession(managed) && !managed.taskNodeId && !managed.taskDraft && !managed.parentSessionId
+      && !this.hasTaskLabel(managed.labels, labelConfigs)
+  }
+
+  /** The session carries a task's label (a kanban tile, a task's subtask) or the Task label itself. */
+  private hasTaskLabel(labels: string[] | undefined, labelConfigs: () => LabelConfig[]): boolean {
+    return !!labels?.length && resolveTaskScopeLabelId(labels, labelConfigs()) !== undefined
+  }
+
+  /** The workspace's chats with messages: no task, automation, hidden, mini, unattended or subtask session. */
+  private mainChats(workspace: Workspace, except?: ManagedSession): ChatRecord[] {
+    let labelConfigs: LabelConfig[] | undefined
+    const configs = () => (labelConfigs ??= loadLabelConfig(workspace.rootPath).labels)
+    const chats: ChatRecord[] = []
+    for (const other of this.sessions.values()) {
+      if (other === except || other.workspace.id !== workspace.id || !hasConversationStarted(other)) continue
+      if (!this.isMainChat(other, configs)) continue
+      chats.push({ title: other.name, workingDirectory: other.workingDirectory, lastActivityAt: other.lastMessageAt })
+    }
+    return chats
+  }
+
+  /**
+   * Whether the first message of this session may pick its folder (workspace switch
+   * `autoWorkingDirectory`), whatever it says and whoever picked the folder it is in: an interactive
+   * session with no agent yet, not a task's, an automation's, a child or a branch.
+   */
+  private mayRouteWorkingDirectory(managed: ManagedSession): boolean {
+    if (managed.agent || managed.sdkSessionId || !managed.workingDirectory) return false
+    if (managed.hidden || managed.systemPromptPreset === 'mini') return false
+    if (managed.taskSlug || managed.taskRunId || managed.taskNodeId || managed.taskDraft || managed.unattended
+      || managed.parentSessionId || managed.triggeredBy || managed.branchFromMessageId || managed.projectId) return false
+    if (loadWorkspaceConfig(managed.workspace.rootPath)?.autoWorkingDirectory !== true) return false
+    return !this.hasTaskLabel(managed.labels, () => loadLabelConfig(managed.workspace.rootPath).labels)
+  }
+
+  /**
+   * Whether this message may pick the session's folder: its first user message, still in the
+   * workspace's default folder (or one remembered from an earlier session), and not a slash command.
+   */
+  private shouldAutoRouteWorkingDirectory(
+    managed: ManagedSession,
+    message: string,
+    options: SendMessageOptions | undefined,
+    turn: { activationResend: boolean; authRetry?: boolean },
+  ): boolean {
+    if (turn.activationResend || turn.authRetry || options?.hidden) return false
+    const origin = managed.workingDirectoryOrigin ?? 'explicit'
+    if (origin !== 'default' && origin !== 'inherited') return false
+    if (message.trim().startsWith('/')) return false
+    if (managed.messages.filter(m => m.role === 'user').length !== 1) return false
+    // Read last: only a session's first message gets here. Works with or without the decision model.
+    return this.mayRouteWorkingDirectory(managed)
+  }
+
+  /**
+   * Folders of the skills `message` mentions, resolved as the agent will resolve them in the session's
+   * folder, for the router's skill step. Empty unless they point at one folder below `root` where the
+   * agent, resolving the mentions again, finds every one of them as the same skill.
+   */
+  private mentionedSkillDirs(managed: ManagedSession, message: string, root: string): string[] {
+    const here = loadAllSkills(managed.workspace.rootPath, managed.workingDirectory)
+    const { skills: slugs } = parseMentions(message, here.map(skill => skill.slug), [])
+    const mentioned = slugs.flatMap(slug => here.find(skill => skill.slug === slug) ?? [])
+    const folder = folderOfMentionedSkills(mentioned.map(skill => skill.path), root)
+    if (!folder) return []
+    const there = loadAllSkills(managed.workspace.rootPath, folder)
+    const kept = mentioned.every(skill => {
+      const moved = there.find(other => other.slug === skill.slug)
+      return !!moved && isSameRealDirectory(moved.path, skill.path)
+    })
+    return kept ? mentioned.map(skill => skill.path) : []
+  }
+
+  /** What the router reads for a message of this session, sent or still being written. */
+  private cwdRouterInput(managed: ManagedSession, root: string, workingDirectory: string, message: string, attachments?: FolderDraft['attachments']): CwdRouterInput {
+    const chats = this.mainChats(managed.workspace, managed)
+    return {
+      root,
+      workingDirectory,
+      message,
+      attachments,
+      sessionId: managed.id,
+      lastWorkingDirectory: pickLastWorkingDirectory(chats, root),
+      skills: this.mentionedSkillDirs(managed, message, root),
+      recentChats: recentChats(chats, resolveHomePath(root), Date.now()),
+    }
+  }
+
+  /**
+   * Where a new chat would go with the message being written, and folders to pick instead. Asks the
+   * router as the first message will, which then reuses the answer (`autoRouteWorkingDirectory`),
+   * but never the small model: it is too slow to follow typing. Changes nothing. `null` when auto
+   * working directory does not apply to the session.
+   */
+  async suggestFolders(sessionId: string, draft: FolderDraft): Promise<FolderSuggestions | null> {
+    const managed = this.sessions.get(sessionId)
+    if (!managed || hasConversationStarted(managed) || !this.mayRouteWorkingDirectory(managed)) return null
+    const origin = managed.workingDirectoryOrigin ?? 'explicit'
+    const config = loadWorkspaceConfig(managed.workspace.rootPath)
+    const configuredRoot = config?.defaults?.workingDirectory
+    const from = managed.workingDirectory
+    if (origin === 'explicit' || !configuredRoot || !from) return null
+
+    const root = resolveHomePath(configuredRoot)
+    const recent = recentFolders(this.mainChats(managed.workspace, managed), root, path => isValidWorkingDirectory(path).valid)
+    if (origin === 'user') return { mode: 'picked', root, auto: null, likely: [], recent }
+    const text = draft.text.trim()
+    if (text.startsWith('/')) return { mode: 'auto', root, auto: null, likely: [], recent }
+
+    const picks = managed.workingDirectoryPicks
+    const models = config.autoWorkingDirectorySuggest !== false && text.split(/\s+/).length >= 2 ? 'decision' : 'none'
+    const route = await this.draftRoutes.ask(managed.id, draftKey(text, draft.attachments), async () => {
+      try {
+        return await routeWorkingDirectory(
+          { ...this.cwdRouterInput(managed, configuredRoot, from, text, draft.attachments), models, draft: true },
+          { log: line => sessionLog.info(line) },
+        )
+      } catch (error) {
+        sessionLog.warn(`[auto-working-directory] Session ${managed.id}: no suggestion:`, error)
+        return null
+      }
+    })
+    // The user picked a folder (or reset it) while the model was asked
+    if (managed.workingDirectoryPicks !== picks) return this.suggestFolders(sessionId, draft)
+    const auto = route && route.rule !== 'no_answer' ? route.target ?? from : null
+    return { mode: 'auto', root, auto, likely: route?.likely?.map(folder => folder.path) ?? [], recent }
+  }
+
+  /** The route shown for this very message while it was written, unless nobody gave one or its folder is gone. */
+  private async takeDraftRoute(managed: ManagedSession, message: string, attachments?: FileAttachment[]): Promise<CwdRoute | null> {
+    const route = await this.draftRoutes.take(managed.id, draftKey(message, attachments))
+    if (!route || route.rule === 'no_answer' || (route.target && !isValidWorkingDirectory(route.target).valid)) return null
+    sessionLog.info(`[auto-working-directory] Session ${managed.id}: reused the route shown for the draft`)
+    return route
+  }
+
+  /** Ask the cwd router and apply its route. Never throws: on any failure the session keeps its folder. */
+  private async autoRouteWorkingDirectory(managed: ManagedSession, message: string, attachments?: FileAttachment[]): Promise<void> {
+    const from = managed.workingDirectory
+    const picks = managed.workingDirectoryPicks
+    try {
+      const config = loadWorkspaceConfig(managed.workspace.rootPath)
+      const root = config?.defaults?.workingDirectory
+      if (!root || !from) return
+      // The router finds the folders holding an AGENTS.md below the root itself
+      const route = await this.takeDraftRoute(managed, message, attachments) ?? await routeWorkingDirectory(
+        this.cwdRouterInput(managed, root, from, message, attachments),
+        {
+          log: line => sessionLog.info(line),
+          // Without the decision model: the small model of the connection this session will use
+          askMiniModel: (prompt, signal) => this.askAutoWorkingDirectoryModel(managed, prompt, signal),
+        },
+      )
+      if (!route) return
+      sessionLog.info(`[auto-working-directory] Session ${managed.id}: ${route.action} (${route.reason}${route.via ? ` via ${route.via}` : ''}${route.rule ? `, ${route.rule}` : ''}) from ${route.from}${route.to ? ` to ${route.to}` : ''}`)
+      // Deleted, or the user picked a folder (the root too) while the router ran: nothing to move, or theirs stands
+      if (this.sessions.get(managed.id) !== managed || managed.workingDirectory !== from || managed.workingDirectoryPicks !== picks) return
+      managed.autoRoutedFolder = { route, root, folder: route.target ?? from }
+      if (route.action !== 'route' || !route.target) return
+      this.applyAutoWorkingDirectory(managed, route.target, route)
+    } catch (error) {
+      sessionLog.warn(`[auto-working-directory] Session ${managed.id}: router failed, keeping ${from}:`, error)
+    }
+  }
+
+  /**
+   * The router's small model: one completion on a throwaway agent of the connection the session
+   * will use (as for handoff summaries). It is destroyed as soon as the router stops waiting, and
+   * again once the call settles: a Pi subprocess spawned after the first destroy must not outlive
+   * it. `null` without credentials: never the CLI's own login.
+   */
+  private async askAutoWorkingDirectoryModel(managed: ManagedSession, prompt: string, signal: AbortSignal): Promise<string | null> {
+    const id = `${managed.id}-auto-working-directory`
+    const agent = this.createUtilityAgent(managed.workspace, { id, llmConnection: managed.llmConnection, model: managed.model })
+    const destroyOnAbort = () => agent.destroy()
+    signal.addEventListener('abort', destroyOnAbort, { once: true })
+    try {
+      const { authInjected, authWarning } = await agent.postInit()
+      if (!authInjected) {
+        sessionLog.warn(`[auto-working-directory] Session ${managed.id}: no small model: ${authWarning ?? 'no credentials'}`)
+        return null
+      }
+      if (signal.aborted) return null
+      return await agent.runMiniCompletion(prompt)
+    } finally {
+      signal.removeEventListener('abort', destroyOnAbort)
+      agent.destroy()
+      // A Pi utility agent leaves an empty `.pi-agent` folder under its own session path
+      try {
+        rmSync(getSessionStoragePath(managed.workspace.rootPath, id), { recursive: true, force: true })
+      } catch (error) {
+        sessionLog.warn(`[auto-working-directory] Session ${managed.id}: could not remove ${id}:`, error)
+      }
+    }
+  }
+
+  /**
+   * Move a session that has no agent yet to the folder the router picked: as if the user had
+   * picked it before the first message (sdkCwd follows, caches are dropped, the folder chip
+   * updates), except that later sessions do not start there.
+   */
+  private applyAutoWorkingDirectory(managed: ManagedSession, path: string, route: CwdRoute): void {
+    if (managed.agent || managed.sdkSessionId) return
+    managed.workingDirectory = path
+    managed.sdkCwd = path
+    managed.workingDirectoryOrigin = 'auto'
+    invalidateContextFileCache(path)
+    invalidateSkillsCache()
+    const notice: Message = { id: generateMessageId(), role: 'info', content: describeRoute(route), timestamp: this.monotonic() }
+    managed.messages.push(notice)
+    this.persistSession(managed)
+    sessionLog.info(`[auto-working-directory] Session ${managed.id}: working directory and sdkCwd now ${path}`)
+    this.sendEvent({ type: 'working_directory_changed', sessionId: managed.id, workingDirectory: path }, managed.workspace.id)
+    this.sendEvent({ type: 'info', sessionId: managed.id, message: notice.content, level: 'info', timestamp: notice.timestamp }, managed.workspace.id)
   }
 
   /**
@@ -6874,6 +7204,7 @@ export class SessionManager implements ISessionManager {
     managed.autoRetryPending = undefined
 
     this.sessions.delete(sessionId)
+    this.draftRoutes.drop(sessionId)
 
     // Clean up session metadata in AutomationSystem (prevents memory leak)
     const automationSystem = this.automationSystems.get(workspaceRootPath)
@@ -7369,6 +7700,16 @@ export class SessionManager implements ISessionManager {
     // Acking only here means a caller resolved by the ack never finds the session idle.
     endAdmission()
     onAck?.(userMessage.id, 'started')
+
+    // Auto working directory: the first message may move a session still in the workspace's default
+    // folder to the project it is about, before anything below reads the folder (skill sources,
+    // suggestions, the agent's system prompt and shell).
+    if (this.shouldAutoRouteWorkingDirectory(managed, message, options, { activationResend, authRetry: _isAuthRetry })) {
+      const writtenIn = managed.workingDirectory
+      await this.autoRouteWorkingDirectory(managed, message, attachments)
+      // Relative file mentions were written against the folder the session was in
+      if (writtenIn && managed.workingDirectory !== writtenIn) message = anchorRelativeMentions(message, writtenIn)
+    }
 
     // Pre-enable sources required by invoked skills (Issue #249)
     // This eliminates the two-turn penalty where the agent discovers missing sources at runtime.
@@ -8947,7 +9288,9 @@ export class SessionManager implements ISessionManager {
     // and per-field events stay consistent — not just the on-disk metadata (the split-brain the
     // follow-up review flagged). Each targets only the changed field; persist below captures the mode.
     if (modelChanged) await this.updateSessionModel(sessionId, managed.workspace.id, reconcile!.model!)
-    if (cwdChanged) this.updateWorkingDirectory(sessionId, reconcile!.workingDirectory!)
+    // persistAsDefault: false — promoting a draft is not the user picking a folder in the
+    // chat picker, so it must not become the folder every new session opens in.
+    if (cwdChanged) this.updateWorkingDirectory(sessionId, reconcile!.workingDirectory!, { persistAsDefault: false })
     if (modeChanged) this.setSessionPermissionMode(sessionId, reconcile!.permissionMode!)
 
     this.setMetadataWriteGuard(managed)
@@ -9042,7 +9385,9 @@ export class SessionManager implements ISessionManager {
     // and per-field events stay consistent — not just the on-disk metadata (the split-brain the
     // follow-up review flagged). updateSessionModel emits session_model_changed itself.
     if (modelChanged) await this.updateSessionModel(sessionId, managed.workspace.id, reconcile!.model!)
-    if (cwdChanged) this.updateWorkingDirectory(sessionId, reconcile!.workingDirectory!)
+    // persistAsDefault: false — promoting a draft is not the user picking a folder in the
+    // chat picker, so it must not become the folder every new session opens in.
+    if (cwdChanged) this.updateWorkingDirectory(sessionId, reconcile!.workingDirectory!, { persistAsDefault: false })
     if (modeChanged) this.setSessionPermissionMode(sessionId, reconcile!.permissionMode!)
 
     this.setMetadataWriteGuard(managed)

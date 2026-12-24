@@ -1,0 +1,87 @@
+# Checks the fork the way upstream's Validate checks main, plus the fork's own tests: every test file
+# that the fork's commits add or change (found from the diff against upstream, so a new feature's tests
+# are picked up without editing this file).
+#
+# Runs on pushes to main, on pull requests and by hand. release.yml also calls it on the commit being
+# released, and publishes only if it passes. Upstream's validate.yml is left unchanged.
+
+name: Fork validate
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.10"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+      - name: Upstream validation suite
+        run: bun run validate:ci
+
+      - name: Fork tests
+        run: |
+          git fetch --quiet --no-tags https://github.com/craft-ai-agents/craft-agents-oss.git main
+          base="$(git merge-base FETCH_HEAD HEAD)"
+          mapfile -t tests < <(git diff --name-only --diff-filter=AM "$base" HEAD -- '*.test.ts' '*.test.tsx')
+          if [ ${#tests[@]} -eq 0 ]; then
+            echo "No test files added or changed since upstream."
+            exit 0
+          fi
+          printf '%s\n' "${tests[@]}"
+          # Some upstream tests (e.g. prompts/__tests__/system.test.ts) read config-defaults.json from the
+          # config dir, which the app copies from its bundled resources at launch. The runner has none, so
+          # give the tests a fresh one seeded the same way.
+          export CRAFT_CONFIG_DIR="$RUNNER_TEMP/craft-config"
+          mkdir -p "$CRAFT_CONFIG_DIR"
+          cp apps/electron/resources/config-defaults.json "$CRAFT_CONFIG_DIR/"
+
+          # On Linux, Bun's fs.watch sometimes drops events and then wedges the whole bun process, which
+          # used to hang this job until its 30 minute limit. Run that file in its own process, with a time
+          # limit and up to 3 tries. A real failure fails every try, so the job still goes red.
+          watcher=packages/shared/src/config/__tests__/watcher-custom-dirs.test.ts
+          others=()
+          run_watcher=false
+          for t in "${tests[@]}"; do
+            if [ "$t" = "$watcher" ]; then run_watcher=true; else others+=("$t"); fi
+          done
+
+          # ./ makes bun treat each one as a path, not a name filter
+          if [ ${#others[@]} -gt 0 ]; then
+            bun test "${others[@]/#/./}"
+          fi
+
+          if [ "$run_watcher" = true ]; then
+            for try in 1 2 3; do
+              code=0
+              timeout --kill-after=10s 2m bun test "./$watcher" || code=$?
+              [ "$code" -ne 0 ] || exit 0
+              echo "::warning::$watcher: try $try of 3 failed (exit $code; 124 or 137 means it hung)"
+            done
+            exit 1
+          fi

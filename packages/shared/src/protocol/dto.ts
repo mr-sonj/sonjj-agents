@@ -870,10 +870,58 @@ export interface WorkspaceSettings {
   /** Start new sessions in coding mode */
   codingMode?: boolean
   workingDirectory?: string
+  /** Custom directory path for skills. Undefined = uses {workspaceRoot}/skills/. */
+  skillsDirectory?: string
+  /** Custom directory path for sources. Undefined = uses {workspaceRoot}/sources/. */
+  sourcesDirectory?: string
+  /** More folders to load skills from, as written in the config. */
+  extraSkillDirs?: string[]
+  /** Also load the skills of every project below the working directory (folders holding `.agents/`) */
+  scanProjectSkills?: boolean
+  /** The projects' skill folders found, below the working directory (read-only; only while that is on) */
+  projectSkillDirs?: string[]
   localMcpEnabled?: boolean
   defaultLlmConnection?: string
   enabledSourceSlugs?: string[]
   chatStarters?: Array<{ label: string; prompt: string }>
+  /** Auto working directory switch: a session's first message may pick its project folder */
+  autoWorkingDirectory?: boolean
+  /** Auto working directory: the decision model also reads a new chat's message while it is written (on unless `false`) */
+  autoWorkingDirectorySuggest?: boolean
+  /**
+   * Auto working directory: the folders below the working directory holding an AGENTS.md, as the
+   * model sees them, sent only while the switch is on (read-only)
+   */
+  autoWorkingDirectoryCandidates?: AutoWorkingDirectoryCandidate[]
+}
+
+/** A new chat's message while it is written. */
+export interface FolderDraft {
+  text: string
+  attachments?: { name: string; path?: string; type?: string }[]
+}
+
+/** Auto working directory: where a new chat may work (absolute paths on the server). */
+export interface FolderSuggestions {
+  /** `picked`: the user chose the folder, nothing is asked. */
+  mode: 'auto' | 'picked'
+  root: string
+  /** Where sending the message now would put the chat; `null` when nobody answered. */
+  auto: string | null
+  /** The folders the decision model found likeliest, best first. */
+  likely: string[]
+  /** The folders of the latest chats, newest first. */
+  recent: string[]
+}
+
+/** A folder auto working directory may move a session to: one holding an AGENTS.md below the working directory. */
+export interface AutoWorkingDirectoryCandidate {
+  /** Path below the working directory, with `/` */
+  path: string
+  /** What the model reads about it: `title — description (aliases: …)` from its AGENTS.md frontmatter; empty when it has none */
+  summary: string
+  /** Skills in its `.agents/skills` (folders holding a SKILL.md), or null when it has no such folder */
+  skills: number | null
 }
 
 // ---------------------------------------------------------------------------

@@ -55,8 +55,22 @@ export interface WorkspaceConfig {
     permissionMode?: PermissionMode; // Default permission mode ('safe', 'ask', 'guarded', 'allow-all')
     cyclablePermissionModes?: PermissionMode[]; // Which modes can be cycled with SHIFT+TAB (min 2, default: Explore, Ask, Execute)
     workingDirectory?: string;
+    /** Folder last picked in a session, remembered so the next new session starts there.
+     *  Cleared on reset, which sends new sessions back to {@link workingDirectory}. */
+    lastSessionWorkingDirectory?: string;
     thinkingLevel?: ThinkingLevel; // Default thinking level for new sessions (default: 'medium')
     codingMode?: boolean; // Start new sessions in coding mode (default: off)
+    /** Custom directory path for skills. Undefined = uses {workspaceRoot}/skills/ */
+    skillsDirectory?: string;
+    /** Custom directory path for sources. Undefined = uses {workspaceRoot}/sources/ */
+    sourcesDirectory?: string;
+    /** More folders to load skills from. Relative = from {workspaceRoot} */
+    extraSkillDirs?: string[];
+    /**
+     * Also load the skills of every project below `workingDirectory`: the `.agents/skills` folder
+     * of each folder there holding `.agents/` (not the working directory's own). Only `true` is on.
+     */
+    scanProjectSkills?: boolean;
     colorTheme?: string; // Color theme override for this workspace (preset ID). Undefined = inherit from app default.
   };
 
@@ -73,6 +87,20 @@ export interface WorkspaceConfig {
    * Capped at 3 chips.
    */
   chatStarters?: ChatStarter[];
+
+  /**
+   * Auto working directory: a new session's first message may move the session to the project
+   * folder it is about (only `true` is on): a folder below `defaults.workingDirectory` holding
+   * `.agents/`, whose AGENTS.md frontmatter has a `description`. Guide for agents:
+   * `docs/auto-working-directory.md`.
+   */
+  autoWorkingDirectory?: boolean;
+
+  /**
+   * With `autoWorkingDirectory` and the decision model on: a new chat's message is sent to that model
+   * while it is written, to show where the chat would go. On unless `false`.
+   */
+  autoWorkingDirectorySuggest?: boolean;
 
   createdAt: number;
   updatedAt: number;

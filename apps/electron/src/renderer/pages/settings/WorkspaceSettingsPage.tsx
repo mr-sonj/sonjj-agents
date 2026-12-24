@@ -6,7 +6,9 @@
  * Settings:
  * - Identity (Name, Icon)
  * - Permissions (Default mode, Mode cycling)
- * - Advanced (Working directory, Local MCP servers)
+ * - Advanced (Working directory, custom directories, Local MCP servers)
+ * - Project skills (the skills of the folders below the working directory)
+ * - Extra skill folders
  *
  * Note: AI settings (model, thinking, connection) have been moved to AiSettingsPage.
  */
@@ -22,6 +24,7 @@ import { cn } from '@/lib/utils'
 import { routes } from '@/lib/navigate'
 import { Spinner } from '@craft-agent/ui'
 import { RenameDialog } from '@/components/ui/rename-dialog'
+import { AutoWorkingDirectoryFolders } from './AutoWorkingDirectoryFolders'
 import type { PermissionMode, WorkspaceSettings, LoadedSource } from '../../../shared/types'
 import { useDirectoryPicker } from '@/hooks/useDirectoryPicker'
 import { useAvailablePermissionModes } from '@/hooks/useAvailablePermissionModes'
@@ -30,6 +33,8 @@ import { PERMISSION_MODE_CONFIG, PERMISSION_MODE_ORDER } from '@craft-agent/shar
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import { SourceAvatar } from '@/components/ui/source-avatar'
 import { toast } from 'sonner'
+import { ExtraSkillFolders } from './ExtraSkillFolders'
+import { ChevronRight } from 'lucide-react'
 
 import {
   SettingsPage,
@@ -66,6 +71,12 @@ export default function WorkspaceSettingsPage() {
   const [isUploadingIcon, setIsUploadingIcon] = useState(false)
   const [permissionMode, setPermissionMode] = useState<PermissionMode>('ask')
   const [workingDirectory, setWorkingDirectory] = useState('')
+  const [skillsDirectory, setSkillsDirectory] = useState('')
+  const [sourcesDirectory, setSourcesDirectory] = useState('')
+  const [extraSkillDirs, setExtraSkillDirs] = useState<string[]>([])
+  const [scanProjectSkills, setScanProjectSkills] = useState(false)
+  const [projectSkillDirs, setProjectSkillDirs] = useState<string[]>([])
+  const [showProjectSkillDirs, setShowProjectSkillDirs] = useState(false)
   const [localMcpEnabled, setLocalMcpEnabled] = useState(true)
   const [codingModeDefault, setCodingModeDefault] = useState(false)
   const [isLoadingWorkspace, setIsLoadingWorkspace] = useState(true)
@@ -97,6 +108,11 @@ export default function WorkspaceSettingsPage() {
           setWsNameEditing(settings.name || '')
           setPermissionMode(settings.permissionMode || 'ask')
           setWorkingDirectory(settings.workingDirectory || '')
+          setSkillsDirectory(settings.skillsDirectory || '')
+          setSourcesDirectory(settings.sourcesDirectory || '')
+          setExtraSkillDirs(settings.extraSkillDirs ?? [])
+          setScanProjectSkills(settings.scanProjectSkills === true)
+          setProjectSkillDirs(settings.projectSkillDirs ?? [])
           setLocalMcpEnabled(settings.localMcpEnabled ?? true)
           setCodingModeDefault(settings.codingMode === true)
           // Load cyclable permission modes from workspace settings
@@ -288,6 +304,75 @@ export default function WorkspaceSettingsPage() {
     },
     [updateWorkspaceSetting]
   )
+
+  const handleSkillsDirectorySelected = useCallback(async (selectedPath: string) => {
+    const saved = await updateWorkspaceSetting('skillsDirectory', selectedPath)
+    if (saved) {
+      setSkillsDirectory(selectedPath)
+    }
+  }, [updateWorkspaceSetting])
+
+  const {
+    pickDirectory: handleChangeSkillsDirectory,
+    showServerBrowser: showSkillsBrowser,
+    serverBrowserMode: skillsBrowserMode,
+    cancelServerBrowser: cancelSkillsBrowser,
+    confirmServerBrowser: confirmSkillsBrowser,
+  } = useDirectoryPicker(handleSkillsDirectorySelected)
+
+  const handleClearSkillsDirectory = useCallback(async () => {
+    if (!window.electronAPI) return
+
+    const saved = await updateWorkspaceSetting('skillsDirectory', undefined)
+    if (saved) {
+      setSkillsDirectory('')
+    }
+  }, [updateWorkspaceSetting])
+
+  const handleSourcesDirectorySelected = useCallback(async (selectedPath: string) => {
+    const saved = await updateWorkspaceSetting('sourcesDirectory', selectedPath)
+    if (saved) {
+      setSourcesDirectory(selectedPath)
+    }
+  }, [updateWorkspaceSetting])
+
+  const {
+    pickDirectory: handleChangeSourcesDirectory,
+    showServerBrowser: showSourcesBrowser,
+    serverBrowserMode: sourcesBrowserMode,
+    cancelServerBrowser: cancelSourcesBrowser,
+    confirmServerBrowser: confirmSourcesBrowser,
+  } = useDirectoryPicker(handleSourcesDirectorySelected)
+
+  const handleClearSourcesDirectory = useCallback(async () => {
+    if (!window.electronAPI) return
+
+    const saved = await updateWorkspaceSetting('sourcesDirectory', undefined)
+    if (saved) {
+      setSourcesDirectory('')
+    }
+  }, [updateWorkspaceSetting])
+
+  // The server cleans up the list, so read back what it saved (null: not saved)
+  const handleSaveExtraSkillDirs = useCallback(async (dirs: string[]) => {
+    if (!activeWorkspaceId || !(await updateWorkspaceSetting('extraSkillDirs', dirs))) return null
+    const settings = await window.electronAPI.getWorkspaceSettings(activeWorkspaceId)
+    if (!settings) return null
+    const saved = settings.extraSkillDirs ?? []
+    setExtraSkillDirs(saved)
+    return saved
+  }, [activeWorkspaceId, updateWorkspaceSetting])
+
+  // The server finds the projects' skill folders; read back the ones it found
+  const handleScanProjectSkillsChange = useCallback(async (checked: boolean) => {
+    setScanProjectSkills(checked)
+    if (!activeWorkspaceId || !(await updateWorkspaceSetting('scanProjectSkills', checked))) {
+      setScanProjectSkills(!checked)
+      return
+    }
+    const settings = await window.electronAPI.getWorkspaceSettings(activeWorkspaceId)
+    setProjectSkillDirs(settings?.projectSkillDirs ?? [])
+  }, [activeWorkspaceId, updateWorkspaceSetting])
 
   const handleLocalMcpEnabledChange = useCallback(
     async (enabled: boolean) => {
@@ -538,6 +623,38 @@ export default function WorkspaceSettingsPage() {
               </div>
             }
           />
+          <SettingsRow
+            label={t('settings.workspace.skillsDirectory')}
+            description={skillsDirectory || `${t('common.default')} (workspace/skills/)`}
+            action={
+              <div className="flex items-center gap-2">
+                {skillsDirectory && (
+                  <Button variant="ghost" size="md" onClick={handleClearSkillsDirectory}>
+                    {t('common.clear')}
+                  </Button>
+                )}
+                <Button variant="secondary" size="md" onClick={handleChangeSkillsDirectory}>
+                  {t('common.change')}
+                </Button>
+              </div>
+            }
+          />
+          <SettingsRow
+            label={t('settings.workspace.sourcesDirectory')}
+            description={sourcesDirectory || `${t('common.default')} (workspace/sources/)`}
+            action={
+              <div className="flex items-center gap-2">
+                {sourcesDirectory && (
+                  <Button variant="ghost" size="md" onClick={handleClearSourcesDirectory}>
+                    {t('common.clear')}
+                  </Button>
+                )}
+                <Button variant="secondary" size="md" onClick={handleChangeSourcesDirectory}>
+                  {t('common.change')}
+                </Button>
+              </div>
+            }
+          />
           <SettingsToggle
             label={t("settings.workspace.codingModeDefault")}
             description={t("settings.workspace.codingModeDefaultDesc")}
@@ -553,12 +670,70 @@ export default function WorkspaceSettingsPage() {
         </SettingsCard>
       </SettingsSection>
 
+      {/* Auto working directory, right below Advanced where the working directory is set */}
+      <AutoWorkingDirectoryFolders key={activeWorkspaceId} workspaceId={activeWorkspaceId} />
+
       <ServerDirectoryBrowser
         open={showWdBrowser}
         mode={wdBrowserMode}
         onSelect={confirmWdBrowser}
         onCancel={cancelWdBrowser}
         initialPath={workingDirectory || undefined}
+      />
+
+      {/* Project skills and extra skill folders, after the working directory picker (a dialog: it takes no room on the page) */}
+      <SettingsSection
+        title={t('settings.workspace.projectSkills')}
+        description={t('settings.workspace.projectSkillsDesc')}
+      >
+        <SettingsCard>
+          <SettingsToggle
+            label={t('settings.workspace.scanProjectSkills')}
+            description={t('settings.workspace.scanProjectSkillsDesc')}
+            checked={scanProjectSkills}
+            onCheckedChange={checked => { void handleScanProjectSkillsChange(checked) }}
+          />
+          {scanProjectSkills && projectSkillDirs.length > 0 && (
+            <SettingsRow
+              label={t('settings.workspace.projectSkillsFound', { count: projectSkillDirs.length })}
+              description={t('settings.workspace.projectSkillsFoundNote')}
+              onClick={() => setShowProjectSkillDirs(open => !open)}
+            >
+              <ChevronRight aria-hidden className={cn('h-4 w-4 text-tertiary transition-transform', showProjectSkillDirs && 'rotate-90')} />
+            </SettingsRow>
+          )}
+          {scanProjectSkills && showProjectSkillDirs && projectSkillDirs.map(dir => (
+            <SettingsRow key={dir} label={<span className="font-mono text-tertiary">{dir}</span>} />
+          ))}
+        </SettingsCard>
+        {scanProjectSkills && (!workingDirectory || projectSkillDirs.length === 0) && (
+          <p className="text-label-sm text-tertiary">
+            {workingDirectory ? t('settings.workspace.scanProjectSkillsNone') : t('settings.workspace.scanProjectSkillsNoRoot')}
+          </p>
+        )}
+      </SettingsSection>
+
+      <SettingsSection
+        title={t('settings.workspace.extraSkillFolders')}
+        description={t('settings.workspace.extraSkillFoldersDesc')}
+      >
+        {/* Keyed so unsaved rows do not carry over to another workspace */}
+        <ExtraSkillFolders key={activeWorkspaceId} dirs={extraSkillDirs} onSave={handleSaveExtraSkillDirs} />
+      </SettingsSection>
+
+      <ServerDirectoryBrowser
+        open={showSkillsBrowser}
+        mode={skillsBrowserMode}
+        onSelect={confirmSkillsBrowser}
+        onCancel={cancelSkillsBrowser}
+        initialPath={skillsDirectory || undefined}
+      />
+      <ServerDirectoryBrowser
+        open={showSourcesBrowser}
+        mode={sourcesBrowserMode}
+        onSelect={confirmSourcesBrowser}
+        onCancel={cancelSourcesBrowser}
+        initialPath={sourcesDirectory || undefined}
       />
     </SettingsPage>
   )

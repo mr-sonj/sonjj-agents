@@ -23,6 +23,7 @@ export const CHANNEL_MAP = {
   markAllSessionsRead: invoke(RPC_CHANNELS.sessions.MARK_ALL_READ),
   getSessionMessages: invoke(RPC_CHANNELS.sessions.GET_MESSAGES),
   getSessionMetadata: invoke(RPC_CHANNELS.sessions.GET_METADATA),
+  suggestFolders: invoke(RPC_CHANNELS.sessions.SUGGEST_FOLDERS),
   createSession: invoke(RPC_CHANNELS.sessions.CREATE),
   deleteSession: invoke(RPC_CHANNELS.sessions.DELETE),
   sendMessage: invoke(RPC_CHANNELS.sessions.SEND_MESSAGE),

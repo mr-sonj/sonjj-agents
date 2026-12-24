@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Check, X, Search } from 'lucide-react'
+import { Check, X, Search, Sparkles } from 'lucide-react'
 
 import { Icon_Home, Icon_Folder } from '@craft-agent/ui'
 import {
@@ -22,6 +22,8 @@ export interface CompactWorkingDirectorySelectorProps {
   sessionFolderPath?: string
   isEmptySession?: boolean
   workspaceId?: string
+  /** Where auto working directory would put this new chat now: shown instead of the folder it is in. */
+  autoFolder?: string
 }
 
 /**
@@ -41,6 +43,7 @@ export function CompactWorkingDirectorySelector({
   sessionFolderPath,
   isEmptySession = false,
   workspaceId,
+  autoFolder,
 }: CompactWorkingDirectorySelectorProps) {
   const { t } = useTranslation()
   const [open, setOpen] = React.useState(false)
@@ -86,20 +89,20 @@ export function CompactWorkingDirectorySelector({
     ))
   }, [sortedRecent, filter])
 
-  const displayFolderName = folderName ?? t('chat.chooseWorkingDirectory')
+  const displayFolderName = autoFolder ? t('chat.folderAuto', { folder: getPathBasename(autoFolder) }) : folderName ?? t('chat.chooseWorkingDirectory')
 
   return (
     <>
       <FreeFormInputContextBadge
-        icon={<Icon_Home className="h-4 w-4" />}
+        icon={autoFolder ? <Sparkles className="h-4 w-4" /> : <Icon_Home className="h-4 w-4" />}
         label={displayFolderName}
         isExpanded={isEmptySession}
-        hasSelection={hasFolder}
+        hasSelection={hasFolder || !!autoFolder}
         showChevron={true}
         isOpen={open}
         onClick={() => setOpen((prev) => !prev)}
         tooltip={
-          hasFolder ? (
+          autoFolder ? t('chat.folderAutoHint') : hasFolder ? (
             <span className="flex flex-col gap-0.5">
               <span className="font-medium">{t('chat.workingDirectory')}</span>
               <span className="text-xs opacity-70">{formatPath(workingDirectory, homeDir)}</span>

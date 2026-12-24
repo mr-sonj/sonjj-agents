@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
-import { dirname } from 'path'
+import { dirname, join, relative } from 'path'
 import { RPC_CHANNELS } from '@craft-agent/shared/protocol'
 import { getPreferencesPath, getSessionDraft, setSessionDraft, deleteSessionDraft, getAllSessionDrafts, getWorkspaceByNameOrId, getDefaultThinkingLevel, setDefaultThinkingLevel } from '@craft-agent/shared/config'
 import { isValidThinkingLevel, normalizeThinkingLevel, THINKING_LEVEL_IDS } from '@craft-agent/shared/agent/thinking-levels'
@@ -7,9 +7,10 @@ import { isValidThinkingLevel, normalizeThinkingLevel, THINKING_LEVEL_IDS } from
 const VALID_THINKING_LEVELS_LIST = THINKING_LEVEL_IDS.map(id => `'${id}'`).join(', ')
 import { getWorkspaceOrThrow } from '@craft-agent/server-core/handlers'
 import type { RpcServer } from '@craft-agent/server-core/transport'
+import type { WorkspaceSettings } from '@craft-agent/shared/protocol'
 import type { HandlerDeps } from '../handler-deps'
 import { requestClientOpenFileDialog } from '@craft-agent/server-core/transport'
-import { isValidWorkingDirectory } from '../../utils/path-validation'
+import { isValidWorkingDirectory, isValidDirectorySetting, savedExtraSkillDirs, validateExtraSkillDirs } from '../../utils/path-validation'
 
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.workspace.SETTINGS_GET,
@@ -137,8 +138,10 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
     }
 
     // Load workspace config
-    const { loadWorkspaceConfig } = await import('@craft-agent/shared/workspaces')
+    const { loadWorkspaceConfig, getWorkspaceSkillsPath, getWorkspaceSourcesPath, findProjectSkillsPaths } = await import('@craft-agent/shared/workspaces')
     const config = loadWorkspaceConfig(workspace.rootPath)
+    // Looked for again each time the page loads, so new projects show up
+    const scanRoot = config?.defaults?.scanProjectSkills === true ? config.defaults.workingDirectory : undefined
 
     return {
       name: config?.name,
@@ -148,22 +151,35 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
       thinkingLevel: normalizeThinkingLevel(config?.defaults?.thinkingLevel),
       codingMode: config?.defaults?.codingMode === true,
       workingDirectory: config?.defaults?.workingDirectory,
+      skillsDirectory: config?.defaults?.skillsDirectory ? getWorkspaceSkillsPath(workspace.rootPath) : undefined,
+      sourcesDirectory: config?.defaults?.sourcesDirectory ? getWorkspaceSourcesPath(workspace.rootPath) : undefined,
+      extraSkillDirs: savedExtraSkillDirs(config?.defaults?.extraSkillDirs),
+      scanProjectSkills: config?.defaults?.scanProjectSkills === true,
+      projectSkillDirs: scanRoot ? findProjectSkillsPaths(scanRoot).map(dir => relative(scanRoot, dir)) : undefined,
       localMcpEnabled: config?.localMcpServers?.enabled ?? true,
       defaultLlmConnection: config?.defaults?.defaultLlmConnection,
       enabledSourceSlugs: config?.defaults?.enabledSourceSlugs ?? [],
       chatStarters: config?.chatStarters ?? [],
+      // Only a stored `true` is on (a hand-written "true" is not)
+      autoWorkingDirectory: config?.autoWorkingDirectory === true,
+      autoWorkingDirectorySuggest: config?.autoWorkingDirectorySuggest !== false,
+      ...(await readAutoWorkingDirectoryCandidates(config)),
     }
   })
 
   // Update a workspace setting
   server.handle(RPC_CHANNELS.workspace.SETTINGS_UPDATE, async (_ctx, workspaceId: string, key: string, value: unknown) => {
+    if (key === 'autoWorkingDirectory' || key === 'autoWorkingDirectorySuggest') return saveAutoWorkingDirectorySwitch(workspaceId, key, value, deps)
     const workspace = getWorkspaceOrThrow(workspaceId)
-    const normalizedValue = key === 'workingDirectory' && typeof value === 'string'
+    const isDirectoryKey = key === 'skillsDirectory' || key === 'sourcesDirectory'
+    const trimmedValue = (key === 'workingDirectory' || isDirectoryKey) && typeof value === 'string'
       ? value.trim()
       : value
+    // An empty custom skills/sources folder means "use the default"
+    const normalizedValue = isDirectoryKey && (trimmedValue === '' || trimmedValue === null) ? undefined : trimmedValue
 
     // Validate key is a known workspace setting
-    const validKeys = ['name', 'model', 'enabledSourceSlugs', 'permissionMode', 'cyclablePermissionModes', 'thinkingLevel', 'codingMode', 'workingDirectory', 'localMcpEnabled', 'defaultLlmConnection', 'chatStarters']
+    const validKeys = ['name', 'model', 'enabledSourceSlugs', 'permissionMode', 'cyclablePermissionModes', 'thinkingLevel', 'codingMode', 'workingDirectory', 'skillsDirectory', 'sourcesDirectory', 'extraSkillDirs', 'scanProjectSkills', 'localMcpEnabled', 'defaultLlmConnection', 'chatStarters']
     if (!validKeys.includes(key)) {
       throw new Error(`Invalid workspace setting key: ${key}. Valid keys: ${validKeys.join(', ')}`)
     }
@@ -183,7 +199,19 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
       }
     }
 
-    const { loadWorkspaceConfig, saveWorkspaceConfig } = await import('@craft-agent/shared/workspaces')
+    const { loadWorkspaceConfig, saveWorkspaceConfig, getWorkspaceSkillsPath, getWorkspaceSourcesPath } = await import('@craft-agent/shared/workspaces')
+
+    // Checked when clearing too: the default folder may be the one the other setting uses
+    if (isDirectoryKey) {
+      const [defaultDirectory, otherDirectory] = key === 'skillsDirectory'
+        ? [join(workspace.rootPath, 'skills'), getWorkspaceSourcesPath(workspace.rootPath)]
+        : [join(workspace.rootPath, 'sources'), getWorkspaceSkillsPath(workspace.rootPath)]
+      const path = normalizedValue === undefined ? undefined : String(normalizedValue)
+      const validation = isValidDirectorySetting(path, defaultDirectory, workspace.rootPath, otherDirectory)
+      if (!validation.valid) {
+        throw new Error(validation.reason!)
+      }
+    }
     const config = loadWorkspaceConfig(workspace.rootPath)
     if (!config) {
       throw new Error(`Failed to load workspace config: ${workspaceId}`)
@@ -204,14 +232,38 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
     } else if (key === 'chatStarters') {
       // Top-level field, not in defaults
       config.chatStarters = (normalizedValue as Array<{ label: string; prompt: string }> | undefined) ?? []
+    } else if (key === 'extraSkillDirs') {
+      // Entries already saved are kept even if their folder is gone; new ones must match a folder
+      const validation = validateExtraSkillDirs(value, workspace.rootPath, savedExtraSkillDirs(config.defaults?.extraSkillDirs))
+      if (!validation.valid) {
+        throw new Error(validation.reason!)
+      }
+      config.defaults = { ...config.defaults, extraSkillDirs: validation.dirs }
+    } else if (key === 'scanProjectSkills') {
+      if (typeof value !== 'boolean') throw new Error('scanProjectSkills must be true or false')
+      // Stored as `true`, removed when off
+      const { scanProjectSkills: _off, ...rest } = config.defaults ?? {}
+      config.defaults = value ? { ...rest, scanProjectSkills: true } : rest
     } else {
       // Update the setting in defaults
       config.defaults = config.defaults || {}
       ;(config.defaults as Record<string, unknown>)[key] = normalizedValue
+      // Pointing the workspace at a different project folder retires the folder remembered
+      // from earlier sessions — otherwise new sessions would keep opening the old one and
+      // changing the setting would look like it did nothing.
+      if (key === 'workingDirectory') {
+        delete config.defaults.lastSessionWorkingDirectory
+      }
     }
 
     // Save the config
     saveWorkspaceConfig(workspace.rootPath, config)
+
+    // Re-point the config watcher now so the skills/sources lists update right away
+    if (isDirectoryKey || key === 'extraSkillDirs' || key === 'scanProjectSkills' || key === 'workingDirectory') {
+      deps.sessionManager.refreshWorkspaceDirectoryPaths(workspace.rootPath)
+    }
+
     deps.platform.logger.info(`Workspace setting updated: ${key} = ${JSON.stringify(normalizedValue)}`)
   })
 
@@ -410,4 +462,37 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
     const { getNetworkProxySettings } = await import('@craft-agent/shared/config/storage')
     return getNetworkProxySettings()
   })
+}
+
+/**
+ * The folders auto working directory may move a session to (those holding an AGENTS.md below the
+ * working directory), as the model sees them, for the settings page: only while the switch is on,
+ * since finding them reads the folders.
+ */
+async function readAutoWorkingDirectoryCandidates(config: { autoWorkingDirectory?: unknown; defaults?: { workingDirectory?: string } } | null | undefined) {
+  const root = config?.defaults?.workingDirectory
+  if (config?.autoWorkingDirectory !== true || !root) return {}
+  const { describeFoundFolder, findAgentsFolders, folderCandidates } = await import('../../decisions/cwd-router')
+  // Looked for again each time the page loads, so new folders show up
+  const folders = findAgentsFolders(root, { fresh: true })
+  // Only those the router offers (it leaves out reserved names and keeps at most MAX_CANDIDATES)
+  const offered = new Set(folderCandidates(folders).map(candidate => candidate.key))
+  return {
+    autoWorkingDirectoryCandidates: folders
+      .filter(folder => offered.has(folder.key))
+      .map(folder => ({ path: folder.key, summary: describeFoundFolder(folder), skills: folder.skills })),
+  }
+}
+
+/** An auto working directory switch (top-level in config.json): stored only when it is not the default (off; suggestions: on). */
+async function saveAutoWorkingDirectorySwitch(workspaceId: string, key: 'autoWorkingDirectory' | 'autoWorkingDirectorySuggest', value: unknown, deps: HandlerDeps): Promise<void> {
+  if (typeof value !== 'boolean') throw new Error(`${key} must be true or false`)
+  const workspace = getWorkspaceOrThrow(workspaceId)
+  const { loadWorkspaceConfig, saveWorkspaceConfig } = await import('@craft-agent/shared/workspaces')
+  const config = loadWorkspaceConfig(workspace.rootPath)
+  if (!config) throw new Error(`Failed to load workspace config: ${workspaceId}`)
+  if (value === (key === 'autoWorkingDirectorySuggest')) delete config[key]
+  else config[key] = value
+  saveWorkspaceConfig(workspace.rootPath, config)
+  deps.platform.logger.info(`Workspace setting updated: ${key} (${value ? 'on' : 'off'})`)
 }

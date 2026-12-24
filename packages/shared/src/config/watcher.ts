@@ -16,14 +16,15 @@
  *   - permissions.json
  */
 
-import { watch, existsSync, readdirSync, statSync, readFileSync, mkdirSync } from 'fs';
-import { join, dirname, basename, relative } from 'path';
+import { existsSync, readdirSync, statSync, readFileSync, mkdirSync, realpathSync } from 'fs';
+import { watch } from '../sonjj/fs-watch/index.ts';
+import { join, dirname, basename, relative, resolve, isAbsolute, sep } from 'path';
 import { platform } from 'os';
 import type { FSWatcher } from 'fs';
 import { CONFIG_DIR } from './paths.ts';
 import { debug } from '../utils/debug.ts';
 import { expandPath } from '../utils/paths.ts';
-import { readJsonFileSync } from '../utils/files.ts';
+import { readJsonFileSync, isDirectorySafe } from '../utils/files.ts';
 import { perf } from '../utils/perf.ts';
 import { loadStoredConfig, type StoredConfig } from './storage.ts';
 import {
@@ -41,7 +42,7 @@ import {
   downloadSourceIcon,
 } from '../sources/storage.ts';
 import { permissionsConfigCache, getAppPermissionsDir } from '../agent/permissions-config.ts';
-import { getWorkspacePath, getWorkspaceSourcesPath, getWorkspaceSkillsPath } from '../workspaces/storage.ts';
+import { getWorkspacePath, getWorkspaceSourcesPath, getWorkspaceSkillsPath, getWorkspaceExtraSkillsPaths } from '../workspaces/storage.ts';
 import type { LoadedSkill } from '../skills/types.ts';
 import { loadWorkspacePages } from '../pages/storage.ts';
 import { loadPageGroups, PAGE_GROUPS_FILENAME } from '../pages/group-storage.ts';
@@ -74,6 +75,20 @@ export function _getActiveWatchers(): ReadonlyMap<string, string> {
   return activeWatchers;
 }
 
+/** True if `path` is `dir` or lies inside it */
+function isWithin(path: string, dir: string): boolean {
+  const rel = relative(dir, path);
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
+}
+
+function realpathOrSelf(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    return path;
+  }
+}
+
 // ============================================================
 // Constants
 // ============================================================
@@ -83,6 +98,10 @@ const PREFERENCES_FILE = join(CONFIG_DIR, 'preferences.json');
 
 // Debounce delay in milliseconds
 const DEBOUNCE_MS = 100;
+
+// Prefix of the extra skill folders' watchers (`extra-skills:0` for the first folder). It names
+// no workspace folder, so handleWorkspaceFileChange ignores their events.
+const EXTRA_SKILLS_PREFIX = 'extra-skills:';
 
 // Longer debounce for session metadata on Windows where fs.watch() fires
 // aggressively for atomic writes (unlink + rename = 2+ events)
@@ -225,6 +244,19 @@ export class ConfigWatcher {
   private knownSkills: Set<string> = new Set();
   private knownThemes: Set<string> = new Set();
 
+  // A custom sources/skills folder or symlinked source/skill folder is reported under the
+  // prefix it stands for ('skills', 'skills/my-skill'). A folder no watcher covers gets its
+  // own; one inside a watched tree is not watched twice. Whichever watcher reports a change,
+  // it is resolved to the real file and repeated under every prefix whose folder holds it:
+  // on Linux a folder reached through several paths (a symlink the workspace watcher
+  // follows, two links to one target) reports under just one of them.
+  private extraWatchers: Map<string, { dir: string; watcher: FSWatcher }> = new Map();
+  private aliases: Array<{ prefix: string; dir: string }> = [];
+  // workspaceDir with symlinks resolved, as the folders above are
+  private realWorkspaceDir: string;
+  // 'sources'/'skills' while that setting points away from the default folder in the workspace
+  private movedDefaults: Set<string> = new Set();
+
   // Track LLM connections for change detection (JSON string for deep comparison)
   private lastLlmConnectionsHash: string = '';
 
@@ -232,6 +264,11 @@ export class ConfigWatcher {
   private workspaceDir: string;
   private sourcesDir: string;
   private skillsDir: string;
+  // Existing folders listed in extraSkillDirs, in order; read again on refresh
+  private extraSkillsDirs: string[];
+  // Those folders with symlinks resolved, but not one that contains the workspace: a change in
+  // any of them reloads the skills list
+  private realExtraSkillsDirs: string[] = [];
 
   constructor(workspaceIdOrPath: string, callbacks: ConfigWatcherCallbacks) {
     this.callbacks = callbacks;
@@ -248,6 +285,8 @@ export class ConfigWatcher {
     }
     this.sourcesDir = getWorkspaceSourcesPath(this.workspaceDir);
     this.skillsDir = getWorkspaceSkillsPath(this.workspaceDir);
+    this.realWorkspaceDir = this.workspaceDir;
+    this.extraSkillsDirs = getWorkspaceExtraSkillsPaths(this.workspaceDir);
   }
 
   /**
@@ -307,6 +346,10 @@ export class ConfigWatcher {
     this.scanSkills();
     span.mark('scanSkills');
 
+    // Custom sources/skills folders and symlinked entries (after the scans create the folders)
+    this.syncExtraWatchers();
+    span.mark('syncExtraWatchers');
+
     this.scanAppThemes();
     span.mark('scanAppThemes');
 
@@ -339,7 +382,7 @@ export class ConfigWatcher {
    */
   notifyFileChange(relativePath: string): void {
     if (!this.isRunning) return;
-    this.handleWorkspaceFileChange(relativePath, 'change');
+    this.handleChangeEverywhere(relativePath, this.toRealPath(relativePath), 'change');
   }
 
   /**
@@ -364,6 +407,14 @@ export class ConfigWatcher {
       watcher.close();
     }
     this.watchers = [];
+
+    for (const { watcher } of this.extraWatchers.values()) {
+      watcher.close();
+    }
+    this.extraWatchers.clear();
+    this.aliases = [];
+    this.movedDefaults.clear();
+    this.realExtraSkillsDirs = [];
 
     this.knownSources.clear();
     this.knownSkills.clear();
@@ -413,7 +464,13 @@ export class ConfigWatcher {
 
         // Normalize path separators
         const normalizedPath = filename.replace(/\\/g, '/');
-        this.handleWorkspaceFileChange(normalizedPath, eventType);
+        // The workspace watcher still sees a default folder the setting moved away
+        // from; that change only counts for a prefix whose folder lies inside it.
+        if (this.movedDefaults.has(normalizedPath.split('/', 1)[0]!)) {
+          this.handleChangeEverywhere(null, join(this.realWorkspaceDir, normalizedPath), eventType);
+        } else {
+          this.handleChangeEverywhere(normalizedPath, this.toRealPath(normalizedPath), eventType);
+        }
       });
 
       this.watchers.push(watcher);
@@ -423,11 +480,203 @@ export class ConfigWatcher {
     }
   }
 
+  // ============================================================
+  // Custom Directory and Symlink Watchers
+  // ============================================================
+
+  /**
+   * Watch `dir` recursively and route its events through handleWorkspaceFileChange as if
+   * they happened under `prefix` (an event for `SKILL.md` under prefix `skills/foo` is
+   * handled as `skills/foo/SKILL.md`).
+   */
+  private watchExtraDir(prefix: string, dir: string): void {
+    this.unwatchExtraDir(prefix);
+    try {
+      const watcher = watch(dir, { recursive: true }, (eventType, filename) => {
+        if (!filename) return;
+        const path = `${prefix}/${filename.replace(/\\/g, '/')}`;
+        this.handleChangeEverywhere(path, this.toRealPath(path), eventType);
+      });
+      this.extraWatchers.set(prefix, { dir, watcher });
+      debug('[ConfigWatcher] Watching', dir, 'as', prefix);
+    } catch (error) {
+      debug('[ConfigWatcher] Error watching', dir, error);
+    }
+  }
+
+  private unwatchExtraDir(prefix: string): void {
+    this.extraWatchers.get(prefix)?.watcher.close();
+    this.extraWatchers.delete(prefix);
+  }
+
+  /**
+   * The real file a workspace-relative path names, going through the custom folder or
+   * symlinked entry its longest matching prefix stands for (`skills/foo/SKILL.md` under a
+   * link `skills/foo` → `<target>/SKILL.md`).
+   */
+  private toRealPath(path: string): string {
+    let best: { prefix: string; dir: string } | undefined;
+    for (const alias of this.aliases) {
+      if ((path === alias.prefix || path.startsWith(`${alias.prefix}/`)) &&
+          (!best || alias.prefix.length > best.prefix.length)) {
+        best = alias;
+      }
+    }
+    return best
+      ? join(best.dir, path.slice(best.prefix.length))
+      : join(this.realWorkspaceDir, path);
+  }
+
+  /**
+   * Handle a change reported as `path` (null: a path no prefix stands for) and repeat it
+   * under the workspace and every prefix whose folder holds `realPath`.
+   */
+  private handleChangeEverywhere(path: string | null, realPath: string, eventType: string): void {
+    if (path) this.handleWorkspaceFileChange(path, eventType);
+
+    if (this.realExtraSkillsDirs.some(dir => isWithin(realPath, dir))) {
+      this.debounce('extra-skills', () => this.reloadSkillsList());
+    }
+
+    // '' = the workspace itself (an event under a link `skills/foo` → `skills/bar` also reloads `bar`)
+    for (const { prefix, dir } of [{ prefix: '', dir: this.realWorkspaceDir }, ...this.aliases]) {
+      if (!isWithin(realPath, dir)) continue;
+      const rest = relative(dir, realPath).split(sep).join('/');
+      // Not the default folder the setting moved away from
+      if (!prefix && this.movedDefaults.has(rest.split('/', 1)[0]!)) continue;
+      const alias = prefix && rest ? `${prefix}/${rest}` : prefix || rest;
+      if (alias && alias !== path) this.handleWorkspaceFileChange(alias, eventType);
+    }
+  }
+
+  /**
+   * Bring the extra watchers and aliases in line with the folders on disk: the sources and
+   * skills folders unless they are the defaults in the workspace, every symlinked
+   * source/skill folder, whose contents fs.watch on macOS and Windows does not report
+   * through the link, and the extra skill folders. All are placed together because one can
+   * sit inside a tree another watches.
+   */
+  private syncExtraWatchers(): void {
+    const workspace = realpathOrSelf(this.workspaceDir);
+    const candidates: Array<{ prefix: string; target: string }> = [];
+    const movedDefaults = new Set<string>();
+
+    for (const [kind, dir] of [['sources', this.sourcesDir], ['skills', this.skillsDir]] as const) {
+      // Compare real folders: the setting can name the default one another way
+      // (a trailing slash, the workspace opened through a symlink)
+      if (realpathOrSelf(resolve(dir)) !== realpathOrSelf(join(this.workspaceDir, kind))) {
+        movedDefaults.add(kind);
+        if (existsSync(dir)) candidates.push({ prefix: kind, target: realpathOrSelf(dir) });
+      }
+      try {
+        for (const entry of readdirSync(dir, { withFileTypes: true })) {
+          if (!entry.isSymbolicLink()) continue;
+          try {
+            const target = realpathSync(join(dir, entry.name));
+            if (statSync(target).isDirectory()) candidates.push({ prefix: `${kind}/${entry.name}`, target });
+          } catch {
+            // Broken link
+          }
+        }
+      } catch {
+        // Folder missing or unreadable
+      }
+    }
+
+    this.extraSkillsDirs.forEach((dir, i) => {
+      candidates.push({ prefix: `${EXTRA_SKILLS_PREFIX}${i}`, target: realpathOrSelf(dir) });
+    });
+
+    // Shortest first, so a folder containing another is watched and the inner one covered by it
+    candidates.sort((a, b) => a.target.length - b.target.length);
+
+    const watches = new Map<string, string>(); // prefix -> directory to watch
+    const aliases: Array<{ prefix: string; dir: string }> = [];
+    for (const { prefix, target } of candidates) {
+      // Never watch or repeat events into a folder that contains the workspace (a link to
+      // the workspace itself)
+      if (isWithin(workspace, target)) continue;
+      aliases.push({ prefix, dir: target });
+      const covered = [workspace, ...watches.values()].some(dir => isWithin(target, dir));
+      if (!covered) watches.set(prefix, target);
+    }
+
+    this.realWorkspaceDir = workspace;
+    this.aliases = aliases;
+    this.movedDefaults = movedDefaults;
+    this.realExtraSkillsDirs = aliases.filter(a => a.prefix.startsWith(EXTRA_SKILLS_PREFIX)).map(a => a.dir);
+    for (const [prefix, { dir }] of Array.from(this.extraWatchers)) {
+      if (watches.get(prefix) !== dir) this.unwatchExtraDir(prefix);
+    }
+    for (const [prefix, target] of watches) {
+      if (!this.extraWatchers.has(prefix)) this.watchExtraDir(prefix, target);
+    }
+  }
+
+  /** Exported for testing only: directories watched outside the workspace tree */
+  _getExtraWatchedDirs(): string[] {
+    return Array.from(this.extraWatchers.values(), ({ dir }) => dir);
+  }
+
+  /**
+   * Re-read the sources/skills folders from the workspace config and, for each one that
+   * moved, rescan it, re-point its watchers and broadcast its new list; a change in the
+   * extra skill folders (extraSkillDirs) also re-points their watchers and broadcasts the
+   * skills list. Runs when the workspace config.json changes; SessionManager also calls it
+   * right after the setting is saved.
+   */
+  refreshDirectoryPaths(): void {
+    const newSourcesDir = getWorkspaceSourcesPath(this.workspaceDir);
+    const newSkillsDir = getWorkspaceSkillsPath(this.workspaceDir);
+    const newExtraSkillsDirs = getWorkspaceExtraSkillsPaths(this.workspaceDir);
+
+    if (newSourcesDir !== this.sourcesDir) {
+      debug('[ConfigWatcher] Sources directory changed:', this.sourcesDir, '->', newSourcesDir);
+      this.sourcesDir = newSourcesDir;
+      this.knownSources.clear();
+      this.scanSources();
+      this.syncExtraWatchers();
+      this.callbacks.onSourcesListChange?.(loadWorkspaceSources(this.workspaceDir));
+    }
+
+    const skillsDirChanged = newSkillsDir !== this.skillsDir;
+    if (skillsDirChanged) {
+      debug('[ConfigWatcher] Skills directory changed:', this.skillsDir, '->', newSkillsDir);
+      this.skillsDir = newSkillsDir;
+      this.knownSkills.clear();
+      this.scanSkills();
+      this.syncExtraWatchers();
+    }
+
+    const extraSkillsDirsChanged = newExtraSkillsDirs.join('\n') !== this.extraSkillsDirs.join('\n');
+    if (extraSkillsDirsChanged) {
+      debug('[ConfigWatcher] Extra skill folders changed:', newExtraSkillsDirs.join(', ') || '(none)');
+      this.extraSkillsDirs = newExtraSkillsDirs;
+      this.syncExtraWatchers();
+    }
+
+    if (skillsDirChanged || extraSkillsDirsChanged) {
+      this.reloadSkillsList();
+    }
+  }
+
+  /** Load the skills list again from every level and broadcast it */
+  private reloadSkillsList(): void {
+    invalidateSkillsCache();
+    this.callbacks.onSkillsListChange?.(loadAllSkills(this.workspaceDir));
+  }
+
   /**
    * Handle a file change within the workspace directory
    */
   private handleWorkspaceFileChange(relativePath: string, eventType: string): void {
     const parts = relativePath.split('/');
+
+    // Workspace-level config.json - may contain directory path changes
+    if (relativePath === 'config.json') {
+      this.debounce('workspace-config', () => this.refreshDirectoryPaths());
+      return;
+    }
 
     // Workspace-level permissions.json
     if (relativePath === 'permissions.json') {
@@ -460,6 +709,8 @@ export class ConfigWatcher {
         this.debounce(`source-guide:${slug}`, () => this.handleSourceGuideChange(slug));
       } else if (file === 'permissions.json') {
         this.debounce(`source-permissions:${slug}`, () => this.handleSourcePermissionsChange(slug));
+      } else if (file && /^icon\.(svg|png|jpg|jpeg)$/i.test(file)) {
+        this.debounce(`source-icon:${slug}`, () => this.handleSourceConfigChange(slug));
       }
       return;
     }
@@ -591,7 +842,7 @@ export class ConfigWatcher {
 
       for (const entry of entries) {
         const entryPath = join(this.sourcesDir, entry);
-        if (statSync(entryPath).isDirectory()) {
+        if (isDirectorySafe(entryPath)) {
           this.knownSources.add(entry);
         }
       }
@@ -618,6 +869,7 @@ export class ConfigWatcher {
       }
 
       this.callbacks.onSourcesListChange?.([]);
+      this.syncExtraWatchers();
       return;
     }
 
@@ -627,7 +879,7 @@ export class ConfigWatcher {
 
       for (const entry of entries) {
         const entryPath = join(this.sourcesDir, entry);
-        if (statSync(entryPath).isDirectory()) {
+        if (isDirectorySafe(entryPath)) {
           currentFolders.add(entry);
         }
       }
@@ -653,6 +905,9 @@ export class ConfigWatcher {
           this.callbacks.onSourceChange?.(folder, null);
         }
       }
+
+      // Symlinked folders may have been added or removed
+      this.syncExtraWatchers();
 
       // Notify list change
       const allSources = loadWorkspaceSources(this.workspaceDir);
@@ -748,7 +1003,7 @@ export class ConfigWatcher {
 
       for (const entry of entries) {
         const entryPath = join(this.skillsDir, entry);
-        if (statSync(entryPath).isDirectory()) {
+        if (isDirectorySafe(entryPath)) {
           this.knownSkills.add(entry);
         }
       }
@@ -775,6 +1030,7 @@ export class ConfigWatcher {
       }
 
       this.callbacks.onSkillsListChange?.([]);
+      this.syncExtraWatchers();
       return;
     }
 
@@ -784,7 +1040,7 @@ export class ConfigWatcher {
 
       for (const entry of entries) {
         const entryPath = join(this.skillsDir, entry);
-        if (statSync(entryPath).isDirectory()) {
+        if (isDirectorySafe(entryPath)) {
           currentFolders.add(entry);
         }
       }
@@ -810,6 +1066,9 @@ export class ConfigWatcher {
           this.callbacks.onSkillChange?.(folder, null);
         }
       }
+
+      // Symlinked folders may have been added or removed
+      this.syncExtraWatchers();
 
       // Invalidate cache before reloading so we get fresh results
       invalidateSkillsCache();

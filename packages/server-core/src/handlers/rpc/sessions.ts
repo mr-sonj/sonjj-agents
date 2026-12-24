@@ -114,6 +114,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.sessions.DELETE,
   RPC_CHANNELS.sessions.GET_MESSAGES,
   RPC_CHANNELS.sessions.GET_METADATA,
+  RPC_CHANNELS.sessions.SUGGEST_FOLDERS,
   RPC_CHANNELS.sessions.RUN_UTILITY_COMPLETION,
   RPC_CHANNELS.sessions.SEND_MESSAGE,
   RPC_CHANNELS.sessions.CANCEL,
@@ -202,10 +203,14 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
     return sessionManager.getSessionSnapshot(sessionId)
   })
 
+  server.handle(RPC_CHANNELS.sessions.SUGGEST_FOLDERS, async (_ctx, sessionId: string, draft: import('@craft-agent/shared/protocol').FolderDraft) => {
+    return sessionManager.suggestFolders(sessionId, draft)
+  })
+
   // Create a new session
   server.handle(RPC_CHANNELS.sessions.CREATE, async (ctx, workspaceId: string, options?: import('@craft-agent/shared/protocol').CreateSessionOptions) => {
     const end = perf.start('rpc.createSession', { workspaceId })
-    const session = await sessionManager.createSession(workspaceId, options, { emitCreatedEvent: false })
+    const session = await sessionManager.createSession(workspaceId, options, { emitCreatedEvent: false, fromClient: true })
     // The caller adds the session from this return value (App.tsx handleCreateSession), so it skips
     // the announcement and its hydrate round-trip; every other client of the workspace (another
     // window, Crafty, another device on this server) needs it to list the session.

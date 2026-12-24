@@ -234,6 +234,16 @@ export const mockElectronAPI = {
     return null
   },
 
+  // Auto working directory: a draft naming "garden" goes there, any other of two words to the store
+  suggestFolders: async (_sessionId: string, draft: { text: string }) => {
+    const root = '/Users/demo/Workspace'
+    const recent = [`${root}/notes`, `${root}/sites/store`]
+    if (draft.text.trim().split(/\s+/).length < 2) return { mode: 'auto' as const, root, auto: null, likely: [], recent }
+    const likely = [`${root}/sites/store`, `${root}/published/store`, `${root}/garden`]
+    if (draft.text.includes('garden')) likely.reverse()
+    return { mode: 'auto' as const, root, auto: likely[0]!, likely, recent }
+  },
+
   // Coding mode worktree picker: a bare-layout repo from a recent folder, a plain clone in the
   // workspace folder, and two GitHub-only repos. Creating fails for a branch named "taken".
   listCodingRepos: async (workspaceId: string, recentDirs: string[]) => {

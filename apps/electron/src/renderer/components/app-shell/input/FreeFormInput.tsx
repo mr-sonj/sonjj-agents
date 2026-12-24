@@ -5,6 +5,7 @@ import { checkAttachmentSizes, DEFAULT_MAX_MESSAGE_BYTES, formatAttachmentBytes,
 import {
   Paperclip,
   ChevronUp,
+  Sparkles,
 } from 'lucide-react'
 import { Icon_Home, consoleSnippetCommand } from '@craft-agent/ui'
 
@@ -73,6 +74,7 @@ import { ComposerModelMenu } from './ComposerModelMenu'
 import { ComposerModeChip } from './ComposerModeChip'
 import { ContextUsageChip } from './ContextUsageChip'
 import { FollowUpChips } from './FollowUpChips'
+import { FolderTagRow, folderName, useFolderSuggestions } from '@/sonjj/auto-folder'
 import { SendButton } from './SendButton'
 
 
@@ -832,6 +834,14 @@ export function FreeFormInput({
     }
   }, [onWorkingDirectoryChange, workspaceId])
 
+  // Auto working directory: where this chat would go, and folders to pick instead
+  const folderSuggestions = useFolderSuggestions({ sessionId, enabled: isEmptySession && !!onWorkingDirectoryChange, text: input, attachments })
+  const autoFolder = folderSuggestions.suggestions?.mode === 'auto' ? folderSuggestions.suggestions.auto ?? undefined : undefined
+  const handleFolderTagPick = React.useCallback((path: string) => {
+    if (path) handleSlashFolderSelect(path)
+    else onWorkingDirectoryChange?.('')
+  }, [handleSlashFolderSelect, onWorkingDirectoryChange])
+
   // Get recent folders and home directory for slash menu and mention menu
   const [recentFolders, setRecentFolders] = React.useState<string[]>([])
   const [homeDir, setHomeDir] = React.useState<string>('')
@@ -1513,6 +1523,7 @@ export function FreeFormInput({
 
   return (
     <form onSubmit={handleSubmit}>
+      <FolderTagRow state={folderSuggestions} workingDirectory={workingDirectory} onPick={handleFolderTagPick} />
       <div
         ref={containerRef}
         className={cn(
@@ -1551,7 +1562,7 @@ export function FreeFormInput({
           filter={inlineMention.filter}
           position={inlineMention.position}
           workspaceId={workspaceId}
-          maxWidth={280}
+          maxWidth={360}
           isSearching={inlineMention.isSearching}
         />
 
@@ -1728,6 +1739,7 @@ export function FreeFormInput({
               sessionFolderPath={sessionFolderPath}
               isEmptySession={false}
               workspaceId={workspaceId}
+              autoFolder={autoFolder}
             />
           ) : (
             <WorkingDirectoryBadge
@@ -1736,6 +1748,7 @@ export function FreeFormInput({
               sessionFolderPath={sessionFolderPath}
               isEmptySession={isEmptySession}
               workspaceId={workspaceId}
+              autoFolder={autoFolder}
             />
           ))}
 
@@ -1883,12 +1896,15 @@ function WorkingDirectoryBadge({
   sessionFolderPath,
   isEmptySession = false,
   workspaceId,
+  autoFolder,
 }: {
   workingDirectory?: string
   onWorkingDirectoryChange: (path: string) => void
   sessionFolderPath?: string
   isEmptySession?: boolean
   workspaceId?: string
+  /** Where auto working directory would put this new chat now: shown instead of the folder it is in. */
+  autoFolder?: string
 }) {
   const { t } = useTranslation()
   return (
@@ -1897,17 +1913,22 @@ function WorkingDirectoryBadge({
       onWorkingDirectoryChange={onWorkingDirectoryChange}
       sessionFolderPath={sessionFolderPath}
       workspaceId={workspaceId}
-      renderTrigger={({ open, hasFolder, folderName, workingDirectory: wd, homeDir, gitBranch }) => (
+      renderTrigger={({ open, hasFolder, folderName: currentName, workingDirectory: wd, homeDir, gitBranch }) => (
         <span className="shrink min-w-0 overflow-hidden">
           <FreeFormInputContextBadge
-            icon={<Icon_Home className="h-4 w-4" />}
-            label={folderName ?? t('chat.workInFolder')}
+            icon={autoFolder ? <Sparkles className="h-4 w-4" /> : <Icon_Home className="h-4 w-4" />}
+            label={autoFolder ? t('chat.folderAuto', { folder: folderName(autoFolder) }) : currentName ?? t('chat.workInFolder')}
             isExpanded={isEmptySession}
-            hasSelection={hasFolder}
+            hasSelection={hasFolder || !!autoFolder}
             showChevron={true}
             isOpen={open}
             tooltip={
-              hasFolder ? (
+              autoFolder ? (
+                <span className="flex flex-col gap-0.5">
+                  <span className="font-medium">{formatPathForDisplay(autoFolder, homeDir)}</span>
+                  <span className="text-label-sm text-secondary">{t('chat.folderAutoHint')}</span>
+                </span>
+              ) : hasFolder ? (
                 <span className="flex flex-col gap-0.5">
                   <span className="font-medium">{t("chat.workingDirectory")}</span>
                   <span className="text-label-sm text-secondary">{formatPathForDisplay(wd, homeDir)}</span>

@@ -14,6 +14,7 @@ import { ActiveOptionBadges } from '../ActiveOptionBadges'
 import { InputContainer } from './InputContainer'
 import { InputErrorBoundary } from './InputErrorBoundary'
 import { ComposerHintLine } from './ComposerHintLine'
+import { FolderTagZone } from '@/sonjj/auto-folder'
 import { COMPOSER_META_CHIP } from './composer-styles'
 
 /**
@@ -168,6 +169,7 @@ export function ChatInputZone({
         resetKey={inputResetKey}
         onClearDraft={handleClearDraft}
       >
+        <FolderTagZone>
         <InputContainer
           {...inputProps}
           onConsoleSnippetPaste={onRunCommand ? handleSnippetPaste : undefined}
@@ -182,6 +184,7 @@ export function ChatInputZone({
           sessionId={sessionId}
           currentSessionStatus={currentSessionStatus}
         />
+        </FolderTagZone>
       </InputErrorBoundary>
 
       {/* Desktop shortcut hints: reserved height, shown while the composer has focus */}

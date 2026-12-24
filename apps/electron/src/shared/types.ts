@@ -250,6 +250,8 @@ export interface ElectronAPI {
   getSessionMessages(sessionId: string): Promise<Session | null>
   /** One session without its messages (servers before `sessions:getMetadata` reject it). */
   getSessionMetadata(sessionId: string): Promise<Session | null>
+  /** Auto working directory: folders for the message a new chat is writing (servers before `sessions:suggestFolders` reject it). */
+  suggestFolders(sessionId: string, draft: import('@craft-agent/shared/protocol').FolderDraft): Promise<import('@craft-agent/shared/protocol').FolderSuggestions | null>
   createSession(workspaceId: string, options?: CreateSessionOptions): Promise<Session>
   deleteSession(sessionId: string): Promise<void>
   sendMessage(sessionId: string, message: string, attachments?: FileAttachment[], storedAttachments?: StoredAttachmentType[], options?: SendMessageOptions): Promise<void>

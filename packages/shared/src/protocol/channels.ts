@@ -27,6 +27,8 @@ export const RPC_CHANNELS = {
     GET_MESSAGES: 'sessions:getMessages',
     // One session's metadata, without its messages
     GET_METADATA: 'sessions:getMetadata',
+    // Auto working directory: folders for the message a new chat is writing (changes nothing)
+    SUGGEST_FOLDERS: 'sessions:suggestFolders',
     // One completion outside any session (Crafty's Rewrite and Translate)
     RUN_UTILITY_COMPLETION: 'sessions:runUtilityCompletion',
     SEND_MESSAGE: 'sessions:sendMessage',

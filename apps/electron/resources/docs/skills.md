@@ -31,26 +31,86 @@ Craft Agent uses **the identical SKILL.md format** as the Claude Code SDK. This 
 
 ## Skill Precedence
 
-When a skill is invoked (e.g., `/commit`):
+When a skill is invoked (e.g., `[skill:commit]`), it is resolved using the following priority order (highest to lowest):
 
-1. **Workspace skill checked first** - If `~/.craft-agent/workspaces/{id}/skills/commit/SKILL.md` exists, it's used
-2. **SDK skill as fallback** - If no workspace skill exists, the built-in SDK skill is used
+1. **Project Skill** - `{projectRoot}/.agents/skills/commit/SKILL.md` in the session's working directory.
+2. **Workspace Skill** - `{skills-directory}/commit/SKILL.md`, the workspace skills directory.
+3. **Extra Skill** - `{extra-folder}/commit/SKILL.md` in a folder from the workspace's `extraSkillDirs`; the first folder listed wins.
+4. **Global Skill** - `~/.agents/skills/commit/SKILL.md` shared across all projects.
+5. **Project found** - `{project}/.agents/skills/commit/SKILL.md` in a project below the working directory, when `scanProjectSkills` is on: only for a name no level above has, the first project by path winning.
 
 This allows you to:
-- **Override SDK skills** - Create a workspace skill with the same slug to replace built-in behavior
+- **Override behaviors** - Create a project or workspace skill with the same slug to replace global/default behavior
 - **Extend SDK skills** - Reference SDK behavior in your custom skill and add workspace-specific instructions
-- **Create new skills** - Add entirely new skills not in the SDK
+- **Create new skills** - Add entirely new skills for your specific workflow.
+
+> **Note on creating skills:** By default, new skills should be created in the **Workspace** directory. Global skills should only be created when specifically requested.
 
 ## Skill Storage
 
-Skills are stored as folders:
+Skills are stored as folders under the workspace skills directory:
 ```
-~/.craft-agent/workspaces/{workspaceId}/skills/{slug}/
+{skills-directory}/{slug}/
 ├── SKILL.md          # Required: Skill definition (same format as Claude Code SDK)
 ├── icon.svg          # Recommended: Skill icon for UI display
 ├── icon.png          # Alternative: PNG icon
 └── (other files)     # Optional: Additional resources
 ```
+
+> **Skill directory path:** The actual skills path is shown in the system prompt
+> as `Skills: <path>`. By default it's `~/.craft-agent/workspaces/{id}/skills/`,
+> but it can be customized per workspace via `skillsDirectory` in `config.json`.
+> When set, skills are read from that custom path instead.
+
+### Extra skill folders
+
+A workspace can load skills from more folders with `extraSkillDirs` in its `config.json`
+(Settings > Workspace > Extra Skill Folders):
+
+```json
+"defaults": {
+  "extraSkillDirs": ["~/Projects/my-app/.agents/skills", "/shared/team-skills"]
+}
+```
+
+- Each entry is one folder, holding skills as `{folder}/{slug}/SKILL.md`; `~` is the home folder
+  and a relative path starts at the workspace folder. Folders that do not exist are skipped, and so
+  is an entry that names a folder already listed (also through a symlink), the workspace skills
+  directory or `~/.agents/skills`, which load as their own levels.
+- These skills are marked **extra** and cannot be deleted or sent to another workspace from the app;
+  editing one changes the file in its own folder. New skills still go in the workspace skills directory.
+- Changing the setting refreshes the skills list at once, and the extra folders are watched: a
+  skill added, edited or removed there shows in the skills list and reaches the agent within about
+  a second. A folder that contains the workspace is not watched. A listed folder that does not
+  exist yet is picked up the next time the setting changes or the app (or server) restarts.
+- The `@` menu in the chat input shows each skill's folder at the end of its row: the folder the skill
+  sits in, or the one above it when that is a `skills` or `.agents/skills` folder (`my-app` and
+  `team-skills` for the folders above, `~/.agents` for global skills). Skills of the session's working
+  directory come first. Typing the start of a folder name and `/` (`@my-app/`, `@team/review`) lists
+  only that folder's skills.
+
+### Skills of the projects in the working directory
+
+With `"scanProjectSkills": true` in `defaults` (Settings > Workspace > Project skills), the workspace
+also loads the skills of every project below its working directory (`defaults.workingDirectory`), with
+no list to keep:
+
+- A project is a folder below the working directory holding a `.agents/` folder; its skills are in
+  `.agents/skills/`. The working directory's own `.agents/skills` is not one of them (it loads as the
+  project level for sessions there; list it in `extraSkillDirs` to have it everywhere).
+- Projects are found at most 4 levels down; links to folders are followed once, never one to the
+  working directory or a folder above it. The look never goes
+  into folders starting with `.` or `_` (`.obsidian`, `.git`, `_archive`), package and build folders
+  (`node_modules`, `vendor`, `Pods`, `build`, `dist`, `out`, `target`, `coverage`, `venv`,
+  `site-packages`, any case), macOS packages (names ending in `.app`, `.photoslibrary`, …) or the home
+  folder's own `Library`. It reads at most 2000 entries of a folder and stops after 2000 folders or
+  250 ms, keeping what it found, so a working directory such as the home folder stays quick.
+- Their skills rank below every other level, global included: a project (a cloned repo too) only adds
+  names, it never replaces a skill of yours with the same name. A name found in two projects loads from
+  the first by path. A `SKILL.md` that is not a regular file (a pipe, a link to a device) is skipped. Settings > Workspace > Project skills shows how many were found
+  and lists them on a click: they are found, not added to `extraSkillDirs`.
+- A new project's skills are picked up within a few minutes; its folder is watched for changes once
+  the setting changes or the app (or server) restarts.
 
 ## SKILL.md Format
 
@@ -130,8 +190,9 @@ requiredSources:
 
 ### 1. Create the skill directory
 
+Create a folder inside your workspace's skills directory (see path in system prompt):
 ```bash
-mkdir -p ~/.craft-agent/workspaces/{ws}/skills/my-skill
+mkdir -p {skills-directory}/my-skill
 ```
 
 ### 2. Write SKILL.md
@@ -296,7 +357,7 @@ session — no manual toggle needed.
 
 To customize a built-in SDK skill like `/commit`:
 
-1. Create `~/.craft-agent/workspaces/{ws}/skills/commit/SKILL.md`
+1. Create `{skills-directory}/commit/SKILL.md`
 2. Write your custom instructions
 3. Add an icon
 4. Run `skill_validate({ skillSlug: "commit" })`

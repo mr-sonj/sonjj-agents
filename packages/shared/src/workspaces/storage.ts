@@ -21,6 +21,15 @@ import { homedir } from 'os';
 import { randomUUID } from 'crypto';
 import { expandPath, toPortablePath } from '../utils/paths.ts';
 import { atomicWriteFileSync, readJsonFileSync } from '../utils/files.ts';
+import {
+  expandWorkspaceDirPath,
+  findProjectSkillDirs,
+  invalidateProjectSkillDirs,
+  resolveExtraSkillDirGroups,
+  resolveExtraSkillDirs,
+  resolveSkillsDir,
+  resolveSourcesDir,
+} from '@craft-agent/session-tools-core/workspace-dirs';
 import { CONFIG_DIR, DEFAULT_CONFIG_DIR_NAME } from '../config/paths.ts';
 import { getDefaultStatusConfig, saveStatusConfig, ensureDefaultIconFiles } from '../statuses/storage.ts';
 import { getDefaultLabelConfig, saveLabelConfig } from '../labels/storage.ts';
@@ -80,11 +89,13 @@ export function getWorkspacePath(workspaceId: string): string {
 }
 
 /**
- * Get path to workspace sources directory
+ * Get path to workspace sources directory.
+ * Returns the custom `sourcesDirectory` from the workspace config if set,
+ * otherwise {rootPath}/sources/.
  * @param rootPath - Absolute path to workspace root folder
  */
 export function getWorkspaceSourcesPath(rootPath: string): string {
-  return join(rootPath, 'sources');
+  return resolveSourcesDir(rootPath);
 }
 
 /**
@@ -96,11 +107,52 @@ export function getWorkspaceSessionsPath(rootPath: string): string {
 }
 
 /**
- * Get path to workspace skills directory
+ * Get path to workspace skills directory.
+ * Returns the custom `skillsDirectory` from the workspace config if set,
+ * otherwise {rootPath}/skills/.
  * @param rootPath - Absolute path to workspace root folder
  */
 export function getWorkspaceSkillsPath(rootPath: string): string {
-  return join(rootPath, 'skills');
+  return resolveSkillsDir(rootPath);
+}
+
+/**
+ * Get the extra folders the workspace loads skills from (`extraSkillDirs` in its config),
+ * in the order listed, with missing folders left out.
+ * @param rootPath - Absolute path to workspace root folder
+ */
+export function getWorkspaceExtraSkillsPaths(rootPath: string): string[] {
+  return resolveExtraSkillDirs(rootPath);
+}
+
+/**
+ * The extra skill folders by where they come from: `listed` (`extraSkillDirs`, ranked above the
+ * global skills) and `found` (`scanProjectSkills`, ranked below every other level), with the
+ * working directory the projects were looked for in.
+ * @param rootPath - Absolute path to workspace root folder
+ */
+export function getWorkspaceExtraSkillsPathGroups(rootPath: string) {
+  return resolveExtraSkillDirGroups(rootPath);
+}
+
+/**
+ * The `.agents/skills` folders of the projects below `workingDirectory` (`scanProjectSkills`),
+ * looked for again now rather than taken from the last lookup.
+ * @param workingDirectory - Absolute path to the workspace's working directory
+ */
+export function findProjectSkillsPaths(workingDirectory: string): string[] {
+  invalidateProjectSkillDirs();
+  return findProjectSkillDirs(workingDirectory);
+}
+
+/**
+ * Get the folder one `extraSkillDirs` entry points at (`~` expanded, a relative entry
+ * resolved from the workspace root), whether or not it exists.
+ * @param rootPath - Absolute path to workspace root folder
+ * @param entry - The entry as written in the config
+ */
+export function getExtraSkillsPath(rootPath: string, entry: string): string {
+  return expandWorkspaceDirPath(entry, rootPath);
 }
 
 // ============================================================
@@ -122,7 +174,6 @@ export function loadWorkspaceConfig(rootPath: string): WorkspaceConfig | null {
     if (config.defaults?.workingDirectory) {
       config.defaults.workingDirectory = expandPath(config.defaults.workingDirectory);
     }
-
     // Compatibility: accept canonical or legacy permission mode names on read
     if (config.defaults?.permissionMode && typeof config.defaults.permissionMode === 'string') {
       const parsed = parsePermissionMode(config.defaults.permissionMode);
@@ -171,6 +222,25 @@ export function saveWorkspaceConfig(rootPath: string, config: WorkspaceConfig): 
     storageConfig.defaults = {
       ...storageConfig.defaults,
       workingDirectory: toPortablePath(storageConfig.defaults.workingDirectory),
+    };
+  }
+  if (storageConfig.defaults?.skillsDirectory) {
+    storageConfig.defaults = {
+      ...storageConfig.defaults,
+      skillsDirectory: toPortablePath(storageConfig.defaults.skillsDirectory),
+    };
+  }
+  if (storageConfig.defaults?.sourcesDirectory) {
+    storageConfig.defaults = {
+      ...storageConfig.defaults,
+      sourcesDirectory: toPortablePath(storageConfig.defaults.sourcesDirectory),
+    };
+  }
+  // A hand-edited config may hold anything here; only a list of paths is rewritten
+  if (Array.isArray(storageConfig.defaults?.extraSkillDirs)) {
+    storageConfig.defaults = {
+      ...storageConfig.defaults,
+      extraSkillDirs: storageConfig.defaults.extraSkillDirs.map(dir => (typeof dir === 'string' ? toPortablePath(dir) : dir)),
     };
   }
 
@@ -339,14 +409,14 @@ export function createWorkspaceAtPath(
     updatedAt: now,
   };
 
+  // Save config FIRST so directory path resolvers can read any custom directories
+  saveWorkspaceConfig(rootPath, config);
+
   // Create workspace directory structure
-  mkdirSync(rootPath, { recursive: true });
+  // rootPath is already created by saveWorkspaceConfig
   mkdirSync(getWorkspaceSourcesPath(rootPath), { recursive: true });
   mkdirSync(getWorkspaceSessionsPath(rootPath), { recursive: true });
   mkdirSync(getWorkspaceSkillsPath(rootPath), { recursive: true });
-
-  // Save config
-  saveWorkspaceConfig(rootPath, config);
 
   // Initialize status configuration with defaults
   saveStatusConfig(rootPath, getDefaultStatusConfig());

@@ -69,7 +69,7 @@ export interface ISessionManager {
   createSession(
     workspaceId: string,
     options?: CreateSessionOptions,
-    internal?: { emitCreatedEvent?: boolean },
+    internal?: { emitCreatedEvent?: boolean; fromClient?: boolean },
   ): Promise<Session>
   /** Announce a session to the workspace's clients (`session_created`), except `exclude` (a client id). */
   notifySessionCreated(workspaceId: string, sessionId: string, options?: { exclude?: string }): void
@@ -126,6 +126,8 @@ export interface ISessionManager {
   /** Start a hidden, app-labelled turn in an idle session; false (nothing sent) when missing or busy. */
   wakeIdleSessionWithNotice(sessionId: string, text: string): boolean
   updateWorkingDirectory(sessionId: string, path: string): void
+  /** Folders for the message a new chat is writing; `null` when auto working directory does not apply. */
+  suggestFolders(sessionId: string, draft: import('@craft-agent/shared/protocol').FolderDraft): Promise<import('@craft-agent/shared/protocol').FolderSuggestions | null>
   setSessionSources(sessionId: string, sourceSlugs: string[]): Promise<void>
   setSessionLabels(sessionId: string, labels: string[]): void
   /** Apply the reserved Task labeling (mint / inherit the per-task item label under the Task
@@ -317,6 +319,7 @@ export interface ISessionManager {
    * Workaround for Bun's fs.watch on Linux not detecting atomic renames.
    */
   notifyConfigFileChange(workspaceRootPath: string, relativePath: string): void
+  refreshWorkspaceDirectoryPaths(workspaceRootPath: string): void
 
   /**
    * Request a (re)capture of a page's preview poster. No-op unless a capturer

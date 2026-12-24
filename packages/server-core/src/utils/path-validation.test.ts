@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { tmpdir } from 'os'
 import type { Stats } from 'fs'
@@ -7,6 +7,11 @@ import {
   validatePathFormat,
   isValidWorkingDirectory,
   isValidWorkspaceRootPath,
+  isValidCustomDirectory,
+  isValidDirectorySetting,
+  isValidExtraSkillDir,
+  validateExtraSkillDirs,
+  savedExtraSkillDirs,
 } from './path-validation'
 
 function directoryStats(): Stats {
@@ -140,5 +145,232 @@ describe('isValidWorkspaceRootPath', () => {
       valid: false,
       reason: 'Parent path is not a directory: C:\\workspaces',
     })
+  })
+})
+
+describe('isValidCustomDirectory', () => {
+  function withDirs(run: (dirs: { base: string; workspace: string; outside: string }) => void) {
+    const base = mkdtempSync(join(tmpdir(), 'custom-dir-validation-'))
+    const workspace = join(base, 'workspace')
+    const outside = join(base, 'outside')
+    mkdirSync(workspace)
+    mkdirSync(outside)
+    try {
+      run({ base, workspace, outside })
+    } finally {
+      rmSync(base, { recursive: true, force: true })
+    }
+  }
+
+  it('accepts an existing directory outside the workspace', () => {
+    withDirs(({ workspace, outside }) => {
+      expect(isValidCustomDirectory(outside, workspace)).toEqual({ valid: true })
+    })
+  })
+
+  it('accepts an existing directory inside the workspace', () => {
+    withDirs(({ workspace }) => {
+      const inside = join(workspace, 'data', 'skills')
+      mkdirSync(inside, { recursive: true })
+      expect(isValidCustomDirectory(inside, workspace)).toEqual({ valid: true })
+    })
+  })
+
+  it('rejects a relative or missing path', () => {
+    withDirs(({ workspace, base }) => {
+      expect(isValidCustomDirectory('skills', workspace).valid).toBe(false)
+      expect(isValidCustomDirectory(join(base, 'missing'), workspace).valid).toBe(false)
+    })
+  })
+
+  it('rejects the workspace folder itself, also through a symlink', () => {
+    withDirs(({ workspace, base }) => {
+      const alias = join(base, 'alias')
+      symlinkSync(workspace, alias, process.platform === 'win32' ? 'dir' : undefined)
+      expect(isValidCustomDirectory(workspace, workspace)).toEqual({
+        valid: false,
+        reason: 'Cannot be the workspace folder itself.',
+      })
+      expect(isValidCustomDirectory(alias, workspace).valid).toBe(false)
+    })
+  })
+
+  it('rejects a folder that contains the workspace', () => {
+    withDirs(({ workspace, base }) => {
+      const expected = { valid: false, reason: 'Cannot be a parent of the workspace folder.' }
+      expect(isValidCustomDirectory(base, workspace)).toEqual(expected)
+      expect(isValidCustomDirectory('/', workspace)).toEqual(expected)
+    })
+  })
+
+  it('rejects the folder already used by the other setting', () => {
+    withDirs(({ workspace, outside }) => {
+      expect(isValidCustomDirectory(outside, workspace, outside)).toEqual({
+        valid: false,
+        reason: 'Skills and sources directories cannot overlap.',
+      })
+    })
+  })
+
+  it('rejects nested skills and sources folders in either direction', () => {
+    withDirs(({ workspace, outside }) => {
+      const nested = join(outside, 'nested')
+      mkdirSync(nested)
+      expect(isValidCustomDirectory(nested, workspace, outside).valid).toBe(false)
+      expect(isValidCustomDirectory(outside, workspace, nested).valid).toBe(false)
+    })
+  })
+})
+
+describe('isValidDirectorySetting', () => {
+  it('rejects going back to the default folder when the other setting uses it', () => {
+    const base = mkdtempSync(join(tmpdir(), 'directory-setting-'))
+    try {
+      const workspace = join(base, 'workspace')
+      const defaultSkills = join(workspace, 'skills')
+      mkdirSync(defaultSkills, { recursive: true })
+
+      // sourcesDirectory was set to {workspace}/skills while skills used a custom folder
+      expect(isValidDirectorySetting(undefined, defaultSkills, workspace, defaultSkills)).toEqual({
+        valid: false,
+        reason: 'Skills and sources directories cannot overlap.',
+      })
+      expect(isValidDirectorySetting(undefined, defaultSkills, workspace, join(workspace, 'sources'))).toEqual({ valid: true })
+    } finally {
+      rmSync(base, { recursive: true, force: true })
+    }
+  })
+
+  it('checks a custom folder like isValidCustomDirectory', () => {
+    const base = mkdtempSync(join(tmpdir(), 'directory-setting-'))
+    try {
+      const workspace = join(base, 'workspace')
+      mkdirSync(workspace)
+      expect(isValidDirectorySetting(workspace, join(workspace, 'skills'), workspace, join(workspace, 'sources'))).toEqual({
+        valid: false,
+        reason: 'Cannot be the workspace folder itself.',
+      })
+    } finally {
+      rmSync(base, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('isValidExtraSkillDir', () => {
+  it('accepts an existing folder; a relative entry starts at the workspace root', () => {
+    const base = mkdtempSync(join(tmpdir(), 'extra-skill-dir-'))
+    try {
+      const workspace = join(base, 'workspace')
+      mkdirSync(join(base, 'repos'))
+      mkdirSync(join(workspace, 'local'), { recursive: true })
+
+      expect(isValidExtraSkillDir(join(base, 'repos'), workspace)).toEqual({ valid: true })
+      expect(isValidExtraSkillDir('local', workspace)).toEqual({ valid: true })
+    } finally {
+      rmSync(base, { recursive: true, force: true })
+    }
+  })
+
+  it('rejects a missing folder, naming where it looked', () => {
+    const base = mkdtempSync(join(tmpdir(), 'extra-skill-dir-'))
+    try {
+      expect(isValidExtraSkillDir('missing', base)).toEqual({
+        valid: false,
+        reason: `Directory not found: ${join(base, 'missing')}`,
+      })
+    } finally {
+      rmSync(base, { recursive: true, force: true })
+    }
+  })
+
+  it('takes * as part of a folder name', () => {
+    const base = mkdtempSync(join(tmpdir(), 'extra-skill-dir-'))
+    try {
+      mkdirSync(join(base, 'repos', 'one', 'skills'), { recursive: true })
+      const entry = join(base, 'repos', '*', 'skills')
+      expect(isValidExtraSkillDir(entry, base)).toEqual({ valid: false, reason: `Directory not found: ${entry}` })
+    } finally {
+      rmSync(base, { recursive: true, force: true })
+    }
+  })
+
+  it('rejects a file', () => {
+    const base = mkdtempSync(join(tmpdir(), 'extra-skill-dir-'))
+    try {
+      const file = join(base, 'notes.txt')
+      writeFileSync(file, '')
+      expect(isValidExtraSkillDir(file, base)).toEqual({ valid: false, reason: `Not a directory: ${file}` })
+    } finally {
+      rmSync(base, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('savedExtraSkillDirs', () => {
+  it('keeps the path entries of a hand-edited list as written', () => {
+    expect(savedExtraSkillDirs([' ~/a ', 1, null, { dir: 'b' }, 'c'])).toEqual([' ~/a ', 'c'])
+  })
+
+  it('reads anything but a list as no folders', () => {
+    expect(savedExtraSkillDirs(undefined)).toEqual([])
+    expect(savedExtraSkillDirs('~/skills')).toEqual([])
+  })
+})
+
+describe('validateExtraSkillDirs', () => {
+  it('trims entries and drops blanks and repeats', () => {
+    const base = mkdtempSync(join(tmpdir(), 'extra-skill-dirs-'))
+    try {
+      const a = join(base, 'a')
+      mkdirSync(a)
+      expect(validateExtraSkillDirs([` ${a} `, '', a, '  '], base)).toEqual({ valid: true, dirs: [a] })
+    } finally {
+      rmSync(base, { recursive: true, force: true })
+    }
+  })
+
+  it('keeps the first of two entries that name the same folder', () => {
+    const base = mkdtempSync(join(tmpdir(), 'extra-skill-dirs-'))
+    try {
+      mkdirSync(join(base, 'a'))
+      expect(validateExtraSkillDirs(['a', join(base, 'a'), `${join(base, 'a')}/`, './a/'], base)).toEqual({ valid: true, dirs: ['a'] })
+    } finally {
+      rmSync(base, { recursive: true, force: true })
+    }
+  })
+
+  it('takes an entry written another way as the saved one', () => {
+    const base = mkdtempSync(join(tmpdir(), 'extra-skill-dirs-'))
+    try {
+      const gone = join(base, 'gone')
+      expect(validateExtraSkillDirs(['gone/'], base, [gone])).toEqual({ valid: true, dirs: ['gone/'] })
+    } finally {
+      rmSync(base, { recursive: true, force: true })
+    }
+  })
+
+  it('returns no list when nothing is left', () => {
+    expect(validateExtraSkillDirs([' '], '/tmp')).toEqual({ valid: true, dirs: undefined })
+    expect(validateExtraSkillDirs(undefined, '/tmp')).toEqual({ valid: true, dirs: undefined })
+  })
+
+  it('rejects a value that is not a list of strings', () => {
+    expect(validateExtraSkillDirs('/tmp', '/tmp').valid).toBe(false)
+    expect(validateExtraSkillDirs([42], '/tmp').valid).toBe(false)
+  })
+
+  it('checks new entries but keeps saved ones whose folder is gone', () => {
+    const base = mkdtempSync(join(tmpdir(), 'extra-skill-dirs-'))
+    try {
+      const gone = join(base, 'gone')
+      const missing = join(base, 'missing')
+      expect(validateExtraSkillDirs([gone], base, [gone])).toEqual({ valid: true, dirs: [gone] })
+      expect(validateExtraSkillDirs([gone, missing], base, [gone])).toEqual({
+        valid: false,
+        reason: `Directory not found: ${missing}`,
+      })
+    } finally {
+      rmSync(base, { recursive: true, force: true })
+    }
   })
 })
