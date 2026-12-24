@@ -33,3 +33,11 @@ jobs:
         run: |
           git fetch --quiet --no-tags https://github.com/craft-ai-agents/craft-agents-oss.git main
           "$RUNNER_TEMP/gitleaks" git --no-banner --redact --verbose --log-opts="FETCH_HEAD..HEAD" .
+
+      # The log scan above skips merge commits, and an update to a new upstream version is one.
+      - name: Scan everything that differs from upstream
+        run: |
+          set -o pipefail
+          git fetch --quiet --no-tags https://github.com/craft-ai-agents/craft-agents-oss.git main
+          git diff "$(git merge-base FETCH_HEAD HEAD)" HEAD \
+            | "$RUNNER_TEMP/gitleaks" stdin --no-banner --redact --verbose
