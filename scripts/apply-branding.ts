@@ -6,8 +6,11 @@
  *
  *   bun run scripts/apply-branding.ts            # rewrite files in place
  *   bun run scripts/apply-branding.ts --dry-run  # list what would change
- *   bun run scripts/apply-branding.ts --release-version 0.14.0-mod.1  # also set the app's version and let it update itself
+ *   bun run scripts/apply-branding.ts --release-version 1.0.0  # a published release: the app also updates itself
  *   bun run scripts/apply-branding.ts --only-sharing  # keep the Craft name, just turn off uploads
+ *
+ * The app's version and its What's New come from CHANGELOG.md: the newest `## <version>` section is
+ * the version being built. Craft's version stays in the other package.json files.
  *
  * Run it on a fresh checkout (CI) and do not commit the result: keeping the rename out of the
  * source keeps upstream syncs free of conflicts. Every rule must find its upstream pattern (or
@@ -15,8 +18,8 @@
  * branding. Running it twice is a no-op.
  */
 
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'fs'
-import { join } from 'path'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { dirname, join } from 'path'
 import { Glob } from 'bun'
 
 export interface Brand {
@@ -60,8 +63,8 @@ const RENAME_GLOBS = [
 ]
 const RENAME_SKIP_PATH = /(^|\/)__tests__\/|\.(test|spec|isolated)\.[jt]sx?$/
 
-/** Lines that point at Craft's own sites keep their wording ("the Craft Agents docs live at ..."). */
-const KEEP_LINE = /thecraftagents\.com|craft\.do/
+/** Lines that credit Craft or point at its sites keep their wording ("the Craft Agents docs live at ..."). */
+const KEEP_LINE = /thecraftagents\.com|craft\.do|Based on Craft Agents/
 
 /** Branding asset → app file it replaces. The target must exist, so a moved upstream icon is noticed. */
 const ASSET_COPIES: Array<[string, string]> = [
@@ -87,6 +90,14 @@ const DELETES = [
   'apps/electron/resources/Assets.car',
   'apps/electron/resources/icon.icon',
   'apps/electron/resources/craft-logos',
+]
+
+const RELEASE_NOTES_DIR = 'apps/electron/resources/release-notes'
+
+/** Shipped inside every build: the Apache license asks for a copy of it and of the notices. */
+const LEGAL_FILES: Array<[string, string]> = [
+  ['LICENSE', 'apps/electron/resources/legal/LICENSE.txt'],
+  ['NOTICE', 'apps/electron/resources/legal/NOTICE.txt'],
 ]
 
 /** In-app logo components and the SVG whose viewBox/path they take. */
@@ -160,6 +171,19 @@ export function loadBrand(root: string): Brand {
   return JSON.parse(readFileSync(join(root, 'branding/brand.json'), 'utf8'))
 }
 
+/**
+ * The fork's releases in CHANGELOG.md, newest first. Sections named `<Craft version>-mod.<n>` are from
+ * before the fork had its own version numbers and are left out.
+ */
+export function parseChangelog(text: string): Array<{ version: string; notes: string }> {
+  return text.split(/^## /m).slice(1).flatMap(section => {
+    const end = section.indexOf('\n')
+    const version = section.slice(0, end === -1 ? undefined : end).trim()
+    const notes = end === -1 ? '' : section.slice(end).trim()
+    return /^\d+\.\d+\.\d+(-beta\.\d+)?$/.test(version) ? [{ version, notes }] : []
+  })
+}
+
 /** Rename Craft Agent(s) in text, leaving lines that reference Craft's sites alone. */
 export function renameText(text: string, brand: Brand): string {
   return text
@@ -212,12 +236,7 @@ function brandPackageJson(file: string, text: string, brand: Brand): string {
   return JSON.stringify(pkg, null, 2) + '\n'
 }
 
-/** `0.14.0` → `0.14.0-mod.1`, the version electron-updater compares with the newest release's. */
-function setReleaseVersion(file: string, text: string, version: string): string {
-  const current = JSON.parse(text).version.replace(/-mod\..*$/, '')
-  if (!version.startsWith(`${current}-mod.`)) {
-    throw new Error(`Release version ${version} does not match ${file} (expected ${current}-mod.<n>)`)
-  }
+function setVersion(file: string, text: string, version: string): string {
   return rule(file, text, /"version": "[^"]*"/, `"version": "${version}"`)
 }
 
@@ -263,6 +282,14 @@ export function planBranding(
   scan: (pattern: string) => Iterable<string> = pattern => new Glob(pattern).scanSync({ cwd: root }),
   releaseVersion?: string,
 ): BrandingPlan {
+  const releases = parseChangelog(readFileSync(join(root, 'CHANGELOG.md'), 'utf8'))
+  if (!releases[0]?.notes) throw new Error('CHANGELOG.md: the newest "## <x.y.z>" section is missing or empty')
+  // `-dev` marks a trial build of a version that is not out yet
+  if (releaseVersion && releaseVersion.replace(/-dev$/, '') !== releases[0].version) {
+    throw new Error(`Release version ${releaseVersion} does not match CHANGELOG.md (newest section: ${releases[0].version})`)
+  }
+  const version = releaseVersion ?? releases[0].version
+
   const texts = new Map<string, string>()
   const get = (rel: string): string => {
     if (texts.has(rel)) return texts.get(rel)!
@@ -286,10 +313,21 @@ export function planBranding(
 
   const pkg = 'apps/electron/package.json'
   set(pkg, rule(pkg, brandPackageJson(pkg, get(pkg), brand), /"description": "[^"]*"/, `"description": "${brand.description}"`))
-  if (releaseVersion) set(pkg, setReleaseVersion(pkg, get(pkg), releaseVersion))
+  set(pkg, setVersion(pkg, get(pkg), version))
 
   const serverPkg = 'packages/server/package.json'
-  set(serverPkg, brandPackageJson(serverPkg, get(serverPkg), brand))
+  set(serverPkg, setVersion(serverPkg, brandPackageJson(serverPkg, get(serverPkg), brand), version))
+
+  // The server package copies only the resource folders it names
+  const buildServer = 'scripts/build-server.ts'
+  set(buildServer, rule(buildServer, get(buildServer), /'tool-icons', 'pi-agent-server'\]/, "'tool-icons', 'pi-agent-server', 'legal', 'release-notes']"))
+
+  const about = 'apps/electron/src/renderer/pages/settings/AppSettingsPage.tsx'
+  const craftVersion = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version
+  set(about, rule(about, get(about), /(import \{ CraftySettingsSection \} from '\.\/CraftySettingsSection'\n)(?!import \{ LicenseRows)/,
+    `$1import { LicenseRows } from '@/sonjj/about/LicenseRows'\n`, 'import { LicenseRows }'))
+  set(about, rule(about, get(about), /(settings\.about\.restartToUpdate"[\s\S]*?\n {10}\)\}\n)( {8}<\/SettingsCard>)/,
+    `$1          <LicenseRows craftVersion="${craftVersion}" />\n$2`, '<LicenseRows craftVersion='))
 
   const docker = 'Dockerfile.server'
   set(docker, rule(docker, get(docker), /(image\.source=)"[^"]*"/, `$1"${brand.homepage}"`))
@@ -346,11 +384,32 @@ export function planBranding(
     if (!data.equals(readFileSync(join(root, rel)))) writes.set(rel, data)
   }
 
-  return { writes, deletes: DELETES.filter(rel => existsSync(join(root, rel))) }
+  for (const [source, rel] of LEGAL_FILES) {
+    const text = readFileSync(join(root, source), 'utf8')
+    if (text !== read(rel)) writes.set(rel, text)
+  }
+
+  // What's New lists the fork's releases instead of Craft's. The app only reads x.y.z.md, so a beta
+  // takes the name of the version it leads to, until that version has a section of its own.
+  const notes = new Map<string, string>()
+  for (const release of releases) {
+    const rel = `${RELEASE_NOTES_DIR}/${release.version.replace(/-.*$/, '')}.md`
+    if (!notes.has(rel)) notes.set(rel, `# ${brand.name} ${release.version}\n\n${release.notes}\n`)
+  }
+  for (const [rel, text] of notes) {
+    if (text !== read(rel)) writes.set(rel, text)
+  }
+  const craftNotes = [...new Glob(`${RELEASE_NOTES_DIR}/*.md`).scanSync({ cwd: root })]
+    .map(path => path.replaceAll('\\', '/')).filter(rel => !notes.has(rel)).sort()
+
+  return { writes, deletes: [...DELETES.filter(rel => existsSync(join(root, rel))), ...craftNotes] }
 }
 
 export function applyPlan(root: string, plan: BrandingPlan): void {
-  for (const [rel, content] of plan.writes) writeFileSync(join(root, rel), content)
+  for (const [rel, content] of plan.writes) {
+    mkdirSync(dirname(join(root, rel)), { recursive: true })
+    writeFileSync(join(root, rel), content)
+  }
   for (const rel of plan.deletes) rmSync(join(root, rel), { recursive: true, force: true })
 }
 
@@ -366,8 +425,12 @@ if (import.meta.main) {
   const brand = loadBrand(root)
   const plan = onlySharing ? planSharingOff(root) : planBranding(root, brand, undefined, undefined, releaseVersion)
 
-  for (const rel of plan.writes.keys()) console.log(`  update  ${rel}`)
+  for (const rel of plan.writes.keys()) console.log(`  ${existsSync(join(root, rel)) ? 'update' : 'create'}  ${rel}`)
   for (const rel of plan.deletes) console.log(`  delete  ${rel}`)
-  if (!dryRun) applyPlan(root, plan)
+  if (!dryRun) {
+    applyPlan(root, plan)
+    // The build copies resources over the last build's without clearing them: Craft's notes would stay
+    if (!onlySharing) rmSync(join(root, 'apps/electron/dist/resources/release-notes'), { recursive: true, force: true })
+  }
   console.log(`${dryRun ? 'Would apply' : 'Applied'} ${onlySharing ? 'sharing-off edits' : `"${brand.name}" branding`}: ${plan.writes.size} files updated, ${plan.deletes.length} removed.`)
 }

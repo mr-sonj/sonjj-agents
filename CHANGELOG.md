@@ -1,10 +1,22 @@
 # Changelog
 
-Releases of Sonjj Agents. A version is `<Craft Agents version>-mod.<n>`: the upstream release it is
-built on, then a counter for this fork's releases on top of it. Changes that come from upstream are in
-the [Craft Agents releases](https://github.com/craft-ai-agents/craft-agents-oss/releases); each feature is
-described in [FEATURES.md](FEATURES.md). A release with no section here has a short generated
-note on its [release page](https://github.com/mr-sonj/sonjj-agents/releases).
+Releases of Sonjj Agents, newest first. The newest `## <x.y.z>` section names the version being built, and
+the app shows these sections in What's New. Patch versions fix things, minor versions add features,
+major versions change something you have to act on. Updates of Craft Agents, which the app is built on,
+follow the same rule and are named in the section; their details are in the
+[Craft Agents releases](https://github.com/craft-ai-agents/craft-agents-oss/releases). Versions up to
+0.16.5-mod.3 were numbered `<Craft Agents version>-mod.<n>`. Each feature is described in
+[FEATURES.md](FEATURES.md).
+
+## 1.0.0
+
+The first version of Sonjj Agents with its own version number. It follows 0.16.5-mod.3 and is built on
+Craft Agents 0.16.5.
+
+- **What's New** lists the changes in Sonjj Agents instead of those in Craft Agents.
+- **Settings → About** names the Craft Agents version the app is built on and links to the license and
+  notices, which now also ship with the app and the server.
+- The app and the server show the same version number.
 
 ## 0.16.4-mod.1
 

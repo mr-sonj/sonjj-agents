@@ -6,7 +6,7 @@ import { join } from 'path'
 import { checkUpdateFeed } from '../check-update-feed'
 
 const HOME = 'https://github.com/example/app'
-const VERSION = '1.2.3-mod.4'
+const VERSION = '1.2.3'
 
 describe('checkUpdateFeed', () => {
   let dir: string
@@ -30,10 +30,10 @@ describe('checkUpdateFeed', () => {
     expect(check()).toEqual([])
   })
 
-  it("catches another feed, a version without -mod.<n>, a changed file and a missing one", () => {
+  it("catches another feed, another version, a changed file and a missing one", () => {
     build({ url: 'https://thecraftagents.com/electron/latest' })
     expect(check().join()).toContain('app-update.yml: url')
-    build({ version: '1.2.3' })
+    build({ version: '1.2.2' })
     expect(check()).toHaveLength(2)
     build({ content: 'signed afterwards' })
     expect(check().join()).toContain('sha512 of app.zip')

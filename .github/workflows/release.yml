@@ -1,8 +1,8 @@
 # Builds Sonjj Agents for every platform and publishes a GitHub release.
 #
-# Release: push a tag v<upstream version>-mod.<n> (for example v0.14.0-mod.1) on a commit of
-# `main`. The release notes are the matching "## <version>" section of CHANGELOG.md, or a short
-# generated note when there is none.
+# Release: push a tag v<version> (for example v1.0.0, or v1.1.0-beta.1 for a pre-release) on a commit
+# of `main`. The version is the newest "## <version>" section of CHANGELOG.md, whose text becomes the
+# release notes and the app's What's New.
 # Dry run: start the workflow by hand on any branch. Everything is built and checked, and the
 # files are kept as workflow artifacts for a few days instead of being published.
 #
@@ -19,7 +19,8 @@ name: Release
 on:
   push:
     tags:
-      - "v*-mod.*"
+      - "v[0-9]+.[0-9]+.[0-9]+"
+      - "v[0-9]+.[0-9]+.[0-9]+-beta.[0-9]+"
   workflow_dispatch:
 
 permissions:
@@ -46,22 +47,24 @@ jobs:
       - name: Work out the version
         id: version
         run: |
-          upstream="$(jq -r .version package.json)"
+          # The fork's own versions only: older sections are named <Craft version>-mod.<n>
+          latest="$(awk '/^## / && $2 ~ /^[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$/ { print $2; exit }' CHANGELOG.md)"
+          if [ -z "$latest" ]; then
+            echo "::error::CHANGELOG.md has no \"## <x.y.z>\" section"
+            exit 1
+          fi
           if [ "$GITHUB_REF_TYPE" = "tag" ]; then
-            # The whole rest after "-mod." must be the counter: v0.14.0-mod.1oops or -mod.1-preview
-            # would otherwise be published as a stable release.
-            n="${GITHUB_REF_NAME#"v$upstream-mod."}"
-            if [ "$n" = "$GITHUB_REF_NAME" ] || ! [[ "$n" =~ ^[1-9][0-9]*$ ]]; then
-              echo "::error::Tag $GITHUB_REF_NAME does not match package.json version $upstream (expected v$upstream-mod.<n>, n = 1, 2, ...)"
+            if [ "$GITHUB_REF_NAME" != "v$latest" ]; then
+              echo "::error::Tag $GITHUB_REF_NAME does not match the newest section of CHANGELOG.md ($latest)"
               exit 1
             fi
             if ! git merge-base --is-ancestor HEAD origin/main; then
               echo "::error::$GITHUB_REF_NAME is not on the main branch"
               exit 1
             fi
-            version="${GITHUB_REF_NAME#v}"
+            version="$latest"
           else
-            version="$upstream-mod.dev"
+            version="$latest-dev"
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "Version: $version"
@@ -76,21 +79,23 @@ jobs:
             /^## / { if (found) exit; found = ($2 == v); next }
             found { print }
           ' CHANGELOG.md > release-notes.md
-          if ! grep -q '[^[:space:]]' release-notes.md; then
-            upstream="${VERSION%-mod.*}"
-            repo="https://github.com/$GITHUB_REPOSITORY"
-            {
-              echo "Built on [Craft Agents $upstream](https://github.com/craft-ai-agents/craft-agents-oss/releases/tag/v$upstream),"
-              echo "with this fork's features ([FEATURES.md]($repo/blob/$GITHUB_REF_NAME/FEATURES.md))."
-              echo ""
-              if [ "$MAC_SIGNED" = "true" ]; then
-                echo "The macOS build is signed and notarized. Windows and Linux builds are not signed;"
-                echo "the [README]($repo#readme) explains how to open them."
-              else
-                echo "Builds are not signed; the [README]($repo#readme) explains how to open them."
-              fi
-            } > release-notes.md
-          fi
+          grep -q '[^[:space:]]' release-notes.md || { echo "::error::The $VERSION section of CHANGELOG.md is empty"; exit 1; }
+          craft="$(jq -r .version package.json)"
+          repo="https://github.com/$GITHUB_REPOSITORY"
+          {
+            echo ""
+            echo "---"
+            echo ""
+            if [ "$MAC_SIGNED" = "true" ]; then
+              echo "The macOS build is signed and notarized. Windows and Linux builds are not signed;"
+              echo "the [README]($repo#readme) explains how to open them."
+            else
+              echo "Builds are not signed; the [README]($repo#readme) explains how to open them."
+            fi
+            echo ""
+            echo "Based on [Craft Agents $craft](https://github.com/craft-ai-agents/craft-agents-oss/releases/tag/v$craft)"
+            echo "by Craft Docs Ltd. Apache License 2.0: [LICENSE]($repo/blob/$GITHUB_REF_NAME/LICENSE), [NOTICE]($repo/blob/$GITHUB_REF_NAME/NOTICE)."
+          } >> release-notes.md
           cat release-notes.md
 
       - name: Upload release notes
@@ -440,7 +445,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          gh release create "$GITHUB_REF_NAME" files/* \
+          # The apps update from the "latest" release, which a pre-release never is
+          prerelease=()
+          [[ "$VERSION" != *-* ]] || prerelease=(--prerelease)
+          gh release create "$GITHUB_REF_NAME" files/* "${prerelease[@]}" \
             --repo "$GITHUB_REPOSITORY" \
             --verify-tag \
             --title "Sonjj Agents $VERSION" \

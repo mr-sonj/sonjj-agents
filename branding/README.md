@@ -8,7 +8,7 @@ conflict-free; the rename is applied to a checkout right before building.
 ```bash
 bun run scripts/apply-branding.ts --dry-run   # list what would change
 bun run scripts/apply-branding.ts             # rewrite the checkout in place (do not commit the result)
-bun run scripts/apply-branding.ts --release-version 0.16.5-mod.2   # the same, for a published release
+bun run scripts/apply-branding.ts --release-version 1.0.0   # the same, for a published release
 ```
 
 Then build as usual (for example `apps/electron/scripts/build-dmg.sh arm64`). The script fails if an
@@ -28,14 +28,19 @@ upstream file no longer matches what it expects, so a release cannot silently sh
   can still be opened, revoked and unpublished. To publish pages to a server of your own, set
   `CRAFT_PAGES_SHARE_API_URL` and `CRAFT_FEATURE_PAGES_SHARING=1`. `--only-sharing` makes just this
   change and keeps the Craft Agents name.
-- Updates: Craft's feed is removed from `electron-builder.yml`. With `--release-version` the app gets
-  that version and updates itself from this fork's GitHub releases. The version is needed because every
-  release on the same upstream version would otherwise look the same. Without it the app has no feed, and
+- Updates: Craft's feed is removed from `electron-builder.yml`. With `--release-version` the app
+  updates itself from this fork's GitHub releases. Without it the app has no feed, and
   "Check for updates" opens the releases page. The app refuses any feed but this one
   (`apps/electron/src/main/update-feed.ts`), so a build that still names Craft's never uses it.
 
+- Version and What's New: both come from [CHANGELOG.md](../CHANGELOG.md). Its newest `## <x.y.z>` section
+  is the version being built, and its sections replace Craft's release notes in the app.
+- License: Settings → About names the Craft Agents version the app is built on and links to the license
+  and notices, which also ship in the app under `resources/legal/`.
+
 ## What stays
 
+- Craft's version number in the root and the other packages. Nothing compares it with the app's version.
 - The `craftagents://` URL scheme, the `~/.craft-agent` data folder and `CRAFT_*` environment
   variables, so switching between this fork and the official app keeps your data.
 - Signing in to a source (Google, Microsoft, Slack, MCP) returns through Craft's relay at

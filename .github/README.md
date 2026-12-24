@@ -24,7 +24,8 @@ Sonjj Agents is an independent project. It is not affiliated with or endorsed by
   relay.
 
 [FEATURES.md](../FEATURES.md) describes the features and
-[CHANGELOG.md](../CHANGELOG.md) has notes on the releases.
+[CHANGELOG.md](../CHANGELOG.md) has notes on the releases. Sonjj Agents has its own version numbers; each
+release names the Craft Agents version it is built on.
 
 ## Download
 
@@ -104,7 +105,7 @@ apps/electron/scripts/build-dmg.sh arm64                # macOS (x64 for Intel)
 apps/electron/scripts/build-linux.sh x64                # Linux
 powershell -ExecutionPolicy Bypass -File apps/electron/scripts/build-win.ps1   # Windows
 bun run scripts/build-server.ts --compress              # headless server for this machine
-git checkout -- .                                       # undo the branding afterwards
+git checkout -- . && git clean -fd apps/electron/resources   # undo the branding afterwards
 ```
 
 Output lands in `apps/electron/release/` (apps) and `dist/` (server). If electron-builder runs out
@@ -118,5 +119,7 @@ commit on top of the last, so `git pull` is enough to update a clone.
 
 ## License
 
-Apache License 2.0, like upstream: see [LICENSE](../LICENSE) and [NOTICE](../NOTICE). Report security
+Apache License 2.0, like upstream: see [LICENSE](../LICENSE) and [NOTICE](../NOTICE). Based on Craft Agents,
+Copyright 2026 Craft Docs Ltd.; modifications Copyright 2026 Sonjj. Both files ship with the app and the
+server (`resources/legal/`), and Settings → About links to them. Report security
 issues as described in [SECURITY.md](../SECURITY.md).

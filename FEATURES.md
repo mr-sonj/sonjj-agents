@@ -153,6 +153,9 @@ it. A chat or page shared before can still be opened, revoked and unpublished. T
 server of your own, set `CRAFT_PAGES_SHARE_API_URL` and `CRAFT_FEATURE_PAGES_SHARING=1`. Two things still
 use Craft's site: signing in to a source returns through its relay, and Help links to its documentation.
 
+The app has its own version number, set in `CHANGELOG.md`. Settings → About names the Craft Agents version it
+is built on and links to the license and notices.
+
 Data stays in `~/.craft-agent`, shared with the official app.
 
 Main files: `branding/`, `scripts/apply-branding.ts`, `apps/electron/src/main/auto-update.ts`,
@@ -163,9 +166,10 @@ Main files: `branding/`, `scripts/apply-branding.ts`, `apps/electron/src/main/au
 Files that exist only in this fork and touch nothing from upstream:
 
 - `.github/README.md`, the repository's front page (GitHub shows it instead of upstream's `README.md`).
-- `CHANGELOG.md`, one section per release.
-- `.github/workflows/release.yml`: a tag `v<upstream version>-mod.<n>` on `main` builds the macOS,
-  Windows, Linux and server packages with the branding applied and publishes them with
+- `CHANGELOG.md`, one section per release. The newest one sets the version, and the app shows them in
+  What's New.
+- `.github/workflows/release.yml`: a tag `v<version>` on `main`, matching the newest section of
+  `CHANGELOG.md`, builds the macOS, Windows, Linux and server packages with the branding applied and publishes them with
   `SHA256SUMS.txt` and the `latest*.yml` files the apps read to update themselves, only if that commit passes `fork-validate.yml`. Run it by hand for a dry run that
   keeps the files as workflow artifacts.
 - `.github/workflows/fork-validate.yml` runs upstream's validation suite and every test file the fork's

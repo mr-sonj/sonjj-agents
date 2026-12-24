@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from 'fs'
 import { join } from 'path'
 import { Glob } from 'bun'
 import { UPDATE_FEED_URL } from '../../apps/electron/src/main/update-feed'
-import { loadBrand, planBranding, planSharingOff, renameText } from '../apply-branding'
+import { loadBrand, parseChangelog, planBranding, planSharingOff, renameText } from '../apply-branding'
 
 const root = join(import.meta.dir, '../..')
 const brand = loadBrand(root)
@@ -42,10 +42,9 @@ describe('apply-branding', () => {
   })
 
   it('lets a release, and only a release, update itself from the fork', () => {
-    const upstream = JSON.parse(readFileSync(join(root, 'apps/electron/package.json'), 'utf8')).version
-    expect(JSON.parse(text('apps/electron/package.json')).version).toBe(upstream)
-
-    const version = `${upstream}-mod.7`
+    const { version } = parseChangelog(readFileSync(join(root, 'CHANGELOG.md'), 'utf8'))[0]!
+    expect(JSON.parse(text('apps/electron/package.json')).version).toBe(version)
+    expect(JSON.parse(text('packages/server/package.json')).version).toBe(version)
     const release = planBranding(root, brand, undefined, undefined, version)
     const yml = String(release.writes.get('apps/electron/electron-builder.yml'))
     // The address the app accepts (update-feed.ts) is the one the build writes
@@ -59,7 +58,35 @@ describe('apply-branding', () => {
     }, undefined, version)
     expect([...again.writes].filter(([, content]) => typeof content === 'string')).toEqual([])
 
-    expect(() => planBranding(root, brand, undefined, undefined, '0.0.1-mod.1')).toThrow('does not match')
+    expect(() => planBranding(root, brand, undefined, undefined, '0.0.1')).toThrow('does not match')
+    const trial = planBranding(root, brand, undefined, undefined, `${version}-dev`)
+    expect(JSON.parse(String(trial.writes.get('apps/electron/package.json'))).version).toBe(`${version}-dev`)
+  })
+
+  it('reads its own releases from the changelog', () => {
+    expect(parseChangelog('# Changelog\n\nIntro\n\n## 1.1.0-beta.1\n\n- New\n\n### Fixes\n\n- One\n\n## 1.0.0\n\nFirst\n\n## 0.16.4-mod.1\n\nOld\n'))
+      .toEqual([{ version: '1.1.0-beta.1', notes: '- New\n\n### Fixes\n\n- One' }, { version: '1.0.0', notes: 'First' }])
+  })
+
+  it("shows its own releases in What's New, not Craft's", () => {
+    const dir = 'apps/electron/resources/release-notes'
+    const [latest] = parseChangelog(readFileSync(join(root, 'CHANGELOG.md'), 'utf8'))
+    expect(text(`${dir}/${latest!.version.replace(/-.*$/, '')}.md`)).toContain(latest!.notes)
+    const kept = [...new Glob(`${dir}/*.md`).scanSync({ cwd: root })].map(rel => rel.replaceAll('\\', '/'))
+      .filter(rel => !plan.deletes.includes(rel) && !plan.writes.has(rel))
+    expect(kept).toEqual([])
+  })
+
+  it('credits Craft and ships the license', () => {
+    const craft = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version
+    const about = text('apps/electron/src/renderer/pages/settings/AppSettingsPage.tsx')
+    expect(about).toContain("import { LicenseRows } from '@/sonjj/about/LicenseRows'")
+    expect(about).toContain(`<LicenseRows craftVersion="${craft}" />`)
+    // A name the rename leaves alone
+    expect(plan.writes.has('apps/electron/src/renderer/sonjj/about/LicenseRows.tsx')).toBe(false)
+    expect(text('apps/electron/resources/legal/LICENSE.txt')).toBe(readFileSync(join(root, 'LICENSE'), 'utf8'))
+    expect(text('apps/electron/resources/legal/NOTICE.txt')).toContain('Craft Docs Ltd.')
+    expect(text('scripts/build-server.ts')).toContain("'legal', 'release-notes']")
   })
 
   it('sets the app identity electron-builder reads from package.json', () => {
@@ -96,6 +123,7 @@ describe('apply-branding', () => {
   it('leaves no Craft Agent(s) name in shipped text except credits and links to Craft sites', () => {
     for (const [rel, content] of plan.writes) {
       if (typeof content !== 'string') continue
+      if (/\/resources\/(legal|release-notes)\//.test(rel)) continue // credits
       for (const line of content.split('\n')) {
         if (/thecraftagents\.com|craft\.do|(Based on|fork of) Craft Agents/.test(line)) continue
         expect(`${rel}: ${line}`).not.toMatch(/Craft Agents?\b/)

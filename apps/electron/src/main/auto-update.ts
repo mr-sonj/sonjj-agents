@@ -57,7 +57,7 @@ function getUpdateCacheDir(): string {
 // Module state — keeps track of update info for IPC queries
 let updateInfo: UpdateInfo = {
   available: false,
-  // The packaged version, which has the fork's -mod.<n> (the shared package's version does not)
+  // The packaged version, the fork's own (the shared package has Craft's)
   currentVersion: app.getVersion(),
   latestVersion: null,
   downloadState: 'idle',
