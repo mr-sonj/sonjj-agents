@@ -92,6 +92,7 @@ export function MainContentPanel({
     automationTestResults,
     getAutomationHistory,
     activeSessionWorkingDirectory,
+    activeSessionProjectId,
   } = useAppShellContext()
 
   // Session multi-select state
@@ -315,6 +316,7 @@ export function MainContentPanel({
             skillSlug={navState.details.skillSlug}
             workspaceId={activeWorkspaceId || ''}
             workingDirectory={activeSessionWorkingDirectory}
+            projectId={activeSessionProjectId}
           />
         </Panel>
       )

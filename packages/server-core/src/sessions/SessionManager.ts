@@ -98,6 +98,7 @@ import { launchOutputFile, readBackgroundTaskOutput } from './background-task-ou
 import { messageToStored, storedToMessage, withoutRetractedMessages, type Message, type StoredAttachment, type ToolDisplayMeta, type TokenUsage } from '@craft-agent/core/types'
 import { formatPathsToRelative, formatToolInputPaths, perf, encodeIconToDataUrlAsync, getEmojiIcon, resetSummarizationClient, resolveToolIcon, readFileAttachment, selectSpreadMessages, normalizePath, mapWithConcurrency } from '@craft-agent/shared/utils'
 import { loadAllSkills, loadSkillBySlug, invalidateSkillsCache, type LoadedSkill } from '@craft-agent/shared/skills'
+import { resolveProjectContentFolder } from '@craft-agent/shared/sonjj/project-folders'
 import { parseMentions } from '@craft-agent/shared/mentions'
 import { invalidateContextFileCache } from '@craft-agent/shared/prompts/system'
 import { getToolIconsDir, getMiniModel } from '@craft-agent/shared/config'
@@ -1882,7 +1883,7 @@ export class SessionManager implements ISessionManager {
       ? (async () => {
           const workspaceRoot = managed.workspace.rootPath
           const candidates = collectSuggestionCandidates({
-            skills: loadAllSkills(workspaceRoot, managed.workingDirectory),
+            skills: loadAllSkills(workspaceRoot, managed.workingDirectory, resolveProjectContentFolder(workspaceRoot, managed.projectId)),
             sources: loadAllSources(workspaceRoot),
             activeSourceSlugs: managed.enabledSourceSlugs ?? [],
           })
@@ -2259,6 +2260,7 @@ export class SessionManager implements ISessionManager {
     // Project binding (no dedicated event today — handled via metaChanged broadcast)
     if (managed.projectId !== header.projectId) {
       managed.projectId = header.projectId
+      managed.agent?.updateProject(header.projectId)
       changed = true
     }
 
@@ -7719,8 +7721,9 @@ export class SessionManager implements ISessionManager {
         const workspaceRoot = managed.workspace.rootPath
 
         const requiredSources = new Set<string>()
+        const projectFolder = resolveProjectContentFolder(workspaceRoot, managed.projectId)
         for (const slug of options.skillSlugs) {
-          const skill = loadSkillBySlug(workspaceRoot, slug, managed.workingDirectory)
+          const skill = loadSkillBySlug(workspaceRoot, slug, managed.workingDirectory, projectFolder)
           if (skill?.metadata.requiredSources) {
             for (const src of skill.metadata.requiredSources) {
               requiredSources.add(src)
@@ -9164,6 +9167,7 @@ export class SessionManager implements ISessionManager {
       if (!managed) continue
       moved.push({ id: managed.id, previousProjectId: managed.projectId ?? null, previousOverride: managed.projectOverride === true })
       managed.projectId = change.projectId
+      managed.agent?.updateProject(change.projectId)
       managed.projectOverride = change.projectOverride
       this.setMetadataWriteGuard(managed)
       touched.push(managed)

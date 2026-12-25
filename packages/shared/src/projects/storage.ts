@@ -19,18 +19,20 @@ import {
   unlinkSync,
   readFileSync,
 } from 'fs';
-import { basename, extname, join } from 'path';
+import { basename, dirname, extname, join } from 'path';
 import { randomUUID } from 'crypto';
 import { atomicWriteFileSync, readJsonFileSync, getMimeType } from '../utils/files.ts';
 import { generateUniqueSlug } from '../utils/slug.ts';
 import { debug } from '../utils/debug.ts';
 import { expandPath, toPortablePath } from '../utils/paths.ts';
 import { estimateTokensDensityAware } from '../utils/large-response.ts';
+import { assertProjectFolder, contentFolderOf, listAssetFolders, readProjectDescription, PROJECT_SKILLS_SUBFOLDER } from '../sonjj/project-folders/index.ts';
 import type {
   ProjectConfig,
   ProjectAsset,
   LoadedProject,
   CreateProjectInput,
+  ProjectPromptContext,
 } from './types.ts';
 
 // ============================================================
@@ -51,11 +53,16 @@ export function getProjectPath(workspaceRootPath: string, projectSlug: string): 
   return join(getWorkspaceProjectsPath(workspaceRootPath), projectSlug);
 }
 
+/** The user's own folder holding the project's content, or undefined when it is kept in the project folder here. */
+export function getProjectContentFolder(workspaceRootPath: string, projectSlug: string): string | undefined {
+  return contentFolderOf(loadProjectConfig(workspaceRootPath, projectSlug), workspaceRootPath);
+}
+
 /**
  * Get path to a project's assets directory.
  */
 export function getProjectAssetsPath(workspaceRootPath: string, projectSlug: string): string {
-  return join(getProjectPath(workspaceRootPath, projectSlug), 'assets');
+  return join(getProjectContentFolder(workspaceRootPath, projectSlug) ?? getProjectPath(workspaceRootPath, projectSlug), 'assets');
 }
 
 /** Filename of a project's agent-maintained "lessons learned" doc. */
@@ -66,7 +73,8 @@ export const MEMORY_FILENAME = 'MEMORY.md';
  * (outside assets/) so it never shows up in the asset manifest.
  */
 export function getProjectMemoryPath(workspaceRootPath: string, projectSlug: string): string {
-  return join(getProjectPath(workspaceRootPath, projectSlug), MEMORY_FILENAME);
+  const folder = getProjectContentFolder(workspaceRootPath, projectSlug);
+  return folder ? join(folder, '.agents', MEMORY_FILENAME) : join(getProjectPath(workspaceRootPath, projectSlug), MEMORY_FILENAME);
 }
 
 /**
@@ -83,6 +91,8 @@ export function ensureProjectsDir(workspaceRootPath: string): void {
  * Ensure a project's assets directory exists.
  */
 export function ensureProjectAssetsDir(workspaceRootPath: string, projectSlug: string): void {
+  const folder = getProjectContentFolder(workspaceRootPath, projectSlug);
+  if (folder) assertProjectFolder(folder);
   const dir = getProjectAssetsPath(workspaceRootPath, projectSlug);
   if (!existsSync(dir)) {
     mkdirSync(dir, { recursive: true });
@@ -202,7 +212,9 @@ export function appendProjectMemoryEntry(
   note: string,
 ): { path: string; heading: string; bytesAppended: number } {
   const path = getProjectMemoryPath(workspaceRootPath, projectSlug);
-  mkdirSync(getProjectPath(workspaceRootPath, projectSlug), { recursive: true });
+  const folder = getProjectContentFolder(workspaceRootPath, projectSlug);
+  if (folder) assertProjectFolder(folder);
+  mkdirSync(dirname(path), { recursive: true });
   const cleanHeading = heading.replace(/\s+/g, ' ').trim();
   // Reading only to pick the blank line before the heading; the write itself never rewrites.
   const existing = existsSync(path) ? readFileSync(path, 'utf-8') : '';
@@ -229,11 +241,14 @@ export function loadProject(
   const folderPath = getProjectPath(workspaceRootPath, projectSlug);
   const assetsPath = getProjectAssetsPath(workspaceRootPath, projectSlug);
   const workspaceId = basename(workspaceRootPath);
+  const contentFolder = contentFolderOf(config, workspaceRootPath);
 
   return {
-    config,
+    // The description of a project in a folder is the one in its AGENTS.md; it is never saved here
+    config: contentFolder ? { ...config, description: readProjectDescription(contentFolder) } : config,
     folderPath,
     assetsPath,
+    ...(contentFolder ? { contentFolder, contentFolderMissing: !existsSync(contentFolder) } : {}),
     workspaceRootPath,
     workspaceId,
   };
@@ -307,6 +322,7 @@ export function createProject(
     name: input.name,
     description: input.description,
     workingDirectory: input.workingDirectory,
+    contentInWorkingDirectory: input.contentInWorkingDirectory,
     details: input.details,
     colorTheme: input.colorTheme,
     createdAt: now,
@@ -314,7 +330,7 @@ export function createProject(
   };
 
   saveProjectConfig(workspaceRootPath, config);
-  ensureProjectAssetsDir(workspaceRootPath, slug);
+  if (!contentFolderOf(config, workspaceRootPath)) ensureProjectAssetsDir(workspaceRootPath, slug);
 
   return config;
 }
@@ -347,7 +363,7 @@ export function updateProject(
 }
 
 /**
- * Delete a project (removes folder and all assets).
+ * Delete a project (removes folder and all assets). A folder of the user's own is never touched.
  * Caller is responsible for unsetting `projectId` on sessions that referenced it.
  */
 export function deleteProject(workspaceRootPath: string, projectSlug: string): void {
@@ -388,14 +404,16 @@ export function listProjectAssets(
   workspaceRootPath: string,
   projectSlug: string,
 ): ProjectAsset[] {
-  ensureProjectAssetsDir(workspaceRootPath, projectSlug);
+  // Listing leaves the user's own folder as it is
+  if (!getProjectContentFolder(workspaceRootPath, projectSlug)) ensureProjectAssetsDir(workspaceRootPath, projectSlug);
 
   const assetsDir = getProjectAssetsPath(workspaceRootPath, projectSlug);
   if (!existsSync(assetsDir)) return [];
 
   const assets: ProjectAsset[] = [];
   for (const entry of readdirSync(assetsDir, { withFileTypes: true })) {
-    if (!entry.isFile()) continue;
+    // Hidden files (.DS_Store) are the system's, not the user's; an upload never makes one
+    if (!entry.isFile() || entry.name.startsWith('.')) continue;
     const filePath = join(assetsDir, entry.name);
     try {
       const stats = statSync(filePath);
@@ -477,6 +495,9 @@ export function deleteProjectAsset(
   projectSlug: string,
   filename: string,
 ): void {
+  if (getProjectContentFolder(workspaceRootPath, projectSlug)) {
+    throw new Error("Files in a project's own folder are not deleted from the app");
+  }
   const safe = sanitizeAssetFilename(filename);
   const target = join(getProjectAssetsPath(workspaceRootPath, projectSlug), safe);
   if (!existsSync(target)) return;
@@ -508,4 +529,31 @@ function resolveUniqueAssetPath(assetsDir: string, filename: string): string {
   let counter = 2;
   while (existsSync(join(assetsDir, `${stem}-${counter}${ext}`))) counter++;
   return join(assetsDir, `${stem}-${counter}${ext}`);
+}
+
+/** What the system prompt says about a project, read when a session starts. */
+export function loadProjectPromptContext(workspaceRootPath: string, projectId: string): ProjectPromptContext | null {
+  const project = loadProjectById(workspaceRootPath, projectId);
+  if (!project) return null;
+  const { config, contentFolder } = project;
+  return {
+    name: config.name,
+    description: config.description,
+    // AGENTS.md, which the prompt lists, takes the place of `details`
+    details: contentFolder ? undefined : config.details,
+    assetsPath: project.assetsPath,
+    assets: listProjectAssets(workspaceRootPath, config.slug).map(({ filename, mimeType, sizeBytes }) => ({ filename, mimeType, sizeBytes })),
+    memoryPath: getProjectMemoryPath(workspaceRootPath, config.slug),
+    memoryContent: loadProjectMemory(workspaceRootPath, config.slug) ?? undefined,
+    ...(contentFolder
+      ? {
+          folder: {
+            path: contentFolder,
+            missing: project.contentFolderMissing === true,
+            skillsPath: join(contentFolder, PROJECT_SKILLS_SUBFOLDER),
+            assetFolders: listAssetFolders(contentFolder),
+          },
+        }
+      : {}),
+  };
 }

@@ -49,7 +49,7 @@ import { EventQueue } from './backend/event-queue.ts';
 // System prompt for Craft Agent context
 import { getSystemPrompt } from '../prompts/system.ts';
 import { formatPreferencesForPrompt, getCoAuthorPreference } from '../config/preferences.ts';
-import { loadProjectById, getProjectAssetsPath, listProjectAssets, getProjectMemoryPath, loadProjectMemory } from '../projects/storage.ts';
+import { loadProjectPromptContext } from '../projects/storage.ts';
 import type { ProjectPromptContext } from '../projects/types.ts';
 
 // Credential manager for token storage
@@ -87,6 +87,7 @@ import type { McpClientPool, ProxyToolDef } from '../mcp/mcp-pool.ts';
 
 // Path utilities
 import { join } from 'path';
+import { isDirectorySafe } from '../utils/files.ts';
 import { homedir } from 'os';
 
 // Session storage (plans folder path)
@@ -255,23 +256,7 @@ export class PiAgent extends BaseAgent {
     if (!projectId) return null;
 
     try {
-      const root = this.config.workspace.rootPath;
-      const project = loadProjectById(root, projectId);
-      if (!project) return null;
-      const slug = project.config.slug;
-      return {
-        name: project.config.name,
-        description: project.config.description,
-        details: project.config.details,
-        assetsPath: getProjectAssetsPath(root, slug),
-        assets: listProjectAssets(root, slug).map((a) => ({
-          filename: a.filename,
-          mimeType: a.mimeType,
-          sizeBytes: a.sizeBytes,
-        })),
-        memoryPath: getProjectMemoryPath(root, slug),
-        memoryContent: loadProjectMemory(root, slug) ?? undefined,
-      };
+      return loadProjectPromptContext(this.config.workspace.rootPath, projectId);
     } catch (error) {
       this.debug(`[resolveProjectContext] Failed to load project ${projectId}: ${error instanceof Error ? error.message : error}`);
       return null;
@@ -494,7 +479,7 @@ export class PiAgent extends BaseAgent {
     }
 
     const nodePath = runtime.paths?.node || process.execPath;
-    const cwd = this.resolvedCwd();
+    const cwd = this.resolveSpawnCwd();
 
     this.debug(`Spawning Pi subprocess: ${nodePath} ${piServerPath}`);
     this.resetSubprocessErrorDedup();
@@ -2796,6 +2781,17 @@ export class PiAgent extends BaseAgent {
     if (wd.startsWith('~/')) return join(homedir(), wd.slice(2));
     if (wd === '~') return homedir();
     return wd;
+  }
+
+  /**
+   * Where the subprocess starts: the working directory, else a folder that is there, as ClaudeAgent does.
+   * With a missing cwd nothing starts, and the agent could not tell the user their folder is gone.
+   */
+  private resolveSpawnCwd(): string {
+    const wd = this.resolvedCwd();
+    const root = this.config.workspace.rootPath;
+    const session = this.config.session;
+    return [wd, ...(session ? [getSessionPath(root, session.id)] : []), root].find(isDirectorySafe) ?? wd;
   }
 
   // ============================================================

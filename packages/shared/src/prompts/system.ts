@@ -478,20 +478,29 @@ export interface DebugModeConfig {
  * @param claudeEngineCwd - cwd of a Claude engine that loads CLAUDE.md files itself, from
  *   this folder and every ancestor of it; those files are already in context and left out.
  *   Undefined when nothing loads them (Pi, or the engine's loading turned off).
- * Returns empty string if no working directory or no context files found.
+ * @param projectFolder - Folder of the project the session belongs to; its files are listed too, before those
+ *   of the working directory, when it is not among the directories already (a task folder further down, a code repo)
+ * Returns empty string if there is neither folder, or no context files found.
  */
 export function getProjectContextFilesPrompt(
   workingDirectory?: string,
   contextRootPath?: string,
   claudeEngineCwd?: string,
+  projectFolder?: string,
 ): string {
-  if (!workingDirectory) {
+  if (!workingDirectory && !projectFolder) {
     return '';
   }
 
   const engineCwd = claudeEngineCwd ? resolve(claudeEngineCwd) : undefined;
   const fileLines: string[] = [];
-  for (const { directory, label } of getProjectContextSearchDirectories(workingDirectory, contextRootPath)) {
+  const directories: Array<{ directory: string; label: string }> = workingDirectory
+    ? getProjectContextSearchDirectories(workingDirectory, contextRootPath)
+    : [];
+  if (projectFolder && !directories.some(({ directory }) => isSameFile(directory, projectFolder))) {
+    directories.splice(-1, 0, { directory: projectFolder, label: 'project folder' });
+  }
+  for (const { directory, label } of directories) {
     const engineReadsDirectory = engineCwd !== undefined && isSameOrChildPath(directory, engineCwd);
     for (const filename of findContextFilesInDirectory(directory, engineReadsDirectory)) {
       fileLines.push(`- ${sanitizePromptLine(join(directory, filename), PROJECT_CONTEXT_FILES_TAGS)} (${label})`);
@@ -503,7 +512,7 @@ export function getProjectContextFilesPrompt(
   }
 
   return `
-<project_context_files working_directory="${escapePromptXmlAttr(workingDirectory)}">
+<project_context_files${workingDirectory ? ` working_directory="${escapePromptXmlAttr(workingDirectory)}"` : ''}>
 ${fileLines.join('\n')}
 </project_context_files>`;
 }
@@ -606,7 +615,7 @@ export function getSystemPrompt(
   // The context root is the configured default working directory; without one the git root of the
   // working directory is used. workspaceRootPath is Craft's storage folder and never a context root.
   const projectContextRootDirectory = getProjectContextRootDirectory(workspaceRootPath);
-  const projectContextFiles = getProjectContextFilesPrompt(workingDirectory, projectContextRootDirectory, claudeEngineCwd);
+  const projectContextFiles = getProjectContextFilesPrompt(workingDirectory, projectContextRootDirectory, claudeEngineCwd, projectContext?.folder?.path);
 
   // Optional workspace-project context (injected after preferences, before debug+context-files)
   const projectBlock = projectContext ? formatProjectContextForPrompt(projectContext) : '';
@@ -642,6 +651,7 @@ const PROJECT_BLOCK_TAGS = [
   'project_assets',
   'project_memory_path',
   'project_memory',
+  'project_asset_folders',
 ] as const;
 
 /** Sanitize a multi-line body field (description/details/memory) before prompt injection. */
@@ -652,6 +662,31 @@ function sanitizeProjectBodyText(content: string): string {
 /** Sanitize a single-line label (asset filename/path/MIME type) before prompt injection. */
 function sanitizeProjectLine(name: string): string {
   return sanitizePromptLine(name, PROJECT_BLOCK_TAGS);
+}
+
+/** Names listed of a project's assets: its own folder may hold thousands, and every chat carries the list. */
+const MAX_LISTED_ASSETS = 100;
+
+function listedAssets<T>(assets: readonly T[], toLine: (asset: T) => string): string[] {
+  const more = assets.length - MAX_LISTED_ASSETS;
+  return [...assets.slice(0, MAX_LISTED_ASSETS).map(toLine), ...(more > 0 ? [`(${more} more not listed: look in the folder)`] : [])];
+}
+
+/** The project's own folder, and where skills and results go. Its AGENTS.md is listed with the context files. */
+function formatProjectFolder(folder: NonNullable<ProjectPromptContext['folder']>): string[] {
+  const path = sanitizeProjectLine(folder.path);
+  if (folder.missing) {
+    return [`The project's folder ${path} is not there (moved, or its drive is not mounted). Tell the user; do not create it.`, ''];
+  }
+  const lines: string[] = [];
+  lines.push(`The project's folder is ${path}. Save results worth keeping there, where its AGENTS.md says, not in this session's own folder, which the user does not keep.`);
+  lines.push(`Skills of this project are in ${sanitizeProjectLine(folder.skillsPath)}/{slug}/SKILL.md; create skills specific to this project there.`);
+  if (folder.assetFolders.length > 0) {
+    lines.push('<project_asset_folders>', ...listedAssets(folder.assetFolders, name => `- ${sanitizeProjectLine(name)}/`), '</project_asset_folders>');
+    lines.push('These folders are below <project_assets_path>. Their files are not listed here: look inside when one is relevant.');
+  }
+  lines.push('');
+  return lines;
 }
 
 export function formatProjectContextForPrompt(ctx: ProjectPromptContext): string {
@@ -667,12 +702,13 @@ export function formatProjectContextForPrompt(ctx: ProjectPromptContext): string
     lines.push('');
   }
 
+  if (ctx.folder) lines.push(...formatProjectFolder(ctx.folder));
+
   lines.push(`<project_assets_path>${sanitizeProjectBodyText(ctx.assetsPath)}</project_assets_path>`);
   if (ctx.assets.length > 0) {
     lines.push('<project_assets>');
-    for (const asset of ctx.assets) {
-      lines.push(`- ${sanitizeProjectLine(asset.filename)} (${sanitizeProjectLine(asset.mimeType)}, ${formatBytes(asset.sizeBytes)})`);
-    }
+    lines.push(...listedAssets(ctx.assets, asset =>
+      `- ${sanitizeProjectLine(asset.filename)} (${sanitizeProjectLine(asset.mimeType)}, ${formatBytes(asset.sizeBytes)})`));
     lines.push('</project_assets>');
   }
 

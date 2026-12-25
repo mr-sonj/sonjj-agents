@@ -543,7 +543,7 @@ export interface ElectronAPI {
   onDefaultPermissionsChanged(callback: () => void): () => void
 
   // Skills
-  getSkills(workspaceId: string, workingDirectory?: string): Promise<LoadedSkill[]>
+  getSkills(workspaceId: string, workingDirectory?: string | null, projectId?: string | null): Promise<LoadedSkill[]>
   getSkillFiles?(workspaceId: string, skillSlug: string): Promise<SkillFile[]>
   deleteSkill(workspaceId: string, skillSlug: string): Promise<void>
   openSkillInEditor(workspaceId: string, skillSlug: string): Promise<void>
@@ -747,10 +747,14 @@ export interface ElectronAPI {
   getProject(workspaceId: string, projectIdOrSlug: string): Promise<unknown | null>
   createProject(workspaceId: string, input: import('@craft-agent/shared/projects/types').CreateProjectInput): Promise<import('@craft-agent/shared/projects/types').ProjectConfig>
   updateProject(workspaceId: string, projectSlug: string, patch: Partial<Omit<import('@craft-agent/shared/projects/types').ProjectConfig, 'id' | 'slug' | 'createdAt'>>): Promise<import('@craft-agent/shared/projects/types').ProjectConfig>
-  deleteProject(workspaceId: string, projectSlug: string): Promise<void>
+  deleteProject(workspaceId: string, projectSlug: string, deleteFolder?: boolean): Promise<void>
   listProjectAssets(workspaceId: string, projectSlug: string): Promise<unknown>
   uploadProjectAsset(workspaceId: string, projectSlug: string, input: { filename: string; base64?: string; text?: string; sourcePath?: string }): Promise<import('@craft-agent/shared/projects/types').ProjectAsset>
   deleteProjectAsset(workspaceId: string, projectSlug: string, filename: string): Promise<void>
+  getDefaultProjectLocation(workspaceId: string): Promise<string | null>
+  previewProjectFolder(workspaceId: string, name: string, location: string): Promise<import('@craft-agent/shared/sonjj/project-folders/types').ProjectFolderPreview>
+  createProjectInFolder(workspaceId: string, name: string, location: string): Promise<import('@craft-agent/shared/projects/types').ProjectConfig>
+  getProjectFolderInfo(workspaceId: string, projectSlug: string): Promise<import('@craft-agent/shared/sonjj/project-folders/types').ProjectFolderInfo | null>
   onProjectsChanged(callback: (workspaceId: string, projects: unknown) => void): () => void
 
   // Pages (workspace-scoped mini dashboards)

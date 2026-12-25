@@ -670,7 +670,7 @@ export function validateAllSources(workspaceId: string): ValidationResult {
 // Skill Validators
 // ============================================================
 
-import matter from 'gray-matter';
+import { parseFrontmatter } from '@craft-agent/session-tools-core/frontmatter';
 import { getWorkspaceSkillsPath } from '../workspaces/storage.ts';
 import { basename, extname } from 'path';
 
@@ -827,7 +827,7 @@ export function validateSkillContent(markdownContent: string, slug: string): Val
   let frontmatter: unknown;
   let body: string;
   try {
-    const parsed = matter(markdownContent);
+    const parsed = parseFrontmatter(markdownContent);
     frontmatter = parsed.data;
     body = parsed.content;
   } catch (e) {

@@ -88,6 +88,12 @@ export class RoutedClient implements RpcClient {
     this.workspaceIdMapping = null
   }
 
+  /** The local id for the remote server's id of the active workspace; anything else as it is. */
+  toLocalWorkspaceId(value: unknown): unknown {
+    const mapping = this.workspaceIdMapping
+    return mapping && value === mapping.remoteId ? mapping.localId : value
+  }
+
   // -------------------------------------------------------------------------
   // RpcClient interface
   // -------------------------------------------------------------------------

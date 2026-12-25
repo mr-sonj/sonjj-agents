@@ -21,6 +21,7 @@ import { contextBridge, ipcRenderer, shell, webUtils } from 'electron'
 import { WsRpcClient, type TransportConnectionState } from '../transport/client'
 import { RoutedClient } from '../transport/routed-client'
 import { buildClientApi } from '../transport/build-api'
+import { withLocalWorkspaceIds } from '../transport/local-workspace-ids'
 import { CHANNEL_MAP } from '../transport/channel-map'
 import {
   createSignInRunner,
@@ -201,7 +202,7 @@ client.handleCapability(CLIENT_BROWSER_INVOKE, async (req: BrowserCapabilityRequ
 // Build ElectronAPI proxy
 // ---------------------------------------------------------------------------
 
-const api = buildClientApi(client, CHANNEL_MAP, (ch) => client.isChannelAvailable(ch))
+const api = buildClientApi(client instanceof RoutedClient ? withLocalWorkspaceIds(client) : client, CHANNEL_MAP, (ch) => client.isChannelAvailable(ch))
 
 ;(api as any).getRuntimeEnvironment = (): 'electron' | 'web' => 'electron'
 

@@ -19,6 +19,7 @@ export {
   getWorkspaceProjectsPath,
   getProjectPath,
   getProjectAssetsPath,
+  getProjectContentFolder,
   getProjectMemoryPath,
   MEMORY_FILENAME,
   // Config operations
@@ -31,6 +32,7 @@ export {
   loadProject,
   loadProjectById,
   loadWorkspaceProjects,
+  loadProjectPromptContext,
   // Create/update/delete
   generateProjectSlug,
   createProject,

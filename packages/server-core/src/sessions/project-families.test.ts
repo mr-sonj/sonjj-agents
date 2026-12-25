@@ -103,6 +103,17 @@ describe('moving chat families between projects', () => {
   const fileOf = (id: string, rootPath = root) => readFileSync(getSessionFilePath(rootPath, id), 'utf-8')
   const messageLines = (id: string) => fileOf(id).split('\n').slice(1).join('\n')
 
+  it('tells a running agent the project of its chat, moved here or in the file', async () => {
+    const managed = seed('open', { loaded: true })
+    const told: Array<string | undefined> = []
+    managed.agent = { updateProject: (id: string | undefined) => { told.push(id) } } as never
+    await sm.setSessionProjectId('open', 'app')
+    await sm.setSessionProjectId('open', null)
+    ;(sm as unknown as { applyExternalSessionMetadata(m: Managed, header: unknown): boolean })
+      .applyExternalSessionMetadata(managed, { ...managed, projectId: 'docs' })
+    expect(told).toEqual(['app', undefined, 'docs'])
+  })
+
   // --- From the community PR (#1164) ---
 
   it('reapplying a project fills in existing children and grandchildren without changing their work', async () => {

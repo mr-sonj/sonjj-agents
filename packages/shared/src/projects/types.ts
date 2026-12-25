@@ -10,6 +10,8 @@
  *   └── assets/       - Uploaded files (PDFs, images, text)
  */
 
+import type { ProjectFolderPromptContext } from '../sonjj/project-folders/types.ts';
+
 /**
  * One Kanban column in a project's custom board layout.
  *
@@ -40,6 +42,11 @@ export interface ProjectConfig {
   description?: string;
   /** Absolute path bound to this project; new sessions inherit it when not overridden */
   workingDirectory?: string;
+  /**
+   * The project's content (AGENTS.md, memory, assets, skills) lives in `workingDirectory`, and only
+   * this config in the app's data folder. Only `true` is on.
+   */
+  contentInWorkingDirectory?: boolean;
   /** Free-form text injected into the system prompt as project context */
   details?: string;
   /** Optional color theme ID for project-branded UI */
@@ -73,6 +80,7 @@ export interface CreateProjectInput {
   name: string;
   description?: string;
   workingDirectory?: string;
+  contentInWorkingDirectory?: boolean;
   details?: string;
   colorTheme?: string;
   color?: string;
@@ -87,6 +95,10 @@ export interface LoadedProject {
   folderPath: string;
   /** Absolute path to project assets folder */
   assetsPath: string;
+  /** The user's own folder holding the content (`contentInWorkingDirectory`) */
+  contentFolder?: string;
+  /** That folder is not there (moved, or its drive is not mounted) */
+  contentFolderMissing?: boolean;
   /** Absolute path to workspace folder */
   workspaceRootPath: string;
   /** Workspace this project belongs to (derived from basename of workspaceRootPath) */
@@ -108,4 +120,6 @@ export interface ProjectPromptContext {
   memoryPath: string;
   /** MEMORY.md content, already capped by loadProjectMemory. */
   memoryContent?: string;
+  /** Set when the project's content is in a folder of the user's own */
+  folder?: ProjectFolderPromptContext;
 }

@@ -89,6 +89,8 @@ interface SessionListProps {
   statusFilter?: Map<string, FilterMode>
   /** Secondary label filter (label chips) - for search result grouping */
   labelFilterMap?: Map<string, FilterMode>
+  /** Project the list is filtered to; a session started from the empty list joins it */
+  newSessionProject?: string
   /** Override which session is highlighted (for multi-panel focused panel tracking) */
   focusedSessionId?: string | null
   /** Override navigation target (for multi-panel: focuses existing panel or navigates focused panel) */
@@ -153,6 +155,7 @@ export function SessionList({
   workspaceId,
   statusFilter,
   labelFilterMap,
+  newSessionProject,
   focusedSessionId,
   onNavigateToSession,
   hasPendingPrompt,
@@ -851,9 +854,10 @@ export function SessionList({
         <Button
           variant="secondary"
           onClick={() => {
-            const params: { status?: string; label?: string } = {}
+            const params: { status?: string; label?: string; project?: string } = {}
             if (currentFilter?.kind === 'state') params.status = currentFilter.stateId
             else if (currentFilter?.kind === 'label') params.label = currentFilter.labelId
+            if (newSessionProject) params.project = newSessionProject
             navigate(routes.action.newSession(Object.keys(params).length > 0 ? params : undefined))
           }}
         >

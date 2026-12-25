@@ -33,7 +33,7 @@ Craft Agent uses **the identical SKILL.md format** as the Claude Code SDK. This 
 
 When a skill is invoked (e.g., `[skill:commit]`), it is resolved using the following priority order (highest to lowest):
 
-1. **Project Skill** - `{projectRoot}/.agents/skills/commit/SKILL.md` in the session's working directory.
+1. **Project Skill** - `{projectRoot}/.agents/skills/commit/SKILL.md` in the session's working directory, then in the folder of the project the session belongs to (a project that keeps its content in its own folder, `contentInWorkingDirectory` in its `config.json`).
 2. **Workspace Skill** - `{skills-directory}/commit/SKILL.md`, the workspace skills directory.
 3. **Extra Skill** - `{extra-folder}/commit/SKILL.md` in a folder from the workspace's `extraSkillDirs`; the first folder listed wins.
 4. **Global Skill** - `~/.agents/skills/commit/SKILL.md` shared across all projects.

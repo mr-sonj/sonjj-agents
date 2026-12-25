@@ -14,7 +14,7 @@ import {
 } from 'fs';
 import { homedir } from 'os';
 import { join } from 'path';
-import matter from 'gray-matter';
+import { parseFrontmatter } from '@craft-agent/session-tools-core/frontmatter';
 import type { LoadedSkill, SkillMetadata, SkillSource } from './types.ts';
 import { getWorkspaceExtraSkillsPathGroups, getWorkspaceSkillsPath } from '../workspaces/storage.ts';
 import {
@@ -68,7 +68,7 @@ function normalizeRequiredSources(value: unknown): string[] | undefined {
  */
 function parseSkillFile(content: string): { metadata: SkillMetadata; body: string } | null {
   try {
-    const parsed = matter(content);
+    const parsed = parseFrontmatter(content);
 
     // Validate required fields
     if (!parsed.data.name || !parsed.data.description) {
@@ -191,13 +191,37 @@ export function loadWorkspaceSkills(workspaceRoot: string): LoadedSkill[] {
   return loadSkillsFromDir(skillsDir, 'workspace');
 }
 
+/** The skills in a folder's own `.agents/skills`, and no other level. */
+export function loadSkillsOfFolder(folder: string): LoadedSkill[] {
+  return loadSkillsFromDir(join(folder, PROJECT_AGENT_SKILLS_DIR), 'project');
+}
+
 // ── Skills cache ────────────────────────────────────────────────────────
 // loadAllSkills reads from 3 directories plus any extra ones on every call (~100ms).
 // The result rarely changes during a session, so we cache it per
 // (workspaceRoot, projectRoot) pair with a 5-minute safety TTL.
 
-const skillsCache = new Map<string, { skills: LoadedSkill[]; ts: number }>();
+const skillsCache = new Map<string, { skills: LoadedSkill[]; ts: number; stamp: string }>();
 const SKILLS_CACHE_TTL = 5 * 60_000; // 5 minutes
+
+/** Changes when a skill is added to, removed from or edited in the folders' `.agents/skills`, which no watcher covers. */
+function folderSkillsStamp(folders: ReadonlyArray<string | undefined>): string {
+  return [...new Set(folders)].flatMap(folder => {
+    if (!folder) return [];
+    const dir = join(folder, PROJECT_AGENT_SKILLS_DIR);
+    try {
+      return readdirSync(dir).map(name => {
+        const path = join(dir, name);
+        // Bun throws for a path below a plain file (.DS_Store), which must not hide the other entries
+        if (!isDirectorySafe(path)) return path;
+        const stats = statSync(join(path, 'SKILL.md'), { throwIfNoEntry: false });
+        return `${path}:${stats?.mtimeMs}:${stats?.size}`;
+      });
+    } catch {
+      return [];
+    }
+  }).join('\n');
+}
 
 /** Invalidate the skills cache (call on working dir change or skill file events). */
 export function invalidateSkillsCache(): void {
@@ -217,12 +241,14 @@ export function invalidateSkillsCache(): void {
  *
  * @param workspaceRoot - Absolute path to workspace root
  * @param projectRoot - Optional project root (working directory) for project-level skills
+ * @param projectFolder - Folder of the project the session belongs to; its skills rank right below projectRoot's
  */
-export function loadAllSkills(workspaceRoot: string, projectRoot?: string): LoadedSkill[] {
-  const cacheKey = `${workspaceRoot}::${projectRoot ?? ''}`;
+export function loadAllSkills(workspaceRoot: string, projectRoot?: string, projectFolder?: string): LoadedSkill[] {
+  const cacheKey = `${workspaceRoot}::${projectRoot ?? ''}::${projectFolder ?? ''}`;
   const now = Date.now();
+  const stamp = folderSkillsStamp([projectFolder, projectRoot]);
   const cached = skillsCache.get(cacheKey);
-  if (cached && now - cached.ts < SKILLS_CACHE_TTL) {
+  if (cached && cached.stamp === stamp && now - cached.ts < SKILLS_CACHE_TTL) {
     return cached.skills;
   }
 
@@ -257,16 +283,17 @@ export function loadAllSkills(workspaceRoot: string, projectRoot?: string): Load
     skillsBySlug.set(skill.slug, skill);
   }
 
-  // 4. Project skills (highest priority): {projectRoot}/.agents/skills/
-  if (projectRoot) {
-    const projectSkillsDir = join(projectRoot, PROJECT_AGENT_SKILLS_DIR);
+  // 4. Project skills (highest priority): the session's project, then {projectRoot}/.agents/skills/
+  for (const folder of [projectFolder, projectRoot]) {
+    if (!folder) continue;
+    const projectSkillsDir = join(folder, PROJECT_AGENT_SKILLS_DIR);
     for (const skill of loadSkillsFromDir(projectSkillsDir, 'project')) {
       skillsBySlug.set(skill.slug, skill);
     }
   }
 
   const result = Array.from(skillsBySlug.values());
-  skillsCache.set(cacheKey, { skills: result, ts: now });
+  skillsCache.set(cacheKey, { skills: result, ts: now, stamp });
   return result;
 }
 
@@ -277,11 +304,13 @@ export function loadAllSkills(workspaceRoot: string, projectRoot?: string): Load
  * @param workspaceRoot - Absolute path to workspace root
  * @param slug - Skill slug to load
  * @param projectRoot - Optional project root for project-level skills
+ * @param projectFolder - Folder of the project the session belongs to, right below projectRoot
  */
-export function loadSkillBySlug(workspaceRoot: string, slug: string, projectRoot?: string): LoadedSkill | null {
+export function loadSkillBySlug(workspaceRoot: string, slug: string, projectRoot?: string, projectFolder?: string): LoadedSkill | null {
   // Highest priority: project-level
-  if (projectRoot) {
-    const projectSkillsDir = join(projectRoot, PROJECT_AGENT_SKILLS_DIR);
+  for (const folder of [projectRoot, projectFolder]) {
+    if (!folder) continue;
+    const projectSkillsDir = join(folder, PROJECT_AGENT_SKILLS_DIR);
     const skill = loadSkillFromDir(projectSkillsDir, slug, 'project');
     if (skill) return skill;
   }

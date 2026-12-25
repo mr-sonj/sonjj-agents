@@ -62,6 +62,8 @@ export interface AppShellContextType {
   chatStarters?: Array<{ label: string; prompt: string }>
   /** Working directory of the active session — needed for project-level skill resolution */
   activeSessionWorkingDirectory?: string
+  /** Project of the active session, whose folder brings skills too */
+  activeSessionProjectId?: string
   /** All label configs (tree) for label menu and badge display */
   labels?: import('@craft-agent/shared/labels').LabelConfig[]
   /** Callback when session labels change */
@@ -75,6 +77,8 @@ export interface AppShellContextType {
    * filters — and selects the session. Used by kanban tile/subtask clicks + post-create.
    */
   onJumpToTaskSessions?: (sessionId: string, scope: { labelId: string; projectId?: string }) => void
+  /** Open All Sessions filtered to a project, on one of its sessions when given. */
+  onJumpToProjectSessions?: (projectId: string, sessionId?: string) => void
   /** Enabled permission modes for Shift+Tab cycling */
   enabledModes?: PermissionMode[]
   /** Dynamic todo states from workspace config (provided by AppShell, defaults to empty) */

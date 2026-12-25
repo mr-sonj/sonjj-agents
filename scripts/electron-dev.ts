@@ -9,6 +9,7 @@ import { join, basename } from "path";
 import * as esbuild from "esbuild";
 import { downloadUv, type Platform, type Arch } from "./build/common";
 import { compileCraftyInput } from "./build/crafty-input";
+import { appUsingFolder, useAppDataFolder } from "./sonjj/dev-data-folder.ts";
 import { buildPiAgentServer as bundlePiAgentServer } from "../packages/pi-agent-server/build.ts";
 
 const ROOT_DIR = join(import.meta.dir, "..");
@@ -373,6 +374,13 @@ async function main(): Promise<void> {
   // Setup
   detectInstance();
   loadEnvFile();
+  const dataFolder = useAppDataFolder();
+  console.log(`📁 Data folder: ${dataFolder}`);
+  const openIn = appUsingFolder(dataFolder);
+  if (openIn) {
+    console.error(`❌ ${openIn} has this data folder open. Quit it first, or set CRAFT_CONFIG_DIR to use another folder.`);
+    process.exit(1);
+  }
   cleanViteCache();
 
   // Ensure dist directory exists

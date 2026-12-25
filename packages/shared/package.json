@@ -34,6 +34,8 @@
     "./sessions": "./src/sessions/index.ts",
     "./projects": "./src/projects/index.ts",
     "./projects/types": "./src/projects/types.ts",
+    "./sonjj/project-folders": "./src/sonjj/project-folders/index.ts",
+    "./sonjj/project-folders/types": "./src/sonjj/project-folders/types.ts",
     "./pages": "./src/pages/index.ts",
     "./pages/types": "./src/pages/types.ts",
     "./pages/groups": "./src/pages/groups.ts",

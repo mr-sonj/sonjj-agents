@@ -28,6 +28,7 @@ import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { PROJECT_COLOR_PALETTE } from '@/utils/project-colors'
 import { InlineColorPickerRow } from '@/components/ui/inline-color-picker-row'
+import { AssetFolders, FolderPicker, MissingFolderNote, ProjectGuideField, ProjectSkillsSection, RemoveProjectDialog, useProjectFolderInfo } from '@/sonjj/project-folders'
 import type { LoadedProject, ProjectAsset } from '@craft-agent/shared/projects/types'
 
 interface ProjectInfoPageProps {
@@ -42,7 +43,7 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
   const workspaceId = workspace?.id
   const sessionMetaMap = useAtomValue(sessionMetaMapAtom)
   const automations = useAtomValue(automationsAtom)
-  const { onCreateSession } = useAppShellContext()
+  const { onCreateSession, onJumpToProjectSessions } = useAppShellContext()
 
   const [project, setProject] = useState<LoadedProject | null>(null)
   const [loading, setLoading] = useState(true)
@@ -55,6 +56,9 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
   const [editDetails, setEditDetails] = useState('')
   const [editColor, setEditColor] = useState<string>('')
   const [saving, setSaving] = useState(false)
+
+  // Content in a folder of the user's own: its AGENTS.md and skills
+  const folderInfo = useProjectFolderInfo(workspaceId, project)
 
   // Load project (and re-load on broadcast)
   const loadProject = useCallback(async () => {
@@ -134,24 +138,13 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
     try {
       const session = await onCreateSession(workspaceId, { projectId: project.config.id })
       if (session?.id) {
-        navigate(routes.view.allSessions(session.id))
+        onJumpToProjectSessions?.(project.config.id, session.id)
       }
     } catch (err) {
       console.error('[ProjectInfoPage] Failed to create session:', err)
       toast.error(t('projectInfo.newSessionFailed'))
     }
-  }, [workspaceId, project, onCreateSession, t])
-
-  const handlePickWorkingDirectory = useCallback(async () => {
-    try {
-      const picked = await window.electronAPI.openFolderDialog?.()
-      if (typeof picked === 'string' && picked.trim()) {
-        setEditWorkingDir(picked)
-      }
-    } catch (err) {
-      console.error('[ProjectInfoPage] Folder picker failed:', err)
-    }
-  }, [])
+  }, [workspaceId, project, onCreateSession, onJumpToProjectSessions, t])
 
   const handleSaveSettings = useCallback(async () => {
     if (!workspaceId || !project) return
@@ -159,22 +152,27 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
     try {
       await window.electronAPI.updateProject(workspaceId, project.config.slug, {
         name: editName.trim() || project.config.name,
-        description: editDescription.trim() || undefined,
         workingDirectory: editWorkingDir.trim() || undefined,
-        details: editDetails.trim() || undefined,
+        // In a folder of the user's own these come from its AGENTS.md
+        ...(project.contentFolder ? {} : {
+          description: editDescription.trim() || undefined,
+          details: editDetails.trim() || undefined,
+        }),
         color: editColor.trim() || undefined,
       })
       toast.success(t('projectInfo.saved'))
     } catch (err) {
       console.error('[ProjectInfoPage] Save failed:', err)
-      toast.error(t('projectInfo.saveFailed'))
+      toast.error(t('projectInfo.saveFailed'), { description: err instanceof Error ? err.message : String(err) })
     } finally {
       setSaving(false)
     }
   }, [workspaceId, project, editName, editDescription, editWorkingDir, editDetails, editColor, t])
 
+  const [removing, setRemoving] = useState(false)
   const handleDeleteProject = useCallback(async () => {
     if (!workspaceId || !project) return
+    if (project.contentFolder) return setRemoving(true)
     if (!window.confirm(t('projectInfo.deleteConfirm', { name: project.config.name }))) return
     try {
       await window.electronAPI.deleteProject(workspaceId, project.config.slug)
@@ -233,6 +231,8 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
             title={project.config.name}
             tagline={project.config.description ?? t('projectInfo.taglineFallback')}
           />
+
+          <MissingFolderNote project={project} />
 
           {/* Tab bar */}
           <div className="flex h-control w-fit items-center gap-0.5 rounded-md bg-fill-hover p-0.5">
@@ -336,7 +336,8 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
                 </label>
               }
             >
-              {assets.length === 0 ? (
+              <AssetFolders info={folderInfo} />
+              {assets.length === 0 && folderInfo?.assetFolders?.length ? null : assets.length === 0 ? (
                 <div className="px-3.5 py-6 text-label text-tertiary">
                   {t('projectInfo.noAssets')}
                 </div>
@@ -350,13 +351,15 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
                           {(a.sizeBytes / 1024).toFixed(1)} KB · {a.mimeType}
                         </div>
                       </div>
-                      <IconButton
-                        size="sm"
-                        aria-label={t('common.delete')}
-                        icon={<Trash2 className="size-3.5" />}
-                        onClick={() => handleDeleteAsset(a)}
-                        className="text-destructive hover:bg-destructive-tint hover:text-destructive"
-                      />
+                      {!project.contentFolder && (
+                        <IconButton
+                          size="sm"
+                          aria-label={t('common.delete')}
+                          icon={<Trash2 className="size-3.5" />}
+                          onClick={() => handleDeleteAsset(a)}
+                          className="text-destructive hover:bg-destructive-tint hover:text-destructive"
+                        />
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -375,14 +378,19 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
                     placeholder={project.config.name}
                   />
                 </Field>
-                <Field label={t('projectInfo.description')}>
-                  <Input
-                    value={editDescription}
-                    onChange={(e) => setEditDescription(e.target.value)}
-                    placeholder={t('projectInfo.descriptionPlaceholder')}
-                  />
-                </Field>
-                <Field label={t('projectInfo.workingDirectory')}>
+                {!project.contentFolder && (
+                  <Field label={t('projectInfo.description')}>
+                    <Input
+                      value={editDescription}
+                      onChange={(e) => setEditDescription(e.target.value)}
+                      placeholder={t('projectInfo.descriptionPlaceholder')}
+                    />
+                  </Field>
+                )}
+                <Field
+                  label={t(project.contentFolder ? 'projectFolders.folder' : 'projectInfo.workingDirectory')}
+                  hint={project.contentFolder ? t('projectFolders.folderHint') : undefined}
+                >
                   <div className="flex gap-2">
                     <Input
                       value={editWorkingDir}
@@ -390,10 +398,14 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
                       placeholder={t('projectInfo.workingDirectoryPlaceholder')}
                       className="flex-1"
                     />
-                    <Button size="lg" variant="secondary" onClick={handlePickWorkingDirectory}>
-                      <FolderOpen className="size-3.5" />
-                      {t('projectInfo.workingDirectoryPicker')}
-                    </Button>
+                    <FolderPicker onSelect={setEditWorkingDir} initialPath={editWorkingDir}>
+                      {pick => (
+                        <Button size="lg" variant="secondary" onClick={pick}>
+                          <FolderOpen className="size-3.5" />
+                          {t('projectInfo.workingDirectoryPicker')}
+                        </Button>
+                      )}
+                    </FolderPicker>
                   </div>
                 </Field>
                 <Field
@@ -409,29 +421,35 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
                     customAriaLabel={t('projectInfo.colorCustom')}
                   />
                 </Field>
-                <Field
-                  label={t('projectInfo.details')}
-                  hint={t('projectInfo.detailsHelpText')}
-                >
-                  <Textarea
-                    value={editDetails}
-                    onChange={(e) => setEditDetails(e.target.value)}
-                    rows={6}
-                    placeholder={t('projectInfo.detailsPlaceholder')}
-                  />
-                </Field>
+                {project.contentFolder ? (
+                  <ProjectGuideField info={folderInfo} />
+                ) : (
+                  <Field
+                    label={t('projectInfo.details')}
+                    hint={t('projectInfo.detailsHelpText')}
+                  >
+                    <Textarea
+                      value={editDetails}
+                      onChange={(e) => setEditDetails(e.target.value)}
+                      rows={6}
+                      placeholder={t('projectInfo.detailsPlaceholder')}
+                    />
+                  </Field>
+                )}
                 <div className="flex justify-between pt-2">
                   <Button variant="danger" onClick={handleDeleteProject}>
                     <Trash2 className="size-3.5" />
                     {t('projectInfo.deleteProject')}
                   </Button>
-                  <Button variant="primary" onClick={handleSaveSettings} disabled={saving}>
+                  <Button variant="primary" onClick={handleSaveSettings} disabled={saving || (!!project.contentFolder && !editWorkingDir.trim())}>
                     {saving ? t('common.saving') : t('common.save')}
                   </Button>
                 </div>
               </div>
             </Info_Section>
           )}
+
+          <ProjectSkillsSection info={folderInfo} />
 
           {/* Metadata read-out for quick reference */}
           <Info_Section title={t('projectInfo.metadata')}>
@@ -441,19 +459,32 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
               </Info_Table.Row>
               <Info_Table.Row label={t('common.location')}>
                 <div className="-my-1 flex min-w-0 items-center gap-2">
-                  <span className="min-w-0 flex-1 truncate font-mono text-mono-ui">{project.folderPath}</span>
+                  <span className="min-w-0 flex-1 truncate font-mono text-mono-ui">{project.contentFolder ?? project.folderPath}</span>
                   <IconButton
                     size="sm"
                     aria-label={t('projectInfo.openLocation')}
                     tooltip
                     icon={<FolderOpen className="size-3.5" />}
-                    onClick={() => window.electronAPI.openFile(project.folderPath)}
+                    onClick={() => window.electronAPI.openFile(project.contentFolder ?? project.folderPath)}
                   />
                 </div>
               </Info_Table.Row>
+              {project.contentFolder && (
+                <Info_Table.Row label={t('projectFolders.config')}>
+                  <span className="block truncate font-mono text-mono-ui">{project.folderPath}</span>
+                </Info_Table.Row>
+              )}
             </Info_Table>
           </Info_Section>
         </Info_Page.Content>
+      )}
+      {removing && workspaceId && project && (
+        <RemoveProjectDialog
+          workspaceId={workspaceId}
+          project={project}
+          onClose={() => setRemoving(false)}
+          onRemoved={() => navigate(routes.view.projects())}
+        />
       )}
     </Info_Page>
   )

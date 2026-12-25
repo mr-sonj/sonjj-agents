@@ -644,6 +644,9 @@ export interface AgentBackend {
   /** Update the working directory */
   updateWorkingDirectory(path: string): void;
 
+  /** The session moved to another project, or to none: its skills resolve there from the next message */
+  updateProject(projectId: string | undefined): void;
+
   /** Update the SDK cwd (transcript storage location) */
   updateSdkCwd(path: string): void;
 

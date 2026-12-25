@@ -3,6 +3,7 @@ import { homedir, tmpdir } from 'os'
 import { realpath } from 'fs/promises'
 import { getWorkspaceByNameOrId, type Workspace } from '@craft-agent/shared/config'
 import { loadWorkspaceConfig } from '@craft-agent/shared/workspaces'
+import { listProjectContentFolders, realPath } from '@craft-agent/shared/sonjj/project-folders'
 import type { PlatformServices } from '../runtime/platform'
 
 /**
@@ -48,8 +49,8 @@ export function sanitizeFilename(name: string): string {
 }
 
 /**
- * Resolve allowed directories for a workspace: its root path and configured
- * working directory (if set). Returns an empty array if the workspace is
+ * Resolve allowed directories for a workspace: its root path, configured
+ * working directory (if set) and the folders its projects keep their content in. Returns an empty array if the workspace is
  * unknown or has no relevant paths.
  */
 export function getWorkspaceAllowedDirs(workspaceId?: string | null): string[] {
@@ -62,6 +63,8 @@ export function getWorkspaceAllowedDirs(workspaceId?: string | null): string[] {
   if (config?.defaults?.workingDirectory) {
     dirs.push(config.defaults.workingDirectory)
   }
+  // Links followed, as validateFilePath does with the file
+  dirs.push(...listProjectContentFolders(workspace.rootPath).map(realPath))
   return dirs
 }
 

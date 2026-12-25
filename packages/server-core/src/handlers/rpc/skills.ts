@@ -45,7 +45,7 @@ export function scanSkillDirectory(dirPath: string, onError?: (path: string, err
 
 export function registerSkillsHandlers(server: RpcServer, deps: HandlerDeps): void {
   // Get all skills for a workspace (and optionally project-level skills from workingDirectory)
-  server.handle(RPC_CHANNELS.skills.GET, async (_ctx, workspaceId: string, workingDirectory?: string) => {
+  server.handle(RPC_CHANNELS.skills.GET, async (_ctx, workspaceId: string, workingDirectory?: string | null, projectId?: string | null) => {
     deps.platform.logger?.info(`SKILLS_GET: Loading skills for workspace: ${workspaceId}${workingDirectory ? `, workingDirectory: ${workingDirectory}` : ''}`)
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) {
@@ -58,7 +58,8 @@ export function registerSkillsHandlers(server: RpcServer, deps: HandlerDeps): vo
       ? workingDirectory
       : undefined
     const { loadAllSkills } = await import('@craft-agent/shared/skills')
-    const skills = loadAllSkills(workspace.rootPath, effectiveWorkingDir)
+    const { resolveProjectContentFolder } = await import('@craft-agent/shared/sonjj/project-folders')
+    const skills = loadAllSkills(workspace.rootPath, effectiveWorkingDir, resolveProjectContentFolder(workspace.rootPath, projectId ?? undefined))
     deps.platform.logger?.info(`SKILLS_GET: Loaded ${skills.length} skills from ${workspace.rootPath}`)
     return skills
   })

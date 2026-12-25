@@ -6,7 +6,7 @@
  */
 
 import { z } from 'zod';
-import matter from 'gray-matter';
+import { parseFrontmatter } from './sonjj/frontmatter.ts';
 import { existsSync, readFileSync } from 'node:fs';
 import type { ValidationResult, ValidationIssue } from './types.ts';
 
@@ -222,7 +222,7 @@ export function validateSkillContent(markdownContent: string, slug: string): Val
   let frontmatter: unknown;
   let body: string;
   try {
-    const parsed = matter(markdownContent);
+    const parsed = parseFrontmatter(markdownContent);
     frontmatter = parsed.data;
     body = parsed.content;
   } catch (e) {

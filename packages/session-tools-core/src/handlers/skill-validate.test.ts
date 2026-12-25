@@ -62,3 +62,24 @@ describe('skill_validate with extra skill folders', () => {
     expect(result.content[0]?.text).toContain(`${join(extraDir, 'missing-skill', 'SKILL.md')} (extra)`);
   });
 });
+
+describe('skill_validate in a session of a project with its own folder', () => {
+  it('finds the skill in that folder, whatever folder the session is in', async () => {
+    const folder = join(tempDir, 'vault', 'proxy');
+    const skillDir = join(folder, '.agents', 'skills', 'gateway');
+    mkdirSync(skillDir, { recursive: true });
+    writeFileSync(join(skillDir, 'SKILL.md'), SKILL_MD);
+    mkdirSync(join(workspacePath, 'projects', 'proxy'), { recursive: true });
+    const config = { id: 'proj_1', slug: 'proxy', name: 'proxy', workingDirectory: folder };
+    mkdirSync(join(workspacePath, 'sessions', 'test-session'), { recursive: true });
+    writeFileSync(join(workspacePath, 'sessions', 'test-session', 'session.jsonl'), `${JSON.stringify({ id: 'test-session', projectId: 'proj_1' })}\n`);
+
+    writeFileSync(join(workspacePath, 'projects', 'proxy', 'config.json'), JSON.stringify(config));
+    expect((await handleSkillValidate(createCtx(), { skillSlug: 'gateway' })).isError).toBe(true);
+
+    writeFileSync(join(workspacePath, 'projects', 'proxy', 'config.json'), JSON.stringify({ ...config, contentInWorkingDirectory: true }));
+    const result = await handleSkillValidate(createCtx(), { skillSlug: 'gateway' });
+    expect(result.isError).toBe(false);
+    expect(result.content[0]?.text).toContain(`Validated from project tier: ${join(skillDir, 'SKILL.md')}`);
+  });
+});

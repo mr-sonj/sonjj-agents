@@ -14,7 +14,8 @@ import { join } from 'node:path';
 import type { SessionToolContext } from '../context.ts';
 import type { ToolResult } from '../types.ts';
 import { errorResponse } from '../response.ts';
-import { resolveSessionWorkingDirectory } from '../source-helpers.ts';
+import { resolveSessionProjectId, resolveSessionWorkingDirectory } from '../source-helpers.ts';
+import { resolveProjectContentFolder, PROJECT_SKILLS_SUBFOLDER } from '../sonjj/project-folder.ts';
 import { resolveExtraSkillDirGroups, resolveSkillsDir } from '../workspace-dirs.ts';
 import {
   validateSlug,
@@ -28,7 +29,7 @@ export interface SkillValidateArgs {
 
 /**
  * Every place the skill's SKILL.md may be, highest priority first:
- * 1. Project: {projectRoot}/.agents/skills/{slug}/SKILL.md
+ * 1. Project: {projectRoot}/.agents/skills/{slug}/SKILL.md, then the same below the session's project folder
  * 2. Workspace: {workspace}/skills/{slug}/SKILL.md, or the custom skillsDirectory
  * 3. Extra: each folder from extraSkillDirs, in the order listed
  * 4. Global: ~/.agents/skills/{slug}/SKILL.md
@@ -37,11 +38,13 @@ export interface SkillValidateArgs {
 function skillMdCandidates(
   ctx: SessionToolContext,
   slug: string,
-  workingDirectory: string | undefined
+  workingDirectory: string | undefined,
+  projectFolder: string | undefined
 ): Array<{ path: string; tier: string }> {
   const { listed, found } = resolveExtraSkillDirGroups(ctx.workspacePath);
   const dirs: Array<{ dir: string; tier: string }> = [
     ...(workingDirectory ? [{ dir: join(workingDirectory, '.agents', 'skills'), tier: 'project' }] : []),
+    ...(projectFolder && projectFolder !== workingDirectory ? [{ dir: join(projectFolder, PROJECT_SKILLS_SUBFOLDER), tier: 'project' }] : []),
     { dir: resolveSkillsDir(ctx.workspacePath), tier: 'workspace' },
     ...listed.map(dir => ({ dir, tier: 'extra' })),
     { dir: join(homedir(), '.agents', 'skills'), tier: 'global' },
@@ -79,7 +82,8 @@ export async function handleSkillValidate(
     ?? resolveSessionWorkingDirectory(ctx.workspacePath, ctx.sessionId);
 
   // Resolve SKILL.md from every tier, first match wins
-  const candidates = skillMdCandidates(ctx, skillSlug, workingDirectory);
+  const projectFolder = resolveProjectContentFolder(ctx.workspacePath, resolveSessionProjectId(ctx.workspacePath, ctx.sessionId));
+  const candidates = skillMdCandidates(ctx, skillSlug, workingDirectory, projectFolder);
   const resolved = candidates.find(candidate => ctx.fs.exists(candidate.path));
   if (!resolved) {
     const searchedPaths = candidates.map(({ path, tier }) => `  - ${path} (${tier})`).join('\n');

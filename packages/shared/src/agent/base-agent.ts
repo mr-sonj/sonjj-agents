@@ -71,6 +71,7 @@ import { buildTitlePrompt, buildRegenerateTitlePrompt, validateTitle } from '../
 // Skill extraction for Codex/Copilot backends (Claude uses native SDK Skill tool)
 import { parseMentions, resolveSkillMentions, resolveSourceMentions, resolveFileMentions } from '../mentions/index.ts';
 import { loadAllSkills } from '../skills/storage.ts';
+import { resolveProjectContentFolder } from '../sonjj/project-folders/index.ts';
 
 // ============================================================
 // Mini Agent Configuration
@@ -567,6 +568,11 @@ export abstract class BaseAgent implements AgentBackend {
     this.debug(`Working directory updated: ${path}`);
   }
 
+  /** The system prompt keeps the project it started with, as it keeps the rest of its context. */
+  updateProject(projectId: string | undefined): void {
+    if (this.config.session) this.config.session.projectId = projectId;
+  }
+
   /**
    * Update the SDK cwd (used for transcript storage location).
    *
@@ -938,7 +944,7 @@ ${formattedMessages}
   } {
     const workspaceRoot = this.config.workspace?.rootPath ?? this.workingDirectory;
     const projectRoot = this.config.session?.workingDirectory;
-    const skills = loadAllSkills(workspaceRoot, projectRoot);
+    const skills = loadAllSkills(workspaceRoot, projectRoot, resolveProjectContentFolder(workspaceRoot, this.config.session?.projectId));
     const skillSlugs = skills.map(s => s.slug);
 
     this.debug(`[extractSkillPaths] Available skills: ${skillSlugs.join(', ')}`);

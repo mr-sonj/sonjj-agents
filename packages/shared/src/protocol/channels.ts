@@ -449,6 +449,10 @@ export const RPC_CHANNELS = {
     LIST_ASSETS: 'projects:listAssets',
     UPLOAD_ASSET: 'projects:uploadAsset',
     DELETE_ASSET: 'projects:deleteAsset',
+    DEFAULT_LOCATION: 'projects:defaultLocation',
+    PREVIEW_FOLDER: 'projects:previewFolder',
+    CREATE_IN_FOLDER: 'projects:createInFolder',
+    FOLDER_INFO: 'projects:folderInfo',
     CHANGED: 'projects:changed',
   },
   pages: {

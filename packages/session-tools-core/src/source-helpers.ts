@@ -165,6 +165,19 @@ export function resolveSessionWorkingDirectory(
   workspacePath: string,
   sessionId: string
 ): string | undefined {
+  return readSessionHeaderField(workspacePath, sessionId, 'workingDirectory');
+}
+
+/** Same for the project the session belongs to. */
+export function resolveSessionProjectId(workspacePath: string, sessionId: string): string | undefined {
+  return readSessionHeaderField(workspacePath, sessionId, 'projectId');
+}
+
+function readSessionHeaderField(
+  workspacePath: string,
+  sessionId: string,
+  field: 'workingDirectory' | 'projectId'
+): string | undefined {
   try {
     const sessionFile = join(workspacePath, 'sessions', sessionId, 'session.jsonl');
     if (!existsSync(sessionFile)) return undefined;
@@ -175,7 +188,7 @@ export function resolveSessionWorkingDirectory(
       const bytesRead = readSync(fd, buffer, 0, 8192, 0);
       const firstLine = buffer.toString('utf-8', 0, bytesRead).split('\n')[0] ?? '';
       const header = JSON.parse(firstLine);
-      return header.workingDirectory || undefined;
+      return header[field] || undefined;
     } finally {
       closeSync(fd);
     }

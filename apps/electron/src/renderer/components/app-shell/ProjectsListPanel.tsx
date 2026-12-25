@@ -20,6 +20,7 @@ import {
   ContextMenuTrigger,
   StyledContextMenuContent,
 } from '@/components/ui/styled-context-menu'
+import { RemoveProjectDialog } from '@/sonjj/project-folders'
 import type { LoadedProject } from '@craft-agent/shared/projects/types'
 
 export interface ProjectsListPanelProps {
@@ -44,9 +45,11 @@ export function ProjectsListPanel({
 }: ProjectsListPanelProps) {
   const { t } = useTranslation()
 
+  const [removing, setRemoving] = React.useState<LoadedProject | null>(null)
   const handleDelete = React.useCallback(async (project: LoadedProject) => {
     // Deleting a project rm -rf's its folder + all assets, so confirm first — mirrors the
     // ProjectInfoPage delete (shares the same wording key) instead of deleting on a single click.
+    if (project.contentFolder) return setRemoving(project)
     if (!window.confirm(t('projectInfo.deleteConfirm', { name: project.config.name }))) return
     try {
       await window.electronAPI.deleteProject(workspaceId, project.config.slug)
@@ -99,6 +102,14 @@ export function ProjectsListPanel({
           </div>
         </div>
       </ScrollArea>
+      {removing && (
+        <RemoveProjectDialog
+          workspaceId={workspaceId}
+          project={removing}
+          onClose={() => setRemoving(null)}
+          onRemoved={() => toast.success(t('projectsList.deleted', { name: removing.config.name }))}
+        />
+      )}
     </div>
   )
 }

@@ -140,7 +140,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { PanelHeader } from "./PanelHeader"
 import { FabNewChat } from "./FabNewChat"
 import { SendToWorkspaceDialog } from "./SendToWorkspaceDialog"
-import { CreateProjectDialog } from "../projects/CreateProjectDialog"
+import { NewProjectDialog, newSessionParams, shownProject, watchSkills } from "@/sonjj/project-folders"
 import { MessagingDialogHost } from "@/components/messaging/MessagingDialogHost"
 import { EditPopover, getEditConfig, type EditContextKey } from "@/components/ui/EditPopover"
 import SettingsNavigator from "@/pages/settings/SettingsNavigator"
@@ -478,10 +478,8 @@ function AppShellContent({
     })
   }, [sessionFilterKey])
 
-  // Jump to All Sessions filtered by a single project. Used by the Projects list
-  // context menu — sets the allSessions view's project filter (preserving its
-  // other filters), then navigates.
-  const handleJumpToProjectSessions = useCallback((projectId: string) => {
+  // Set the allSessions view's project filter to a single project, preserving its other filters
+  const showProjectInAllSessions = useCallback((projectId: string) => {
     setViewFiltersMap(prev => {
       const existing = prev['allSessions']
       return {
@@ -494,8 +492,14 @@ function AppShellContent({
         }
       }
     })
-    navigate(routes.view.allSessions())
   }, [])
+
+  // Jump to All Sessions filtered by a single project, on one of its sessions when given.
+  // Used by the sidebar, the Projects list context menu and the project page.
+  const handleJumpToProjectSessions = useCallback((projectId: string, sessionId?: string) => {
+    showProjectInAllSessions(projectId)
+    navigate(routes.view.allSessions(sessionId))
+  }, [showProjectInAllSessions])
 
   // Jump to All Sessions scoped to a task: replace the allSessions view's label filter
   // (and project filter, when the task is bound to one) with the task's scope, then open
@@ -795,15 +799,6 @@ function AppShellContent({
       // Clear icon cache so updated source icons are re-fetched on render
       clearSourceIconCaches()
       setSources(updatedSources || [])
-    })
-    return cleanup
-  }, [activeWorkspaceId])
-
-  // Subscribe to live skill updates (when skills are added/removed dynamically)
-  React.useEffect(() => {
-    const cleanup = window.electronAPI.onSkillsChanged((workspaceId, updatedSkills) => {
-      if (workspaceId !== activeWorkspaceId) return
-      setSkills(updatedSkills || [])
     })
     return cleanup
   }, [activeWorkspaceId])
@@ -1164,14 +1159,14 @@ function AppShellContent({
   const activeSessionWorkingDirectory = session.selected
     ? sessionMetaMap.get(session.selected)?.workingDirectory
     : undefined
+  // The session's project brings its skills too, whichever folder the session is in
+  const activeSessionProjectId = session.selected ? sessionMetaMap.get(session.selected)?.projectId : undefined
+  // Asked again as a turn starts and ends: the agent may have made a skill in a folder nothing watches
+  const activeSessionProcessing = session.selected ? sessionMetaMap.get(session.selected)?.isProcessing : undefined
   React.useEffect(() => {
     if (!activeWorkspaceId) return
-    window.electronAPI.getSkills(activeWorkspaceId, activeSessionWorkingDirectory).then((loaded) => {
-      setSkills(loaded || [])
-    }).catch(err => {
-      console.error('[Chat] Failed to load skills:', err)
-    })
-  }, [activeWorkspaceId, activeSessionWorkingDirectory])
+    return watchSkills(window.electronAPI, activeWorkspaceId, activeSessionWorkingDirectory, activeSessionProjectId, setSkills)
+  }, [activeWorkspaceId, activeSessionWorkingDirectory, activeSessionProjectId, activeSessionProcessing])
 
   // Filter session metadata by active workspace
   // Also exclude hidden sessions (mini-agent sessions) from all counts and lists
@@ -1460,6 +1455,7 @@ function AppShellContent({
     skills,
     chatStarters,
     activeSessionWorkingDirectory,
+    activeSessionProjectId,
     labels: displayLabelConfigs,
     onSessionLabelsChange: handleSessionLabelsChange,
     projectMenuOptions,
@@ -1468,6 +1464,7 @@ function AppShellContent({
     sessionStatuses: effectiveSessionStatuses,
     onSessionSourcesChange: handleSessionSourcesChange,
     onJumpToTaskSessions: handleJumpToTaskSessions,
+    onJumpToProjectSessions: handleJumpToProjectSessions,
     rightSidebarButton: null,
     isCompactMode: isAutoCompact,
     // Search state for ChatDisplay highlighting
@@ -1483,7 +1480,7 @@ function AppShellContent({
     automationTestResults,
     getAutomationHistory,
     onReplayAutomation: handleReplayAutomation,
-  }), [contextValue, handleDeleteSession, sources, skills, chatStarters, activeSessionWorkingDirectory, displayLabelConfigs, handleSessionLabelsChange, projectMenuOptions, handleSetSessionProjects, enabledModes, effectiveSessionStatuses, handleSessionSourcesChange, handleJumpToTaskSessions, isAutoCompact, searchActive, searchQuery, handleChatMatchInfoChange, handleTestAutomation, handleToggleAutomation, handleSetAutomationProject, handleDuplicateAutomation, handleDeleteAutomation, automationTestResults, getAutomationHistory, handleReplayAutomation])
+  }), [contextValue, handleDeleteSession, sources, skills, chatStarters, activeSessionWorkingDirectory, activeSessionProjectId, displayLabelConfigs, handleSessionLabelsChange, projectMenuOptions, handleSetSessionProjects, enabledModes, effectiveSessionStatuses, handleSessionSourcesChange, handleJumpToTaskSessions, handleJumpToProjectSessions, isAutoCompact, searchActive, searchQuery, handleChatMatchInfoChange, handleTestAutomation, handleToggleAutomation, handleSetAutomationProject, handleDuplicateAutomation, handleDeleteAutomation, automationTestResults, getAutomationHistory, handleReplayAutomation])
 
   // Persist expanded folders to localStorage (workspace-scoped)
   React.useEffect(() => {
@@ -1800,7 +1797,10 @@ function AppShellContent({
     setSearchQuery('')
 
     // Inherit sole-active filter into the new session when unambiguous.
-    const inherited = resolveInheritedNewSessionParams()
+    const openProjectSlug = isProjectsNavigation(navState) ? navState.details?.projectSlug : undefined
+    const inherited = newSessionParams(resolveInheritedNewSessionParams(), projectFilter, projects, openProjectSlug)
+    // From a project's page the list opens on that project's chats
+    if (openProjectSlug && inherited?.project) showProjectInAllSessions(inherited.project)
 
     // Delegate to NavigationContext which handles session creation
     navigate(
@@ -1810,7 +1810,7 @@ function AppShellContent({
 
     // Focus the chat input after navigation completes
     setTimeout(() => focusZone('chat', { intent: 'programmatic' }), 50)
-  }, [activeWorkspace, focusZone, navigate, resolveInheritedNewSessionParams])
+  }, [activeWorkspace, focusZone, navigate, resolveInheritedNewSessionParams, navState, projectFilter, projects, showProjectInAllSessions])
 
   // Create a brand new dedicated browser window and focus it.
   // Intentionally unbound: this action should always create a NEW window.
@@ -2715,6 +2715,7 @@ function AppShellContent({
                   workspaceId={activeWorkspaceId ?? undefined}
                   statusFilter={listFilter}
                   labelFilterMap={labelFilter}
+                  newSessionProject={shownProject(projectFilter)}
                   focusedSessionId={panelCount === 0 ? null : panelCount > 1 ? focusedSessionId : undefined}
                   onNavigateToSession={panelCount > 1 ? navigateToSessionInPanel : undefined}
                   hasPendingPrompt={hasPendingPrompt}
@@ -2982,8 +2983,13 @@ function AppShellContent({
       />
 
       {/* Create Project dialog — prompts for a name so slugs stay meaningful */}
-      <CreateProjectDialog
+      <NewProjectDialog
         open={createProjectDialogOpen}
+        workspaceId={activeWorkspace?.id}
+        onCreated={slug => {
+          setCreateProjectDialogOpen(false)
+          navigate(routes.view.projects(slug))
+        }}
         onCancel={() => setCreateProjectDialogOpen(false)}
         onSubmit={handleCreateProjectSubmit}
       />

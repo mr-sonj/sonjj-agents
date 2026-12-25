@@ -16,6 +16,7 @@ import { SkillMenu } from '@/components/app-shell/SkillMenu'
 import { SkillAvatar } from '@/components/ui/skill-avatar'
 import { routes, navigate } from '@/lib/navigate'
 import { useActiveWorkspace } from '@/context/AppShellContext'
+import { watchSkills } from '@/sonjj/project-folders'
 import { getFileManagerName } from '@/lib/platform'
 import {
   Info_Page,
@@ -30,9 +31,10 @@ interface SkillInfoPageProps {
   skillSlug: string
   workspaceId: string
   workingDirectory?: string
+  projectId?: string
 }
 
-export default function SkillInfoPage({ skillSlug, workspaceId, workingDirectory }: SkillInfoPageProps) {
+export default function SkillInfoPage({ skillSlug, workspaceId, workingDirectory, projectId }: SkillInfoPageProps) {
   const { t } = useTranslation()
   const [skill, setSkill] = useState<LoadedSkill | null>(null)
   const [loading, setLoading] = useState(true)
@@ -42,47 +44,24 @@ export default function SkillInfoPage({ skillSlug, workspaceId, workingDirectory
 
   // Load skill data
   useEffect(() => {
-    let isMounted = true
     setLoading(true)
     setError(null)
-
-    const loadSkill = async () => {
-      try {
-        const skills = await window.electronAPI.getSkills(workspaceId, workingDirectory)
-
-        if (!isMounted) return
-
-        // Find the skill by slug
-        const found = skills.find((s) => s.slug === skillSlug)
-        if (found) {
-          setSkill(found)
-        } else {
-          setError(t('skillInfo.notFound'))
-        }
-      } catch (err) {
-        if (!isMounted) return
-        setError(err instanceof Error ? err.message : t('skillInfo.failedToLoad'))
-      } finally {
-        if (isMounted) setLoading(false)
+    let shown = false
+    return watchSkills(window.electronAPI, workspaceId, workingDirectory, projectId, skills => {
+      const found = skills.find((s) => s.slug === skillSlug)
+      if (found) {
+        shown = true
+        setSkill(found)
+        setError(null)
+      } else if (!shown) {
+        setError(t('skillInfo.notFound'))
       }
-    }
-
-    loadSkill()
-
-    // Subscribe to skill changes
-    const unsubscribe = window.electronAPI.onSkillsChanged?.((changedWorkspaceId, skills) => {
-      if (changedWorkspaceId !== workspaceId) return
-      const updated = skills.find((s) => s.slug === skillSlug)
-      if (updated) {
-        setSkill(updated)
-      }
+      setLoading(false)
+    }, err => {
+      if (!shown) setError(err instanceof Error ? err.message : t('skillInfo.failedToLoad'))
+      setLoading(false)
     })
-
-    return () => {
-      isMounted = false
-      unsubscribe?.()
-    }
-  }, [workspaceId, skillSlug, workingDirectory])
+  }, [workspaceId, skillSlug, workingDirectory, projectId])
 
   // Handle open in finder
   const handleOpenInFinder = useCallback(async () => {
