@@ -79,6 +79,23 @@ Main files: `packages/server-core/src/decisions/cwd-router.ts`,
 `apps/electron/src/renderer/pages/settings/AutoWorkingDirectoryFolders.tsx`,
 `apps/electron/resources/docs/auto-working-directory.md`.
 
+## Projects in your own folders
+
+A new project keeps its content in a folder you choose, for example in a notes vault or a git repo, instead of the
+app's data folder. **Projects → +** asks for a name and a location, or takes an existing folder. A folder with an
+`AGENTS.md` is used as it is; otherwise the app adds the parts it lacks and changes nothing that is there. On a
+remote server, the folders are the server's.
+
+- `AGENTS.md` holds the instructions, and the `description` in its frontmatter is the project's description.
+- `.agents/MEMORY.md` is the project's memory, and `assets/` its files.
+- `.agents/skills/` holds skills for every chat of the project, whichever folder the chat works in.
+
+Removing a project leaves its folder, unless you tick the box that moves it to the trash. Projects made before
+this keep working from the data folder.
+
+Main files: `packages/shared/src/sonjj/project-folders/`, `packages/server-core/src/sonjj/project-folders/`,
+`packages/session-tools-core/src/sonjj/`, `apps/electron/src/renderer/sonjj/project-folders/`.
+
 ## Gemini and Vertex AI tool schemas
 
 Session tools and proxied tools produce JSON schemas that Google's APIs accept: every schema has an

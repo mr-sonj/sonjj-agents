@@ -8,6 +8,24 @@ follow the same rule and are named in the section; their details are in the
 0.16.5-mod.3 were numbered `<Craft Agents version>-mod.<n>`. Each feature is described in
 [FEATURES.md](FEATURES.md).
 
+## 1.3.0
+
+Built on Craft Agents 0.16.5.
+
+- **Projects in your own folders**: a new project now lives in a folder you choose, so you can keep it in Git. Its
+  instructions (`AGENTS.md`), memory, assets and skills are all there; the app keeps only its settings. Give it a name
+  and a location, or pick an existing folder: the app adds what is missing and changes nothing that is there. The
+  dialog says what it will do before you create. Existing projects work as before.
+- **Project skills**: skills in a project's folder work in every chat of that project, whichever folder the chat is in.
+- **Removing a project** keeps its folder. You can also move the folder to the trash; it is never deleted for good.
+- **New session** from a project's page, or from a list filtered to one project, starts the chat in that project.
+- **Remote workspaces**: changes to projects, skills, sources and labels on the server now show up right away.
+- **Security**: a `SKILL.md` can no longer run code through its frontmatter. Before, one starting with `---js` ran as
+  soon as the app read it.
+- Chats on connections that are not direct Claude ones now start even when their folder is gone.
+
+To make projects this way on a remote server, update the server too.
+
 ## 1.2.0
 
 Built on Craft Agents 0.16.5.
