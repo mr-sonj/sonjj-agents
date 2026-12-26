@@ -39,7 +39,7 @@ upstream file no longer matches what it expects, so a release cannot silently sh
   first start it copies an existing `~/.craft-agent` and leaves the original as it is
   (`packages/shared/src/sonjj/data-folder/`). Docker images stay on `/root/.craft-agent`, where existing volumes are
   mounted.
-- License: Settings → About links to the license and notices, which also ship in the app under `resources/legal/`.
+- License: `LICENSE` and `NOTICE` ship in the app under `resources/legal/`.
 
 ## What stays
 

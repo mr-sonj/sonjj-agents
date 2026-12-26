@@ -5,6 +5,10 @@ the app shows these sections in What's New. Patch versions hold fixes and smalle
 large new feature, major versions a change you have to act on. Versions up to 0.16.5-mod.3 were numbered
 differently. Each feature is described in [FEATURES.md](FEATURES.md).
 
+## 1.3.1
+
+- **Settings → About** is shorter: the license rows are gone.
+
 ## 1.3.0
 
 - **Projects in your own folders**: a new project now lives in a folder you choose, so you can keep it in Git. Its
@@ -49,7 +53,7 @@ To make projects this way on a remote server, update the server too.
 The first version of Sonjj Agents with its own version number. It follows 0.16.5-mod.3.
 
 - **What's New** lists the changes in Sonjj Agents.
-- **Settings → About** links to the license and notices, which now also ship with the app and the server.
+- The license and notices now ship with the app and the server.
 - The app and the server show the same version number.
 - **Headless server**: the download starts again. The one in 0.16.5-mod.3 was missing a package and stopped
   right away; releases now start the server before it is published.

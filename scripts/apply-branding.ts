@@ -68,7 +68,7 @@ const RENAME_GLOBS = [
 const RENAME_SKIP_PATH = /(^|\/)__tests__\/|\.(test|spec|isolated)\.[jt]sx?$|(^|[\\/])sonjj[\\/]data-folder[\\/]/
 
 /** Lines that credit Craft or point at its sites keep their wording ("the Craft Agents docs live at ..."). */
-const KEEP_LINE = /thecraftagents\.com|craft\.do|Based on Craft Agents/
+const KEEP_LINE = /thecraftagents\.com|craft\.do/
 
 /** Branding asset → app file it replaces. The target must exist, so a moved upstream icon is noticed. */
 const ASSET_COPIES: Array<[string, string]> = [
@@ -344,12 +344,6 @@ export function planBranding(
   // The server package copies only the resource folders it names
   const buildServer = 'scripts/build-server.ts'
   set(buildServer, rule(buildServer, get(buildServer), /'tool-icons', 'pi-agent-server'\]/, "'tool-icons', 'pi-agent-server', 'legal', 'release-notes']"))
-
-  const about = 'apps/electron/src/renderer/pages/settings/AppSettingsPage.tsx'
-  set(about, rule(about, get(about), /(import \{ CraftySettingsSection \} from '\.\/CraftySettingsSection'\n)(?!import \{ LicenseRows)/,
-    `$1import { LicenseRows } from '@/sonjj/about/LicenseRows'\n`, 'import { LicenseRows }'))
-  set(about, rule(about, get(about), /(settings\.about\.restartToUpdate"[\s\S]*?\n {10}\)\}\n)( {8}<\/SettingsCard>)/,
-    `$1          <LicenseRows />\n$2`, '<LicenseRows />'))
 
   // The first import of each program: config/paths.ts settles the data folder as soon as it is loaded
   for (const [rel, first, up] of [

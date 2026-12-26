@@ -78,12 +78,7 @@ describe('apply-branding', () => {
     expect(kept).toEqual([])
   })
 
-  it('ships the license and links to it', () => {
-    const about = text('apps/electron/src/renderer/pages/settings/AppSettingsPage.tsx')
-    expect(about).toContain("import { LicenseRows } from '@/sonjj/about/LicenseRows'")
-    expect(about).toContain('<LicenseRows />')
-    // A name the rename leaves alone
-    expect(plan.writes.has('apps/electron/src/renderer/sonjj/about/LicenseRows.tsx')).toBe(false)
+  it('ships the license and notices', () => {
     expect(text('apps/electron/resources/legal/LICENSE.txt')).toBe(readFileSync(join(root, 'LICENSE'), 'utf8'))
     expect(text('apps/electron/resources/legal/NOTICE.txt')).toContain('Craft Docs Ltd.')
     expect(text('scripts/build-server.ts')).toContain("'legal', 'release-notes']")

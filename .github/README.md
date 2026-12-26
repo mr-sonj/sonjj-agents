@@ -140,5 +140,4 @@ commit on top of the last, so `git pull` is enough to update a clone.
 
 Apache License 2.0, like upstream: see [LICENSE](../LICENSE) and [NOTICE](../NOTICE). Based on Craft Agents,
 Copyright 2026 Craft Docs Ltd.; modifications Copyright 2026 Sonjj. Both files ship with the app and the
-server (`resources/legal/`), and Settings → About links to them. Report security
-issues as described in [SECURITY.md](../SECURITY.md).
+server (`resources/legal/`). Report security issues as described in [SECURITY.md](../SECURITY.md).
