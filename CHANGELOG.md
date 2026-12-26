@@ -1,9 +1,9 @@
 # Changelog
 
 Releases of Sonjj Agents, newest first. The newest `## <x.y.z>` section names the version being built, and
-the app shows these sections in What's New. Patch versions fix things, minor versions add features,
-major versions change something you have to act on. Updates of Craft Agents, which the app is built on,
-follow the same rule and are named in the section; their details are in the
+the app shows these sections in What's New. Patch versions hold fixes and smaller additions, minor versions a
+large new feature, major versions a change you have to act on. Updates of Craft Agents, which the app is built
+on, follow the same rule and are named in the section; their details are in the
 [Craft Agents releases](https://github.com/craft-ai-agents/craft-agents-oss/releases). Versions up to
 0.16.5-mod.3 were numbered `<Craft Agents version>-mod.<n>`. Each feature is described in
 [FEATURES.md](FEATURES.md).
@@ -19,6 +19,8 @@ Built on Craft Agents 0.16.5.
 - **Project skills**: skills in a project's folder work in every chat of that project, whichever folder the chat is in.
 - **Removing a project** keeps its folder. You can also move the folder to the trash; it is never deleted for good.
 - **New session** from a project's page, or from a list filtered to one project, starts the chat in that project.
+- **Auto working directory in Telegram, WhatsApp and Lark**: when it is on, a chat started with `/new` begins in the
+  workspace's folder and your first message picks the folder. The chat tells you which one, such as `📁 projects/acme`.
 - **Remote workspaces**: changes to projects, skills, sources and labels on the server now show up right away.
 - **Security**: a `SKILL.md` can no longer run code through its frontmatter. Before, one starting with `---js` ran as
   soon as the app read it.

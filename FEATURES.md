@@ -64,7 +64,8 @@ folder of your latest chat is offered for a message that continues earlier work,
 the session goes into a subfolder whose name the message gives (two words or more). When unsure the session
 works in the workspace's folder. It never acts after you pick a folder, the workspace's own included (Reset in
 the folder menu turns it back on), and never for tasks, kanban tiles, automations, subtasks, branches,
-project or hidden sessions. A move is never remembered as the folder for later sessions.
+project or hidden sessions. A move is never remembered as the folder for later sessions. Chats started with `/new`
+in Telegram, WhatsApp or Lark work the same way and get a line naming the folder.
 
 While you write the first message, the folder button already shows where the chat would go (`name · auto`),
 and tags above the chat box offer other likely folders, recent ones and the workspace's folder: click one to
