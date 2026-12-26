@@ -24,8 +24,7 @@ Sonjj Agents is an independent project. It is not affiliated with or endorsed by
   relay.
 
 [FEATURES.md](../FEATURES.md) describes the features and
-[CHANGELOG.md](../CHANGELOG.md) has notes on the releases. Sonjj Agents has its own version numbers; each
-release names the Craft Agents version it is built on.
+[CHANGELOG.md](../CHANGELOG.md) has notes on the releases. Sonjj Agents has its own version numbers.
 
 ## Download
 

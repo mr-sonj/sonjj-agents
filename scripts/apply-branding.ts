@@ -346,11 +346,10 @@ export function planBranding(
   set(buildServer, rule(buildServer, get(buildServer), /'tool-icons', 'pi-agent-server'\]/, "'tool-icons', 'pi-agent-server', 'legal', 'release-notes']"))
 
   const about = 'apps/electron/src/renderer/pages/settings/AppSettingsPage.tsx'
-  const craftVersion = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version
   set(about, rule(about, get(about), /(import \{ CraftySettingsSection \} from '\.\/CraftySettingsSection'\n)(?!import \{ LicenseRows)/,
     `$1import { LicenseRows } from '@/sonjj/about/LicenseRows'\n`, 'import { LicenseRows }'))
   set(about, rule(about, get(about), /(settings\.about\.restartToUpdate"[\s\S]*?\n {10}\)\}\n)( {8}<\/SettingsCard>)/,
-    `$1          <LicenseRows craftVersion="${craftVersion}" />\n$2`, '<LicenseRows craftVersion='))
+    `$1          <LicenseRows />\n$2`, '<LicenseRows />'))
 
   // The first import of each program: config/paths.ts settles the data folder as soon as it is loaded
   for (const [rel, first, up] of [

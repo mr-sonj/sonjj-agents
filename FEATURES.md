@@ -173,8 +173,8 @@ it. A chat or page shared before can still be opened, revoked and unpublished. T
 server of your own, set `CRAFT_PAGES_SHARE_API_URL` and `CRAFT_FEATURE_PAGES_SHARING=1`. Two things still
 use Craft's site: signing in to a source returns through its relay, and Help links to its documentation.
 
-The app has its own version number, set in `CHANGELOG.md`. Settings → About names the Craft Agents version it
-is built on and links to the license and notices.
+The app has its own version number, set in `CHANGELOG.md`. Settings → About links to the license and
+notices.
 
 Data lives in `~/.sonjj-agents`, and links to the app start with `sonjjagents://`, so it runs next to the
 official app. The first start copies an existing `~/.craft-agent` and leaves the original as it is; from then on the

@@ -80,7 +80,6 @@ jobs:
             found { print }
           ' CHANGELOG.md > release-notes.md
           grep -q '[^[:space:]]' release-notes.md || { echo "::error::The $VERSION section of CHANGELOG.md is empty"; exit 1; }
-          craft="$(jq -r .version package.json)"
           repo="https://github.com/$GITHUB_REPOSITORY"
           {
             echo ""
@@ -93,8 +92,7 @@ jobs:
               echo "Builds are not signed; the [README]($repo#readme) explains how to open them."
             fi
             echo ""
-            echo "Based on [Craft Agents $craft](https://github.com/craft-ai-agents/craft-agents-oss/releases/tag/v$craft)"
-            echo "by Craft Docs Ltd. Apache License 2.0: [LICENSE]($repo/blob/$GITHUB_REF_NAME/LICENSE), [NOTICE]($repo/blob/$GITHUB_REF_NAME/NOTICE)."
+            echo "Apache License 2.0: [LICENSE]($repo/blob/$GITHUB_REF_NAME/LICENSE), [NOTICE]($repo/blob/$GITHUB_REF_NAME/NOTICE)."
           } >> release-notes.md
           cat release-notes.md
 
