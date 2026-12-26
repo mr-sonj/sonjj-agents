@@ -3385,7 +3385,7 @@ export class SessionManager implements ISessionManager {
     // announced to the renderer (see notifySessionCreated). Callers that announce it themselves
     // pass `{ emitCreatedEvent: false }`: the `sessions:create` RPC tells every client but the
     // caller, which adds the session from the return value. `fromClient`: a client asked for it
-    // (`sessions:create`), so a plain chat starts at the workspace's folder when auto working directory is on.
+    // (`sessions:create`, or `/new` in a messaging chat), so a plain chat starts at the workspace's folder when auto working directory is on.
     internal?: { emitCreatedEvent?: boolean; fromClient?: boolean },
   ): Promise<Session> {
     const workspace = getWorkspaceByNameOrId(workspaceId)
@@ -6893,7 +6893,7 @@ export class SessionManager implements ISessionManager {
     managed.messages.push(notice)
     this.persistSession(managed)
     sessionLog.info(`[auto-working-directory] Session ${managed.id}: working directory and sdkCwd now ${path}`)
-    this.sendEvent({ type: 'working_directory_changed', sessionId: managed.id, workingDirectory: path }, managed.workspace.id)
+    this.sendEvent({ type: 'working_directory_changed', sessionId: managed.id, workingDirectory: path, autoFolder: route.to }, managed.workspace.id)
     this.sendEvent({ type: 'info', sessionId: managed.id, message: notice.content, level: 'info', timestamp: notice.timestamp }, managed.workspace.id)
   }
 

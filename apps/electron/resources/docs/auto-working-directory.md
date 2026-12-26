@@ -9,6 +9,9 @@ folder's `AGENTS.md`/`CLAUDE.md` and the shell's folder are right from the first
   means the root.
 - While the message is written, the chat box shows the folder the chat would go to, with folders to pick instead
   (below).
+- It works the same for a chat started with `/new` in Telegram, WhatsApp or Lark: the first message after `/new` picks
+  the folder, and the chat gets a line such as `📁 projects/acme` when the session moves. The text after `/new` is only
+  the session's name.
 - It never runs once the user picks a folder. Picking the root means the root: the chat stays there. Reset in the
   folder menu goes back to automatic.
 - It never touches tasks, their subtasks, kanban tiles, automations, branches or sessions opened for a project.

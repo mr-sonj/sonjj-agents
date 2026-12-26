@@ -277,7 +277,8 @@ export class Commands {
     const replyOpts = msg.threadId !== undefined ? { threadId: msg.threadId } : {}
 
     try {
-      const session = await this.sessionManager.createSession(this.workspaceId, { name })
+      // A person asked for this chat, as in the app: with auto working directory on it starts at the root
+      const session = await this.sessionManager.createSession(this.workspaceId, { name }, { fromClient: true })
 
       this.bindingStore.bind(
         this.workspaceId,

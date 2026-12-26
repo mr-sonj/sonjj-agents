@@ -459,7 +459,8 @@ export type SessionEvent =
   | { type: 'title_generated'; sessionId: string; title: string }
   | { type: 'title_regenerating'; sessionId: string; isRegenerating: boolean }
   | { type: 'async_operation'; sessionId: string; isOngoing: boolean }
-  | { type: 'working_directory_changed'; sessionId: string; workingDirectory: string }
+  // `autoFolder`: auto working directory moved the session, to this folder below the root (`(root)` for the root)
+  | { type: 'working_directory_changed'; sessionId: string; workingDirectory: string; autoFolder?: string }
   | { type: 'permission_request'; sessionId: string; request: PermissionRequest }
   // A permission prompt was answered (from any window, the WebUI or a chat binding): drop it everywhere.
   | { type: 'permission_resolved'; sessionId: string; requestId: string; allowed: boolean }

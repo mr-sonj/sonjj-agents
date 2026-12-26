@@ -118,7 +118,7 @@ describe('auto working directory', () => {
     expect(managed.sdkCwd).toBe(garden)
     expect(managed.workingDirectoryOrigin).toBe('auto')
     expect(agentCreatedIn).toEqual([{ workingDirectory: garden, sdkCwd: garden }])
-    expect(events.find(e => e.type === 'working_directory_changed')).toMatchObject({ sessionId: 'route', workingDirectory: garden })
+    expect(events.find(e => e.type === 'working_directory_changed')).toMatchObject({ sessionId: 'route', workingDirectory: garden, autoFolder: 'projects/garden' })
     expect(events.find(e => e.type === 'info')).toMatchObject({ message: 'Auto working directory: (root) → projects/garden (name)' })
     expect(managed.messages[1]).toMatchObject({ role: 'info', content: 'Auto working directory: (root) → projects/garden (name)' })
     // Never kept as the folder for the next sessions

@@ -46,6 +46,7 @@ function bindingOpts(binding: ChannelBinding): SendOptions {
   return binding.threadId !== undefined ? { threadId: binding.threadId } : {}
 }
 import type { PlanTokenRegistry } from './plan-tokens'
+import { autoFolderNotice } from './sonjj/auto-folder'
 
 /** Session event shape (subset of the full SessionEvent from server-core). */
 export interface SessionEvent {
@@ -198,6 +199,11 @@ export class Renderer {
     }
     if (event.type === 'error' || event.type === 'typed_error') {
       await this.handleError(event, binding, adapter, this.getState(binding.id))
+      return
+    }
+    const folderNotice = autoFolderNotice(event)
+    if (folderNotice) {
+      await adapter.sendText(binding.channelId, folderNotice, bindingOpts(binding))
       return
     }
 
