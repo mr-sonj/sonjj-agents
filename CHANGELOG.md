@@ -25,8 +25,8 @@ To make projects this way on a remote server, update the server too.
 
 ## 1.2.0
 
-- **Its own data folder**: Sonjj Agents now keeps everything in `~/.sonjj-agents` and no longer shares `~/.craft-agent`
-  with Craft Agents. The first start copies your workspaces, sessions, settings and sign-ins; the old folder is not
+- **Its own data folder**: Sonjj Agents now keeps everything in `~/.sonjj-agents` and no longer uses `~/.craft-agent`.
+  The first start copies your workspaces, sessions, settings and sign-ins; the old folder is not
   changed. Keep it: some older chats still run in it. A folder set with `CRAFT_CONFIG_DIR` and Docker volumes stay
   where they are.
 - **Its own links**: `sonjjagents://` instead of `craftagents://`, so the two apps no longer open each other's links.

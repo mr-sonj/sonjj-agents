@@ -1,7 +1,6 @@
 # Features
 
-Changes this fork (Sonjj Agents) adds on top of [Craft Agents](https://github.com/craft-ai-agents/craft-agents-oss).
-The branch `main` is upstream with all of them merged in.
+What Sonjj Agents adds to the upstream project. The branch `main` is upstream with all of it merged in.
 
 ## Custom skills and sources folders
 

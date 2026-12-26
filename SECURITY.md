@@ -2,7 +2,7 @@
 
 ## Reporting a Vulnerability
 
-We take security seriously. If you discover a security vulnerability in Sonjj Agents (a fork of Craft Agents), please report it responsibly.
+We take security seriously. If you discover a security vulnerability in Sonjj Agents, please report it responsibly.
 
 ### How to Report
 
@@ -20,7 +20,7 @@ Include the following information:
 ### What to Expect
 
 This fork is maintained by one person on a best-effort basis. Reports are acknowledged and assessed
-as soon as possible; fixes that belong upstream follow Craft Agents' own timeline.
+as soon as possible; fixes that belong upstream follow its own timeline.
 
 ### Scope
 
