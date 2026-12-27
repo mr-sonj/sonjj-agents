@@ -5,11 +5,24 @@ the app shows these sections in What's New. Patch versions hold fixes and smalle
 large new feature, major versions a change you have to act on. Versions up to 0.16.5-mod.3 were numbered
 differently. Each feature is described in [FEATURES.md](FEATURES.md).
 
+## 1.5.0
+
+- **Finding** in Files: the search box finds notes by what is in them too, with or without accents. ⌘F finds and
+  replaces in the open file, and ⌘O opens a file by name from anywhere.
+- **Links** are kept: renaming a file or folder, or dragging it to another folder in the tree, offers to update the links
+  to it. `[[note#` suggests the headings of that note, and resting the mouse on a link shows where it leads.
+- **More in notes**: `![[note]]` shows that note in place, and highlights, formulas and Mermaid diagrams are drawn as you
+  type. `#tags` are colored, and clicking one finds the notes with it. An outline lists the headings, and what is below a
+  heading can be folded. Pictures can be pasted or dropped into a note. ⌘B, ⌘I and ⌘K make text bold, italic or a link.
+- **Daily notes and templates**: open today's note with one click, and put a template into any note. The folders, date
+  formats and templates set up in Obsidian are used. On a remote server, update the server too.
+- Files left open are back when you open the app again.
+
 ## 1.4.0
 
 - **Files**: browse and edit the files of a workspace in the app. The Files tab above the session list shows the
   workspace's working directory as a tree; files open in tabs between the session list and the
-  chat and save as you type. One button closes them all, and those left open are back when you open the app again. Create, rename and move to the trash from the tree. Find files by name or notes by what is in them, find and replace in a file with ⌘F, open a file by name from anywhere with ⌘O, and add files to the chat from the tree or the tab. File
+  chat and save as you type. One button closes them all. Create, rename and move to the trash from the tree. Find files by name, and add them to the chat from the tree or the tab. File
   links in the chat open in a tab too. Select text in a file to add just that part to the chat. Code is highlighted, and
   long lines wrap or scroll sideways, as you choose. When
   an agent changes a file you are typing in, the app shows the differences and asks before replacing either version. Names
@@ -17,12 +30,7 @@ differently. Each feature is described in [FEATURES.md](FEATURES.md).
 - **Notes** in Files look formatted while you type: the Markdown marks show only on the line you are on, boxes can be
   ticked and pictures are shown. Properties are a table you can edit, and any note can
   get its first one. Tables and callouts (`> [!note]`) are drawn too. `[[` suggests files, `[[note#heading]]` goes to the
-  heading, and each note lists the notes that link to it. Renaming a file or folder, or dragging it to
-  another folder in the tree, offers to update the links. `#tags` are colored, and clicking one finds the notes with it.
-  An outline lists the headings, and what is below a heading can be folded. `![[note]]` shows that note in place, and resting
-  the mouse on a link shows where it leads. Highlights, formulas and Mermaid diagrams are drawn as you type. Open today's note
-  with one click, and start notes from templates; daily notes and templates set up in Obsidian work as they are.
-  Pictures can be pasted or dropped into a note. ⌘B, ⌘I and ⌘K make text bold, italic or a link.
+  heading, and each note lists the notes that link to it.
 - **Git** in Files: when the workspace's folder is in a repository, changed files and their folders are colored in the tree. A
   panel below it lists the changes since the last commit: click one to see the differences, or see them all at once,
   discard them, commit, pull and push. Conflicts can be resolved there, or the merge undone. New files that may hold
