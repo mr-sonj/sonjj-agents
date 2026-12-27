@@ -2,12 +2,12 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { FileContent, FileEntry, FileMatch, TextSearchResult, WriteResult } from '@craft-agent/shared/sonjj/files/types'
+import type { FileContent, FileEntry, FileMatch, NoteGraph, TextSearchResult, WriteResult } from '@craft-agent/shared/sonjj/files/types'
 import { Explorer, type ExplorerRequest, MAX_BYTES } from './operations'
-import { LinkFinder } from './links'
+import { LinkFinder, linksIn } from './links'
 import { replaceFile } from './replace-file'
 import { resolveLink, resolvePath } from './resolve-link'
-import { tagMatchesIn } from './search-text'
+import { tagMatchesIn, tagsIn } from './search-text'
 import { formatDate, parseNow } from './templates'
 import { walk } from './walk'
 
@@ -306,6 +306,46 @@ test('backlinks: the notes whose links lead to this very file', async () => {
   expect(found.map(path => path.slice(root.length + 1)).sort()).toEqual(['docs/near.md', 'embed.md', 'path.md'])
 })
 
+test('graph: notes, pictures, tags and missing notes, with each link once', async () => {
+  put('a.md', '---\ntags: [x]\n---\n[[b]] [[b]] [b](docs/b.md) [[a]] [[gone]] [[Gone#Part]] ![[pic.png]] [f](docs) [m](old.md) [[run.sh]]')
+  put('docs/b.md', '[[a]] `[[c]]` #X/y #x')
+  put('docs/c.md')
+  for (const name of ['pic.png', 'alone.pdf', 'run.sh', 'other.sh']) put(name)
+  put('.hidden/d.md', '[[c]]')
+  const graphOf = async (shown?: string[]) => {
+    const { nodes, links } = await run<NoteGraph>({ op: 'graph', shown })
+    const name = (i: number) => nodes[i]!.path.replace(`${root}/`, '')
+    expect(nodes.every(({ kind, created }) => (kind === 'note') === (created !== undefined))).toBe(true)
+    return { nodes: nodes.map(({ kind }, i) => `${kind} ${name(i)}`).sort(), links: links.map(([a, b]) => `${name(a)} > ${name(b)}`).sort() }
+  }
+  expect(await graphOf()).toEqual({
+    nodes: ['file alone.pdf', 'file pic.png', 'file run.sh', 'missing gone', 'missing old', 'note a.md', 'note docs/b.md', 'note docs/c.md', 'tag X/y', 'tag x'],
+    links: ['a.md > docs/b.md', 'a.md > gone', 'a.md > old', 'a.md > pic.png', 'a.md > run.sh', 'a.md > x', 'docs/b.md > X/y', 'docs/b.md > a.md', 'docs/b.md > x'],
+  })
+  expect((await graphOf(['.hidden'])).links).toContain('.hidden/d.md > docs/c.md')
+})
+
+test('graph: missing notes with one name in different folders stay apart', async () => {
+  put('a.md', '[1](skills/one/SKILL.md) [2](./skills/two/SKILL.md) [3](skills/two/SKILL.md) [4](old.md) [[old]]')
+  const { nodes, links } = await run<NoteGraph>({ op: 'graph' })
+  expect(nodes.filter(({ kind }) => kind === 'missing').map(({ path }) => path)).toEqual(['skills/one/SKILL', 'skills/two/SKILL', 'old'])
+  expect(links).toHaveLength(3)
+})
+
+test('graph: a file the app never opens is there by name only', async () => {
+  put('a.md', '[[secrets]]')
+  put('secrets.md', '[[project x]] [[a]] #hidden')
+  const { nodes, links } = await run<NoteGraph>({ op: 'graph' })
+  expect(nodes.map(({ path }) => path.replace(`${root}/`, '')).sort()).toEqual(['a.md', 'secrets.md'])
+  expect(links.map(([from, to]) => [nodes[from]!.path, nodes[to]!.path])).toEqual([[join(root, 'a.md'), join(root, 'secrets.md')]])
+})
+
+test('graph: no tags in HTML comments', async () => {
+  put('a.md', '# Part <!-- nodeColor: #0ea5e9 --> #real\n<!--\n#two\n-->\n`<!--` #after `-->`')
+  const { nodes } = await run<NoteGraph>({ op: 'graph' })
+  expect(nodes.filter(({ kind }) => kind === 'tag').map(({ path }) => path)).toEqual(['real', 'after'])
+})
+
 test('the home folder: no app data in the search, and no reading of every note in it', async () => {
   const note = put('note.md')
   put('other.md', '[[note]]')
@@ -314,6 +354,7 @@ test('the home folder: no app data in the search, and no reading of every note i
   expect(await walk(root, [], root)).toEqual(['/note.md', '/other.md', '/work/Library/note.md'].sort())
   const atHome = new Explorer(root, join(base, 'ws'), async () => {}, () => [], root)
   expect(await atHome.run({ op: 'backlinks', path: note })).toEqual([])
+  expect(await atHome.run({ op: 'graph' })).toBe(null)
   expect(await run<string[]>({ op: 'backlinks', path: note })).toHaveLength(1)
 })
 
@@ -542,6 +583,30 @@ test('renaming leaves a link out of the root alone', async () => {
 test('a color in HTML is no tag, and a tag below code in a line is one', () => {
   expect(tagMatchesIn('<b style="color: #ff0000">x</b>', 'ff0000').matches).toEqual([])
   expect(tagMatchesIn('```npm i``` x\n#work', 'work').matches.map(({ line }) => line)).toEqual([2])
+})
+
+describe('a file that is no note at heart', () => {
+  // Each took minutes at this size when a pattern went through the rest of the line from every place in it
+  const long = (part: string) => part.repeat(Math.ceil(MAX_BYTES / part.length))
+  const odd: Record<string, string> = {
+    'open HTML tags': long('<a'), 'open comments': long('<!-- '), 'open addresses': long('](<a'), 'open titles': long('](a x'),
+    'one run of ticks': `x${long('`')}`, 'a fence of ticks before one more': `${long('`')}x\``,
+  }
+  for (const [name, text] of Object.entries(odd)) {
+    test(`${name} do not hold up the server`, () => {
+      const start = performance.now()
+      expect(linksIn(text)).toEqual([])
+      expect([...tagsIn(text)]).toEqual([])
+      expect(performance.now() - start).toBeLessThan(4000)
+    })
+  }
+
+  test('what is closed is still passed over', () => {
+    const tags = (text: string) => [...tagsIn(text)].map(({ tag }) => tag)
+    expect(tags('<!-- #a --> #b <!-- #c')).toEqual(['b', 'c'])
+    expect(tags('<font color= #fff> #a `` #b ` #c `` #d')).toEqual(['a', 'd'])
+    expect(linksIn('`[[a]]` [[b]] [x](c.md "of (some) use") [y](<d e.md>)').map(({ target }) => target)).toEqual(['b', 'c.md', 'd e.md'])
+  })
 })
 
 describe('tags', () => {

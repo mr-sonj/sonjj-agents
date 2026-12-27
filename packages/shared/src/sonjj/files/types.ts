@@ -50,6 +50,25 @@ export interface TextSearchResult {
   partial?: true
 }
 
+/** `missing`: a note with links to it that is not there. `file`: a picture or another file, no note */
+export interface GraphNode {
+  kind: 'note' | 'file' | 'tag' | 'missing'
+  /** Of a tag its name without the `#`, of a missing note the name in the link */
+  path: string
+  /** When a note was made */
+  created?: number
+}
+
+export interface NoteGraph {
+  /** The folder all of it is in */
+  root: string
+  nodes: GraphNode[]
+  /** Places in `nodes`: the note with the link, and what it leads to. Each once */
+  links: Array<[number, number]>
+  /** There are more folders than were looked in */
+  partial?: true
+}
+
 /** Names starting with a dot that the user has shown: looked in too */
 interface Shown { shown?: string[] }
 
@@ -86,6 +105,8 @@ export interface FileOperations extends GitOperations {
   template: { request: { path: string; title: string; now: string }; result: { text: string } }
   /** The notes with a link to this file */
   backlinks: { request: { path: string } & Shown; result: string[] }
+  /** Null when the root is the home folder, whose notes are not read */
+  graph: { request: Shown; result: NoteGraph | null }
 }
 
 export type FileOperation = keyof FileOperations

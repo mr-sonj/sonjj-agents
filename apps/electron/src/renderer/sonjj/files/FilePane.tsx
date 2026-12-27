@@ -2,7 +2,7 @@
 
 import * as React from 'react'
 import { atom, useSetAtom } from 'jotai'
-import { ChevronLeft, CopyX, MessageSquarePlus, X } from 'lucide-react'
+import { ChevronLeft, CopyX, MessageSquarePlus, Waypoints, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { HeaderIconButton } from '@/components/ui/HeaderIconButton'
 import { useDismissibleLayerRegistry } from '@/context/DismissibleLayerContext'
@@ -10,7 +10,8 @@ import { cn } from '@/lib/utils'
 import { ConfirmDialog } from './ConfirmDialog'
 import { FileTab } from './FileTab'
 import type { OpenFile } from './open-file'
-import { nameOf } from './paths'
+import { GraphTab } from './graph/GraphTab'
+import { isMarkdown, nameOf } from './paths'
 import { QuickOpen } from './QuickOpen'
 import { setShownStore, type FilesStore } from './store'
 import { useAddToChat } from './use-add-to-chat'
@@ -39,14 +40,16 @@ function DiskChanges({ store }: { store: FilesStore }) {
 
 const Pane = React.memo(function Pane({ store, isCompact }: { store: FilesStore; isCompact: boolean }) {
   const { t } = useTranslation()
-  const { tabs, active, covering } = useFilesState(store)
+  const { tabs, active: activeTab, graph, graphShown, covering } = useFilesState(store)
+  // The graph is over it
+  const active = graphShown ? null : activeTab
   const [width, setWidth] = React.useState(() => Number(localStorage.getItem(WIDTH_KEY)) || 520)
   const [unsaved, setUnsaved] = React.useState<OpenFile[]>([])
   const [focused, setFocused] = React.useState(false)
   const section = React.useRef<HTMLElement>(null)
   const { registerLayer } = useDismissibleLayerRegistry()
   const addToChat = useAddToChat(store)
-  const isShown = tabs.length > 0 && (!isCompact || covering)
+  const isShown = (tabs.length > 0 || graph !== null) && (!isCompact || covering)
 
   const setBetween = useSetAtom(filePaneBetweenAtom)
   React.useLayoutEffect(() => {
@@ -58,14 +61,14 @@ const Pane = React.memo(function Pane({ store, isCompact }: { store: FilesStore;
   // With many chats open the row scrolls sideways, and the file may be out of sight
   React.useEffect(() => {
     if (isShown && !isCompact) section.current?.scrollIntoView({ inline: 'nearest', block: 'nearest' })
-  }, [isShown, isCompact, active])
+  }, [isShown, isCompact, active, graphShown])
 
   const close = React.useCallback(async (tab: OpenFile) => {
     if (await store.close(tab)) {
       // On to the next file, unless the user went elsewhere while it was saved
       const at = document.activeElement
       const next = store.state.active
-      if (next && (!at || at === document.body || section.current?.contains(at))) store.show(next)
+      if (next && !store.state.graphShown && (!at || at === document.body || section.current?.contains(at))) store.show(next)
       return
     }
     store.show(tab)
@@ -92,9 +95,9 @@ const Pane = React.memo(function Pane({ store, isCompact }: { store: FilesStore;
 
   // ⌘W closes the tab instead of the chat while the focus is in here; Escape does nothing
   React.useEffect(() => {
-    if (!focused || !active || !isShown) return
-    return registerLayer({ id: 'sonjj-files', type: 'custom', close: () => void close(active), canBack: () => true, back: () => true })
-  }, [focused, active, isShown, close, registerLayer])
+    if (!focused || !isShown || !(active || graphShown)) return
+    return registerLayer({ id: 'sonjj-files', type: 'custom', close: () => active ? void close(active) : store.closeGraph(), canBack: () => true, back: () => true })
+  }, [focused, active, graphShown, isShown, close, registerLayer, store])
 
   const startResize = (event: React.PointerEvent<HTMLDivElement>) => {
     event.preventDefault()
@@ -110,6 +113,9 @@ const Pane = React.memo(function Pane({ store, isCompact }: { store: FilesStore;
   }
 
   if (!isShown) return null
+  const graphTitle = graph?.around && activeTab && isMarkdown(activeTab.state.path)
+    ? t('sonjjFiles.graphOf', { name: nameOf(activeTab.state.path).replace(/\.md$/i, '') })
+    : t('sonjjFiles.graph')
   return (
     <section
       ref={section}
@@ -124,8 +130,20 @@ const Pane = React.memo(function Pane({ store, isCompact }: { store: FilesStore;
       <div className="flex h-12 shrink-0 items-center gap-1 border-b border-subtle px-2">
         {isCompact && <HeaderIconButton icon={<ChevronLeft className="h-4 w-4" />} tooltip={t('common.back')} onClick={() => store.uncover()} />}
         <div role="tablist" className="flex min-w-0 flex-1 gap-1 overflow-x-auto [scrollbar-width:none]">
+          {graph && (
+            <TabFrame title={graphTitle} isActive={graphShown} onShow={() => store.showGraph()} onClose={() => store.closeGraph()}>
+              <Waypoints className="mr-1 inline size-3.5 align-[-2px]" />{graphTitle}
+            </TabFrame>
+          )}
           {tabs.map(tab => <TabButton key={tabKey(tab)} tab={tab} isActive={tab === active} onShow={() => store.show(tab)} onClose={() => void close(tab)} />)}
         </div>
+        {active && isMarkdown(active.state.path) && (
+          <HeaderIconButton
+            icon={<Waypoints className="h-4 w-4" />}
+            tooltip={t('sonjjFiles.graphLocal')}
+            onClick={() => store.showGraph({ folder: graph?.folder ?? null, around: true })}
+          />
+        )}
         {active && (
           <HeaderIconButton
             icon={<MessageSquarePlus className="h-4 w-4" />}
@@ -137,6 +155,8 @@ const Pane = React.memo(function Pane({ store, isCompact }: { store: FilesStore;
       </div>
       {/* Every tab stays once it was shown, for its undo history and place in the text */}
       {tabs.filter(store.wasShown).map(tab => <FileTab key={tabKey(tab)} file={tab} store={store} isActive={tab === active} isCompact={isCompact} />)}
+
+      {graph && <GraphTab key={tabKey(store)} store={store} scope={graph} isActive={graphShown} isCompact={isCompact} />}
 
       {unsaved.length > 0 && (
         <ConfirmDialog
@@ -151,29 +171,40 @@ const Pane = React.memo(function Pane({ store, isCompact }: { store: FilesStore;
   )
 })
 
-const keys = new WeakMap<OpenFile, number>()
+const keys = new WeakMap<object, number>()
 let lastKey = 0
 
 /** Not the path: a renamed file keeps its editor. */
-function tabKey(tab: OpenFile): number {
+function tabKey(tab: OpenFile | FilesStore): number {
   if (!keys.has(tab)) keys.set(tab, ++lastKey)
   return keys.get(tab)!
 }
 
 function TabButton({ tab, isActive, onShow, onClose }: { tab: OpenFile; isActive: boolean; onShow: () => void; onClose: () => void }) {
-  const { t } = useTranslation()
   const path = useSelected(tab, state => state.path)
   const dirty = useSelected(tab, state => state.dirty)
+  return <TabFrame title={path} dirty={dirty} isActive={isActive} onShow={onShow} onClose={onClose}>{nameOf(path)}</TabFrame>
+}
+
+function TabFrame({ title, dirty = false, isActive, onShow, onClose, children }: {
+  title: string
+  dirty?: boolean
+  isActive: boolean
+  onShow: () => void
+  onClose: () => void
+  children: React.ReactNode
+}) {
+  const { t } = useTranslation()
   const ref = React.useRef<HTMLDivElement>(null)
   React.useEffect(() => { if (isActive) ref.current?.scrollIntoView({ inline: 'nearest', block: 'nearest' }) }, [isActive])
   return (
     <div
       ref={ref}
-      title={path}
+      title={title}
       onAuxClick={event => event.button === 1 && onClose()}
       className={cn('group flex h-7 max-w-48 shrink-0 items-center rounded-md pr-1 text-label-sm', isActive ? 'bg-fill-selected text-foreground' : 'text-secondary hover:bg-fill-hover')}
     >
-      <button type="button" role="tab" aria-selected={isActive} onClick={onShow} className="h-full min-w-0 truncate pl-2.5 pr-1">{nameOf(path)}</button>
+      <button type="button" role="tab" aria-selected={isActive} onClick={onShow} className="h-full min-w-0 truncate pl-2.5 pr-1">{children}</button>
       <button type="button" aria-label={t('common.close')} onClick={onClose} className="relative grid size-5 shrink-0 place-items-center rounded-sm text-tertiary hover:bg-fill-hover hover:text-foreground">
         {dirty && <span className="absolute size-1.5 rounded-full bg-current group-hover:hidden" />}
         <X className={cn('size-3', dirty && 'invisible group-hover:visible')} />

@@ -14,6 +14,7 @@ import { foldersInUse } from '../project-folders'
 import { isWithin, type MoveToTrash } from '../shared/trash'
 import { MAX_PICTURE_BYTES, pictureFolder, savePicture } from './attach'
 import { findBacklinks } from './backlinks'
+import { noteGraph } from './graph'
 import { replaceFile, TEMPORARY } from './replace-file'
 import { belowRoot, comparable, resolveLink, resolvePath } from './resolve-link'
 import { searchFiles } from './search'
@@ -95,6 +96,7 @@ export class Explorer {
       case 'templates': return listTemplates(this.root, request.shown)
       case 'template': return this.template(request.path, request.title, request.now)
       case 'backlinks': return this.backlinks(request.path, request.shown)
+      case 'graph': return this.holdsHome ? null : noteGraph(this.root, MAX_BYTES, this.mayRead, request.shown)
       default: throw new Error(`Unknown file operation: ${(request as { op: string }).op}`)
     }
   }
@@ -114,6 +116,8 @@ export class Explorer {
     await validateFilePath(real, [dirname(real)])
     return clean
   }
+
+  private readonly mayRead = (path: string) => this.allowed(path).then(() => true, () => false)
 
   private async list(path: string): Promise<FileEntry[]> {
     const folder = await this.allowed(path)
@@ -276,7 +280,7 @@ export class Explorer {
 
   private async searchText(query: string, shown?: string[]): Promise<TextSearchResult> {
     if (this.holdsHome) return { notes: [], more: false }
-    return searchText(this.root, query, MAX_BYTES, path => this.allowed(path).then(() => true, () => false), shown)
+    return searchText(this.root, query, MAX_BYTES, this.mayRead, shown)
   }
 
   private async attach(note: string, name: string, data: string, shown?: string[]): Promise<{ path: string; link: string }> {

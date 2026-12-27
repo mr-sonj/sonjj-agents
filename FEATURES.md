@@ -114,7 +114,11 @@ are the server's.
 - **Links**: `[[` suggests files and `[[note#` their headings. Each note lists the notes that link to it. Renaming or
   moving a file or folder offers to update the links to it, and names the notes it could not change. That update cannot
   be undone with ⌘Z.
-- **Obsidian**: daily notes, templates and the folder for pictures follow the settings in `.obsidian`, when there are any.
+- **Graph view**, with the settings of Obsidian's: filters, color groups, display and forces, tags, attachments and notes
+  that do not exist yet, and a timelapse. It shows every folder, or one that you pick with those below it. The local graph
+  follows the open note, up to five links away. Searches know `path:`, `file:`, `tag:`, `-`, `OR` and quotes; other words are
+  looked for in names, not in the text.
+- **Obsidian**: daily notes, templates, the graph and the folder for pictures follow the settings in `.obsidian`, when there are any.
 - **Git**: when the folder is in a repository, changed files are colored in the tree, and a panel below it shows the
   differences, commits, pulls, pushes, resolves conflicts and brings back earlier versions of a file. It uses the Git and
   the sign-in of the computer the files are on.
@@ -122,7 +126,7 @@ are the server's.
 Deleted files go to the trash. Names starting with a dot stay hidden until you pick them, and files that hold
 secrets, such as `.env`, are not opened. Text files up to 2 MB can be edited, and pictures up to 10 MB put into a note.
 Searches look in the first 5000 folders. When the working directory is the home folder, there is no search in notes, no
-list of linking notes and no updating of links.
+list of linking notes, no graph and no updating of links.
 
 Main files: `packages/server-core/src/sonjj/files/`, `packages/server-core/src/sonjj/git/`,
 `apps/electron/src/renderer/sonjj/files/`, `apps/electron/src/renderer/sonjj/git/`, `packages/shared/src/sonjj/files/`.

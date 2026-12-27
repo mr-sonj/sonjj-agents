@@ -17,10 +17,13 @@ export interface Link {
   bracketed: boolean
 }
 
-/** "```a``` b" at the start of a line is code in a line, not the start of a block */
-const CODE = /^ {0,3}(`{3,}(?![^\n]*`)|~{3,})[\s\S]*?(?:^ {0,3}\1[`~]*[ \t]*$|(?![\s\S]))|(`+)(?!`)[^\n]*?[^`\n]\2(?!`)/gm
+/**
+ * "```a``` b" at the start of a line is code in a line, not the start of a block.
+ * Every note is read with these: none may look through the rest of a line again from each place in it, or one odd file holds up the server.
+ */
+const CODE = /^ {0,3}(`{3,}(?!`)(?![^\n]*`)|~{3,})[\s\S]*?(?:^ {0,3}\1[`~]*[ \t]*$|(?![\s\S]))|(?<!`)(`+)(?!`)[^\n]{0,10000}?[^`\n]\2(?!`)/gm
 /** A path may have pairs of parentheses in it: `pic%20(1).png` */
-const LINK = /\[\[([^[\]\n]+)\]\]|\]\((?:<([^>\n]+)>|((?:[^()\s]|\([^()\s]*\))+)(?=[\s)]))[^)\n]*\)/g
+const LINK = /\[\[([^[\]\n]+)\]\]|\]\((?:<([^<>\n]+)>|((?:[^()\s]|\([^()\s]*\))+)(?=[\s)]))[^)\n]{0,1000}\)/g
 
 function decoded(path: string): string {
   try {

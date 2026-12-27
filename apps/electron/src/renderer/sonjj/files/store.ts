@@ -9,6 +9,10 @@ import { tabMemory, type TabMemory } from './remembered-tabs'
 export interface FilesState {
   tabs: OpenFile[]
   active: OpenFile | null
+  /** What the graph of notes is about; null when it is closed */
+  graph: GraphScope | null
+  /** The graph is shown, over the active file */
+  graphShown: boolean
   /** Narrow windows show the open file over the chat */
   covering: boolean
   /** Goes up when the folders may have changed */
@@ -22,6 +26,9 @@ export interface FilesState {
   query: string
 }
 
+/** `folder`: null for all of them. `around`: only what is near the active note, in any folder */
+export interface GraphScope { folder: string | null; around: boolean }
+
 /** Another name, and another folder if one is given */
 export interface Destination { name: string; folder?: string }
 
@@ -30,7 +37,7 @@ export class FilesStore {
   private wantsFocus = false
   private seen = new WeakSet<OpenFile>()
   private opening = new Map<string, Promise<boolean>>()
-  state: FilesState = { tabs: [], active: null, covering: false, refreshes: 0, saves: 0, focuses: 0, expanded: new Set(), query: '' }
+  state: FilesState = { tabs: [], active: null, graph: null, graphShown: false, covering: false, refreshes: 0, saves: 0, focuses: 0, expanded: new Set(), query: '' }
 
   /** Until the tabs of last time are back, what is open says nothing about what to remember */
   private restored: boolean
@@ -125,7 +132,16 @@ export class FilesStore {
   show(tab: OpenFile) {
     if (this.state.active !== tab) void this.state.active?.save()
     this.wantsFocus = true
-    this.update({ active: tab, covering: true, focuses: this.state.focuses + 1 })
+    this.update({ active: tab, graphShown: false, covering: true, focuses: this.state.focuses + 1 })
+  }
+
+  showGraph(graph: GraphScope | null = this.state.graph) {
+    void this.state.active?.save()
+    this.update({ graph, graphShown: graph !== null, covering: true })
+  }
+
+  closeGraph() {
+    this.update({ graph: null, graphShown: false })
   }
 
   /** Whether the file shown is to get the keyboard. Once per `show`: a tab that comes up because another one went away must not take it from the chat. */
@@ -150,8 +166,9 @@ export class FilesStore {
     return true
   }
 
-  /** Close every tab that can be saved. Gives back the ones still open. */
+  /** Close the graph and every tab that can be saved. Gives back the ones still open. */
   async closeAll(): Promise<OpenFile[]> {
+    this.closeGraph()
     const { tabs } = this.state
     const closed = await Promise.all(tabs.map(tab => this.close(tab)))
     return tabs.filter((_, i) => !closed[i])
@@ -163,7 +180,7 @@ export class FilesStore {
     const { tabs, active } = this.state
     const left = tabs.filter(tab => !gone.includes(tab))
     const next = active && gone.includes(active) ? left[Math.min(tabs.indexOf(active), left.length - 1)] ?? null : active
-    this.update({ tabs: left, active: next })
+    this.update({ tabs: left, active: next, graphShown: this.state.graphShown || (!next && this.state.graph !== null) })
   }
 
   /** True when everything typed is on disk. */
@@ -221,7 +238,11 @@ export class FilesStore {
     })
     const inside = this.tabsIn(path)
     inside.forEach(tab => tab.moveTo(movedPath(tab.state.path, path, entry.path)))
-    this.update({ expanded: new Set([...this.state.expanded].map(folder => movedPath(folder, path, entry.path))) })
+    const { graph } = this.state
+    this.update({
+      expanded: new Set([...this.state.expanded].map(folder => movedPath(folder, path, entry.path))),
+      graph: graph?.folder ? { ...graph, folder: movedPath(graph.folder, path, entry.path) } : graph,
+    })
     // Open notes show their new links
     if (updatesLinks) await this.refresh()
     else this.refreshFolders()

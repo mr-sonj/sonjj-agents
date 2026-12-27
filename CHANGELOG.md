@@ -5,6 +5,14 @@ the app shows these sections in What's New. Patch versions hold fixes and smalle
 large new feature, major versions a change you have to act on. Versions up to 0.16.5-mod.3 were numbered
 differently. Each feature is described in [FEATURES.md](FEATURES.md).
 
+## 1.6.0
+
+- **Graph view** in Files, as you know it from Obsidian: your notes as dots, with lines for the links between them. Filter
+  with searches such as `path:` and `tag:`, color groups, change the display and the forces, or watch your notes grow in a
+  timelapse. Pick a folder, or right-click it, for just its notes. The local graph shows what is around the open note.
+  The settings in `.obsidian/graph.json` are used until you change them. On a remote server, update the server too.
+- Fixed: searching for a tag could stop the server for minutes when a file had thousands of unclosed HTML tags in it.
+
 ## 1.5.0
 
 - **Finding** in Files: the search box finds notes by what is in them too, with or without accents. ⌘F finds and

@@ -34,12 +34,21 @@ function matchAt(line: string, number: number, column: number, length: number): 
 }
 
 /** Not in the name of a `[[link]]`, where a `#` starts a heading, nor in an HTML tag, where it is a color, nor a number alone: `#12` is an issue, or a place in a list. */
-const TAG = /!?\[\[[^[\]\n]+\]\]|<\/?[a-zA-Z][^>\n]*>|(?<![^\s])#(?!\d+(?![\p{L}\p{M}\p{N}_/-]))([\p{L}\p{M}\p{N}_/-]+)/gu
+const TAG = /!?\[\[[^[\]\n]+\]\]|<\/?[a-zA-Z][^<>\n]*>|(?<![^\s])#(?!\d+(?![\p{L}\p{M}\p{N}_/-]))([\p{L}\p{M}\p{N}_/-]+)/gu
+
+/** Other apps keep colors in them */
+const COMMENT = /<!--[\s\S]*?-->/g
+
+/** Spaces in place of comments. After the last end none can close, and looking for it from each start would take forever. */
+function withoutComments(text: string): string {
+  const end = text.lastIndexOf('-->') + 3
+  return end < 3 ? text : text.slice(0, end).replace(COMMENT, comment => comment.replace(/[^\n]/g, ' ')) + text.slice(end)
+}
 
 /** The tags of a note, line by line: those in its properties, and `#those` in its text. */
-function* tagsIn(text: string): Generator<{ tag: string; line: string; number: number; column: number; length: number }> {
+export function* tagsIn(text: string): Generator<{ tag: string; line: string; number: number; column: number; length: number }> {
   const lines = text.split('\n').map(line => line.replace(/\r$/, ''))
-  const prose = withoutCode(text).split('\n')
+  const prose = withoutComments(withoutCode(text)).split('\n')
   const end = /^\uFEFF?---[ \t]*$/.test(lines[0]!) ? lines.findIndex((line, i) => i > 0 && /^---[ \t]*$/.test(line)) : -1
   let inTags = false
   for (const [i, line] of lines.entries()) {
