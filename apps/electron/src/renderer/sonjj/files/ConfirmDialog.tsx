@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -5,7 +6,7 @@ import { useRegisterModal } from '@/context/ModalContext'
 
 export function ConfirmDialog({ title, description, action, danger = true, onConfirm, onClose }: {
   title: string
-  description: string
+  description: ReactNode
   action: string
   danger?: boolean
   onConfirm: () => void
@@ -18,7 +19,7 @@ export function ConfirmDialog({ title, description, action, danger = true, onCon
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="[overflow-wrap:anywhere]">{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
+          <DialogDescription asChild={typeof description !== 'string'}>{description}</DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>

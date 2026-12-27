@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { FileContent, FileEntry, FileMatch, FilesRequest, WriteResult } from '@craft-agent/shared/sonjj/files/types'
-import { Explorer, MAX_BYTES } from './operations'
+import type { FileContent, FileEntry, FileMatch, WriteResult } from '@craft-agent/shared/sonjj/files/types'
+import { Explorer, type ExplorerRequest, MAX_BYTES } from './operations'
 import { replaceFile } from './replace-file'
 import { walk } from './walk'
 
@@ -13,7 +13,7 @@ let outside: string
 let bin: string
 let explorer: Explorer
 
-const run = <T>(request: Exclude<FilesRequest, { op: 'root' }>) => explorer.run(request) as Promise<T>
+const run = <T>(request: ExplorerRequest) => explorer.run(request) as Promise<T>
 const put = (name: string, text: string | Uint8Array = '') => {
   const path = join(root, name)
   mkdirSync(join(path, '..'), { recursive: true })

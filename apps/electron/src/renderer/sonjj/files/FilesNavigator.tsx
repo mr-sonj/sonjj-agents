@@ -20,6 +20,7 @@ import { isSessionsNavigation, useNavigationState } from '@/contexts/NavigationC
 import { navigate, routes } from '@/lib/navigate'
 import { getFileManagerName } from '@/lib/platform'
 import { cn } from '@/lib/utils'
+import { GitPanel, HistoryMenuItem, useMark } from '@/sonjj/git'
 import { ConfirmDialog } from './ConfirmDialog'
 import { filesShownAtom } from './FilesTabs'
 import { FileSearch } from './FileSearch'
@@ -206,6 +207,7 @@ function Files({ store, workspaceId, isRemote, compensateForStoplight }: {
           {!error && <Button size="sm" variant="secondary" onClick={() => navigate(routes.view.settings('workspace'))}>{t('sonjjFiles.openSettings')}</Button>}
         </div>
       )}
+      {root && !query.trim() && <GitPanel files={store} root={root.path} />}
 
       <NameDialog naming={naming} onSubmit={submitName} onClose={() => setNaming(null)} />
       {trashing && (
@@ -291,6 +293,7 @@ const Item = React.memo(function Item({ entry, tree }: { entry: FileEntry; tree:
   const isFolder = entry.kind === 'folder'
   const isOpen = useSelected(store, state => isFolder && state.expanded.has(entry.path))
   const holdsActive = useSelected(store, ({ active }) => !!active && (isFolder ? !isOpen && isIn(active.state.path, entry.path) : active.state.path === entry.path))
+  const mark = useMark(store, entry.path)
 
   return (
     <div>
@@ -308,7 +311,12 @@ const Item = React.memo(function Item({ entry, tree }: { entry: FileEntry; tree:
             )}
           >
             <ChevronRight className={cn('size-3.5 shrink-0 text-tertiary transition-transform duration-micro', isOpen && 'rotate-90', !isFolder && 'invisible')} />
-            <span className="truncate">{isFolder ? entry.name : entry.name.replace(/\.md$/i, '')}</span>
+            <span className={cn('min-w-0 flex-1 truncate', mark?.color, mark && isFolder && 'font-medium')}>{isFolder ? entry.name : entry.name.replace(/\.md$/i, '')}</span>
+            {mark && (
+              <span className={cn('grid w-4 shrink-0 place-items-center text-label-sm font-medium', mark.color)}>
+                {isFolder ? <span className="size-2 rounded-full bg-current" /> : mark.letter}
+              </span>
+            )}
           </button>
         </ContextMenuTrigger>
         <StyledContextMenuContent>
@@ -323,6 +331,7 @@ const Item = React.memo(function Item({ entry, tree }: { entry: FileEntry; tree:
           <StyledContextMenuItem onSelect={() => void navigator.clipboard.writeText(entry.path)}>
             <Copy className="h-3.5 w-3.5" />{t('common.copyPath')}
           </StyledContextMenuItem>
+          <HistoryMenuItem files={store} path={entry.path} />
           {reveal && (
             <StyledContextMenuItem onSelect={() => reveal(entry.path)}>
               <FolderOpen className="h-3.5 w-3.5" />{t('chat.showInFileManager', { fileManager: getFileManagerName() })}

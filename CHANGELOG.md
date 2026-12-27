@@ -18,6 +18,12 @@ differently. Each feature is described in [FEATURES.md](FEATURES.md).
   ticked and pictures are shown. Properties are a table you can edit, and any note can
   get its first one. Tables and callouts (`> [!note]`) are drawn too. `[[` suggests files, `[[note#heading]]` goes to the
   heading, and each note lists the notes that link to it.
+- **Git** in Files: when the workspace's folder is in a repository, changed files and their folders are colored in the tree. A
+  panel below it lists the changes since the last commit: click one to see the differences, or see them all at once,
+  discard them, commit, pull and push. Conflicts can be resolved there, or the merge undone. New files that may hold
+  secrets are asked about before they are committed, and any new file can be added to `.gitignore`. The commit message is filled in for you, with the list of files, or written by AI from what changed. Discarding asks first, and new files go to the trash.
+  The history of the folder, or of one file even after it was moved, shows what each commit changed, and puts a file back as
+  it was. A folder without Git can be set up from the same place.
 - **Settings → About** is shorter: the license rows are gone.
 
 ## 1.3.0

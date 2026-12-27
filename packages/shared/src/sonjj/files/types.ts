@@ -1,5 +1,9 @@
 /** The file explorer's requests to the server that holds the workspace's folder. Paths are absolute. */
 
+import type { GitOperations } from '../git/types'
+
+export type * from '../git/types'
+
 export interface FileEntry {
   name: string
   path: string
@@ -29,7 +33,7 @@ export interface FileMatch {
 interface Shown { shown?: string[] }
 
 /** Each operation: what it is asked with, and what it answers. */
-export interface FileOperations {
+export interface FileOperations extends GitOperations {
   /** The workspace's working directory; null when it has none */
   root: { request: object; result: FileEntry | null }
   list: { request: { path: string }; result: FileEntry[] }

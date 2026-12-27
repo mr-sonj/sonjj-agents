@@ -5,6 +5,8 @@ import type { RpcServer } from '@craft-agent/server-core/transport'
 import { RPC_CHANNELS } from '@craft-agent/shared/protocol'
 import type { FilesRequest, FilesResult } from '@craft-agent/shared/sonjj/files/types'
 import type { HandlerDeps } from '../../handlers/handler-deps'
+import { isGitRequest, runGit } from '../git'
+import { inTime, wait } from '../git/jobs'
 import { trashFromShell } from '../shared/trash'
 import { Explorer, workspaceFolder } from './operations'
 
@@ -14,6 +16,9 @@ export function registerFileExplorerHandlers(server: RpcServer, deps: HandlerDep
     const root = workspaceFolder(rootPath)
     if (request.op === 'root') return root
     if (!root) throw new Error('The workspace has no working directory')
-    return new Explorer(root.path, rootPath, deps.platform.trashItem ?? trashFromShell).run(request)
+    const explorer = new Explorer(root.path, rootPath, deps.platform.trashItem ?? trashFromShell)
+    if (!isGitRequest(request)) return explorer.run(request)
+    if (request.op === 'gitWait') return wait(request.id)
+    return inTime(runGit(root.path, explorer, request, prompt => deps.sessionManager.runUtilityCompletion(workspaceId, prompt)))
   })
 }

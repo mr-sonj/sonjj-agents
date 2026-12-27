@@ -12,6 +12,8 @@ export interface FilesState {
   covering: boolean
   /** Goes up when the folders may have changed */
   refreshes: number
+  /** Goes up when a file was saved here */
+  saves: number
   /** Goes up when the user asks for a file, see `takeFocus` */
   focuses: number
   expanded: ReadonlySet<string>
@@ -21,7 +23,7 @@ export class FilesStore {
   private listeners = new Set<() => void>()
   private wantsFocus = false
   private opening = new Map<string, Promise<boolean>>()
-  state: FilesState = { tabs: [], active: null, covering: false, refreshes: 0, focuses: 0, expanded: new Set() }
+  state: FilesState = { tabs: [], active: null, covering: false, refreshes: 0, saves: 0, focuses: 0, expanded: new Set() }
 
   constructor(readonly api: FilesApi) {}
 
@@ -53,6 +55,12 @@ export class FilesStore {
     const content = await this.api('read', { path })
     if ('unreadable' in content) return false
     const tab = new OpenFile(path, content.text, content.version, this.api)
+    let wasDirty = false
+    tab.subscribe(() => {
+      const { dirty } = tab.state
+      if (wasDirty && !dirty) this.update({ saves: this.state.saves + 1 })
+      wasDirty = dirty
+    })
     this.update({ tabs: [...this.state.tabs, tab] })
     this.show(tab)
     return true

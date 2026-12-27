@@ -7,7 +7,7 @@ import { basename, dirname, isAbsolute, join, normalize, resolve } from 'node:pa
 import { validateFilePath } from '@craft-agent/server-core/handlers'
 import { getWorkspaces } from '@craft-agent/shared/config'
 import { CONFIG_DIR } from '@craft-agent/shared/config/paths'
-import type { FileContent, FileEntry, FilesRequest, FilesResult, FileVersion, WriteResult } from '@craft-agent/shared/sonjj/files/types'
+import type { FileContent, FileEntry, FilesRequest, FilesResult, FileVersion, GitRequest, WriteResult } from '@craft-agent/shared/sonjj/files/types'
 import { realPath } from '@craft-agent/shared/sonjj/project-folders'
 import { loadWorkspaceConfig } from '@craft-agent/shared/workspaces'
 import { foldersInUse } from '../project-folders'
@@ -47,6 +47,19 @@ function checkName(name: string): string {
   return trimmed
 }
 
+/** Null when it is not UTF-8 text. */
+export function textOf(bytes: Uint8Array): string | null {
+  if (bytes.includes(0)) return null
+  try {
+    // The byte order mark is kept, for the file to be saved as it was
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
+  } catch {
+    return null
+  }
+}
+
+export type ExplorerRequest = Exclude<FilesRequest, { op: 'root' } | GitRequest>
+
 export class Explorer {
   constructor(
     private readonly root: string,
@@ -56,7 +69,7 @@ export class Explorer {
     private readonly home = homedir(),
   ) {}
 
-  run(request: Exclude<FilesRequest, { op: 'root' }>): Promise<FilesResult> {
+  run(request: ExplorerRequest): Promise<FilesResult> {
     switch (request.op) {
       case 'list': return this.list(request.path)
       case 'read': return this.read(request.path)
@@ -72,10 +85,15 @@ export class Explorer {
     }
   }
 
-  /** The path, once it is known to be in the root and not a secret the app never opens. */
-  private async allowed(path: string): Promise<string> {
+  private inRoot(path: string): string {
     const clean = normalize(path)
     if (!isAbsolute(clean) || !isWithin(clean, this.root)) throw new Error('Access denied: outside the working directory')
+    return clean
+  }
+
+  /** The path, once it is known to be in the root and not a secret the app never opens. */
+  async allowed(path: string): Promise<string> {
+    const clean = this.inRoot(path)
     // A link in the root may lead out of it, so only the rules on secret files are left to check
     const real = await realpath(clean).catch(() => clean)
     await validateFilePath(clean, [dirname(real)])
@@ -104,14 +122,8 @@ export class Explorer {
     const stats = await stat(file)
     if (!stats.isFile()) throw new Error('Not a file')
     if (stats.size > MAX_BYTES) return { unreadable: 'too-large' }
-    const bytes = await readFile(file)
-    if (bytes.includes(0)) return { unreadable: 'binary' }
-    try {
-      // The byte order mark is kept, for the file to be saved as it was
-      return { text: new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes), version: versionOf(stats) }
-    } catch {
-      return { unreadable: 'binary' }
-    }
+    const text = textOf(await readFile(file))
+    return text === null ? { unreadable: 'binary' } : { text, version: versionOf(stats) }
   }
 
   private async versions(paths: string[]): Promise<(FileVersion | null | { unknown: true })[]> {
@@ -162,7 +174,7 @@ export class Explorer {
   }
 
   private async rename(path: string, name: string): Promise<FileEntry> {
-    const from = await this.changeable(path)
+    const from = await this.changeable(await this.allowed(path))
     const to = await this.allowed(join(dirname(from), checkName(name)))
     const [source, taken] = await Promise.all([lstat(from), lstat(to).catch(() => null)])
     // On a disk that ignores case, "Note.md" is already there when it is "note.md" that gets renamed
@@ -171,16 +183,16 @@ export class Explorer {
     return { name: basename(to), path: to, kind: (await statOrNull(to))?.isDirectory() ? 'folder' : 'file' }
   }
 
-  private async trash(path: string): Promise<null> {
-    const target = await this.changeable(path)
+  /** `unread`: a file with secrets too, which can be thrown away without being opened */
+  async trash(path: string, unread = false): Promise<null> {
+    const target = await this.changeable(unread ? this.inRoot(path) : await this.allowed(path))
     await lstat(target)
     await this.moveToTrash(target)
     return null
   }
 
   /** A path that may be renamed or removed: not one the app itself needs, nor a folder with one in it. */
-  private async changeable(path: string): Promise<string> {
-    const target = await this.allowed(path)
+  private async changeable(target: string): Promise<string> {
     // Only its folder is followed: renaming or removing a link leaves what it leads to alone
     const place = join(realPath(dirname(target)), basename(target))
     const needed = [this.root, homedir(), CONFIG_DIR, ...foldersInUse([this.workspaceRoot, ...this.workspaceRoots()])]
