@@ -756,6 +756,8 @@ export interface ElectronAPI {
   createProjectInFolder(workspaceId: string, name: string, location: string): Promise<import('@craft-agent/shared/projects/types').ProjectConfig>
   getProjectFolderInfo(workspaceId: string, projectSlug: string): Promise<import('@craft-agent/shared/sonjj/project-folders/types').ProjectFolderInfo | null>
   onProjectsChanged(callback: (workspaceId: string, projects: unknown) => void): () => void
+  /** File explorer; typed per operation in `renderer/sonjj/files/api.ts` */
+  sonjjFiles(workspaceId: string, request: import('@craft-agent/shared/sonjj/files/types').FilesRequest): Promise<import('@craft-agent/shared/sonjj/files/types').FilesResult>
 
   // Pages (workspace-scoped mini dashboards)
   getPages(workspaceId: string): Promise<import('@craft-agent/shared/pages/types').LoadedPage[]>

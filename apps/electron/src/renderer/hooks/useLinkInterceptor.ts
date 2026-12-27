@@ -16,6 +16,7 @@
  * preventing unnecessary re-renders of consumers (AppShellContext, PlatformProvider).
  */
 
+import { openInTab } from '@/sonjj/files'
 import { useState, useCallback, useRef, useEffect } from 'react'
 import { classifyFile, type FileLinkClick, type FilePreviewType } from '@craft-agent/ui'
 import { getLanguageFromPath } from '@/lib/file-utils'
@@ -169,6 +170,9 @@ export function useLinkInterceptor(options: LinkInterceptorOptions): LinkInterce
       setPreviewState({ type, filePath: path })
       return
     }
+
+    // Text in the workspace's file tree opens next to the chat, where it can be edited
+    if (await openInTab(path)) return
 
     // For text-based files: read content first, then show overlay with content ready.
     // Local filesystem reads are near-instant — no loading state needed.

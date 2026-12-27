@@ -3,6 +3,7 @@ import { actions, type ActionId } from './definitions'
 import type { ActionDefinition, ActionHandler } from './types'
 import { isMac } from '@/lib/platform'
 import { getKeybindingContext, evaluateWhen } from './keybinding-context'
+import { isEditorKey } from '@/sonjj/files/editor-keys'
 
 interface ActionRegistryContextType {
   // Register a handler for an action
@@ -79,6 +80,7 @@ export function ActionRegistryProvider({ children }: { children: React.ReactNode
   // Set up global hotkey listener
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (isEditorKey(e)) return
       // Build context snapshot from DOM state at event time
       const context = getKeybindingContext(e)
 

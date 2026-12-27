@@ -86,6 +86,8 @@ import { getFileManagerName, isWebUI } from '@/lib/platform'
 import { rendererLog } from '@/lib/logger'
 import { ActionRegistryProvider } from '@/actions'
 import { toast } from 'sonner'
+import { saveAllFiles } from '@/sonjj/files'
+import i18n from 'i18next'
 
 type AppState = 'loading' | 'onboarding' | 'reauth' | 'workspace-picker' | 'ready'
 
@@ -1844,6 +1846,9 @@ export default function App() {
       window.electronAPI.openWorkspace(workspaceId)
     } else {
       // Switch workspace in current window
+      // Open files are saved while their server is still the one connected
+      if (!await saveAllFiles()) toast.error(i18n.t('sonjjFiles.switchedUnsaved'))
+
       // 1. Update the main process's window-workspace mapping
       await window.electronAPI.switchWorkspace(workspaceId)
 

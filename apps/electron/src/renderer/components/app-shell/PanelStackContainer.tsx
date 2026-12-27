@@ -41,6 +41,7 @@ import { isDetailNavState } from '@/lib/nav-helpers'
 import { PanelSlot, type PanelSlotElements } from './PanelSlot'
 import { PanelResizeSash } from './PanelResizeSash'
 import { CompactPanelTransition } from './CompactPanelTransition'
+import { FilePane, filePaneBetweenAtom } from '@/sonjj/files'
 import {
   PANEL_GAP,
   PANEL_EDGE_INSET,
@@ -84,6 +85,8 @@ export function PanelStackContainer({
   const focusedPanelId = useAtomValue(focusedPanelIdAtom)
   const focusedRoute = useAtomValue(focusedPanelRouteAtom)
 
+  const hasFilesBetween = useAtomValue(filePaneBetweenAtom)
+
   const contentPanels = panelStack
 
   // Compact mode: drill-in is "detail focused", not just "session selected".
@@ -108,7 +111,7 @@ export function PanelStackContainer({
   const isMultiPanel = visiblePanels.length > 1
   const isLeftEdge = !hasSidebar && !hasNavigator
   // The list and the first content panel read as one paper card.
-  const isJoined = hasNavigator && visiblePanels.length > 0
+  const isJoined = hasNavigator && visiblePanels.length > 0 && !hasFilesBetween
 
   // Toasts sit inside the content card's first pane, bottom-left — never over the sidebar (spec D10).
   useToastAnchor(
@@ -157,6 +160,8 @@ export function PanelStackContainer({
 
   const getFlipTargets = useCallback((): FlipTarget[] => {
     const targets: FlipTarget[] = []
+    const files = scrollRef.current?.querySelector<HTMLElement>('[data-panel-role="files"]')
+    if (files) targets.push({ el: files })
     if (navigatorElRef.current) targets.push({ el: navigatorElRef.current })
     for (const { panel, material } of panelEls.current.values()) {
       if (panel) targets.push({ el: panel })
@@ -341,6 +346,8 @@ export function PanelStackContainer({
               {navigatorSlot}
             </div>
           </div>
+
+          <FilePane isCompact={false} />
 
           {/* === CONTENT PANELS WITH SASHES === */}
           {visiblePanels.length === 0 ? (

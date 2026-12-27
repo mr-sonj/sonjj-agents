@@ -141,6 +141,7 @@ import { PanelHeader } from "./PanelHeader"
 import { FabNewChat } from "./FabNewChat"
 import { SendToWorkspaceDialog } from "./SendToWorkspaceDialog"
 import { NewProjectDialog, newSessionParams, shownProject, watchSkills } from "@/sonjj/project-folders"
+import { FilePane, FilesNavigator, FilesTabs } from "@/sonjj/files"
 import { MessagingDialogHost } from "@/components/messaging/MessagingDialogHost"
 import { EditPopover, getEditConfig, type EditContextKey } from "@/components/ui/EditPopover"
 import SettingsNavigator from "@/pages/settings/SettingsNavigator"
@@ -2486,6 +2487,8 @@ function AppShellContent({
               style={{ width: isAutoCompact ? '100%' : sessionListWidth }}
               className="h-full flex flex-col min-w-0 relative z-panel"
             >
+            <FilesTabs />
+            <FilesNavigator compensateForStoplight={!isSidebarVisible} />
             <PanelHeader
               title={isSidebarVisible ? listTitle : undefined}
               compensateForStoplight={!isSidebarVisible}
@@ -2738,6 +2741,7 @@ function AppShellContent({
           isResizing={!!isResizing}
           animateLayout={animateShellLayout}
         />
+        {isAutoCompact && <FilePane isCompact />}
 
         {/* Seam handles (absolute, hidden in focused mode) — instant, never animated */}
         {!effectiveSidebarAndNavigatorHidden && (

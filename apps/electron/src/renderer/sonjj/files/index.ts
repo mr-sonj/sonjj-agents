@@ -1,0 +1,5 @@
+export { FilePane, filePaneBetweenAtom } from './FilePane'
+export { FilesNavigator } from './FilesNavigator'
+export { FilesTabs } from './FilesTabs'
+export { openInTab } from './open-in-tab'
+export { saveAllFiles } from './store'

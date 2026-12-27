@@ -1,0 +1,18 @@
+.sonjj-callout {
+  margin: 0.75rem 0;
+  padding: 0.5rem 0.875rem;
+  border-left: 3px solid var(--callout);
+  border-radius: 6px;
+  background: color-mix(in oklab, var(--callout) 8%, transparent);
+}
+.sonjj-callout-title {
+  color: var(--callout);
+  font-weight: 600;
+}
+.sonjj-callout-title p {
+  display: inline;
+  margin: 0;
+}
+summary.sonjj-callout-title {
+  cursor: pointer;
+}

@@ -13,6 +13,8 @@ import type { ProjectFolderInfo, ProjectFolderPreview } from '@craft-agent/share
 import { loadWorkspaceConfig } from '@craft-agent/shared/workspaces'
 import { folderSharedWith } from './remove-folder'
 
+export { foldersInUse } from './remove-folder'
+
 /** Where the dialog starts: next to the newest project in a folder, else the workspace's working directory. */
 export function defaultProjectLocation(workspaceRoot: string): string | null {
   const newest = loadWorkspaceProjects(workspaceRoot)

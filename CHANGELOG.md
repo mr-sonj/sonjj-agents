@@ -5,8 +5,19 @@ the app shows these sections in What's New. Patch versions hold fixes and smalle
 large new feature, major versions a change you have to act on. Versions up to 0.16.5-mod.3 were numbered
 differently. Each feature is described in [FEATURES.md](FEATURES.md).
 
-## 1.3.1
+## 1.4.0
 
+- **Files**: browse and edit the files of a workspace in the app. The Files tab above the session list shows the
+  workspace's working directory as a tree; files open in tabs between the session list and the
+  chat and save as you type. One button closes them all. Create, rename and move to the trash from the tree. Find files by name, and add them to the chat from the tree or the tab. File
+  links in the chat open in a tab too. Select text in a file to add just that part to the chat. Code is highlighted, and
+  long lines wrap or scroll sideways, as you choose. When
+  an agent changes a file you are typing in, the app shows the differences and asks before replacing either version. Names
+  starting with a dot are hidden until you pick them. On a remote server, update the server too.
+- **Notes** in Files look formatted while you type: the Markdown marks show only on the line you are on, boxes can be
+  ticked and pictures are shown. Properties are a table you can edit, and any note can
+  get its first one. Tables and callouts (`> [!note]`) are drawn too. `[[` suggests files, `[[note#heading]]` goes to the
+  heading, and each note lists the notes that link to it.
 - **Settings → About** is shorter: the license rows are gone.
 
 ## 1.3.0
