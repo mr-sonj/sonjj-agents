@@ -2045,6 +2045,8 @@
   "sonjjGit.someShown": "显示 {{count}} 个文件中的 {{shown}} 个。其余文件没有可比较的文本，或内容过多无法一次显示。",
   "sonjjGit.write": "用 AI 撰写提交信息",
   "sonjjGit.writeFailed": "无法撰写提交信息",
+  "sonjjProject.inProject": "所属项目：{{name}}",
+  "sonjjProject.open": "打开项目",
   "sourceInfo.accessRules": "探索模式的访问规则。",
   "sourceInfo.apiEndpointsAllowed": "探索模式允许的 API 端点。",
   "sourceInfo.authenticateToViewData": "认证此数据源以查看可用数据",

@@ -141,7 +141,8 @@ import { PanelHeader } from "./PanelHeader"
 import { FabNewChat } from "./FabNewChat"
 import { SendToWorkspaceDialog } from "./SendToWorkspaceDialog"
 import { NewProjectDialog, newSessionParams, shownProject, watchSkills } from "@/sonjj/project-folders"
-import { FilePane, FilesNavigator, FilesTabs } from "@/sonjj/files"
+import { FilePane, FilesNavigator, FilesTabs, filesShownAtom } from "@/sonjj/files"
+import { chatOfProject, withNewChat, withoutFilters, withOnlyProject } from "@/sonjj/session-lists"
 import { MessagingDialogHost } from "@/components/messaging/MessagingDialogHost"
 import { EditPopover, getEditConfig, type EditContextKey } from "@/components/ui/EditPopover"
 import SettingsNavigator from "@/pages/settings/SettingsNavigator"
@@ -479,28 +480,24 @@ function AppShellContent({
     })
   }, [sessionFilterKey])
 
-  // Set the allSessions view's project filter to a single project, preserving its other filters
+  const setFilesShown = useSetAtom(filesShownAtom)
+
+  // Set the allSessions view's filters to a single project
   const showProjectInAllSessions = useCallback((projectId: string) => {
-    setViewFiltersMap(prev => {
-      const existing = prev['allSessions']
-      return {
-        ...prev,
-        allSessions: {
-          statuses: existing?.statuses ?? {},
-          labels: existing?.labels ?? {},
-          projects: { [projectId]: 'include' },
-          groupingMode: existing?.groupingMode,
-        }
-      }
-    })
+    setViewFiltersMap(prev => withOnlyProject(prev, projectId))
   }, [])
 
   // Jump to All Sessions filtered by a single project, on one of its sessions when given.
   // Used by the sidebar, the Projects list context menu and the project page.
   const handleJumpToProjectSessions = useCallback((projectId: string, sessionId?: string) => {
     showProjectInAllSessions(projectId)
-    navigate(routes.view.allSessions(sessionId))
-  }, [showProjectInAllSessions])
+    setSearchActive(false)
+    setSearchQuery('')
+    setFilesShown(false)
+    // Not a chat of another project next to this one's list
+    const chat = sessionId ?? chatOfProject(store.get(sessionMetaMapAtom).values(), projectId, store.get(focusedSessionIdAtom))
+    navigate(routes.view.allSessions(chat), { skipAutoSelect: !chat })
+  }, [showProjectInAllSessions, setFilesShown, store])
 
   // Jump to All Sessions scoped to a task: replace the allSessions view's label filter
   // (and project filter, when the task is bound to one) with the task's scope, then open
@@ -521,6 +518,7 @@ function AppShellContent({
           }
         }
       })
+      setFilesShown(false)
       navigate(routes.view.allSessions(sessionId))
     },
     []
@@ -586,7 +584,10 @@ function AppShellContent({
   }, [navFilterKey])
 
   // Cmd+F to activate search
-  useAction('app.search', () => setSearchActive(true))
+  useAction('app.search', () => {
+    setFilesShown(false)
+    setSearchActive(true)
+  })
 
   // Unified sidebar keyboard navigation state
   // Load expanded folders from localStorage (default: all collapsed)
@@ -1529,31 +1530,46 @@ function AppShellContent({
     storage.set(storage.KEYS.collapsedSidebarItems, [...collapsedItems], activeWorkspaceId)
   }, [collapsedItems, activeWorkspaceId])
 
+  // A session list picked in the sidebar shows all of its chats, also when it is the current one:
+  // no filter or search left from before, and not the file tree in its place.
+  const showWholeList = useCallback((list: string) => {
+    setViewFiltersMap(prev => withoutFilters(prev, list))
+    setSearchActive(false)
+    setSearchQuery('')
+    setFilesShown(false)
+  }, [setFilesShown])
+
   const handleAllSessionsClick = useCallback(() => {
+    showWholeList('allSessions')
     navigate(routes.view.allSessions())
-  }, [])
+  }, [showWholeList])
 
   const handleFlaggedClick = useCallback(() => {
+    showWholeList('flagged')
     navigate(routes.view.flagged())
-  }, [])
+  }, [showWholeList])
 
   const handleArchivedClick = useCallback(() => {
+    showWholeList('archived')
     navigate(routes.view.archived())
-  }, [])
+  }, [showWholeList])
 
   // Handler for individual todo state views
   const handleSessionStatusClick = useCallback((stateId: SessionStatusId) => {
+    showWholeList(`state:${stateId}`)
     navigate(routes.view.state(stateId))
-  }, [])
+  }, [showWholeList])
 
   // Handler for label filter views (hierarchical — includes descendant labels)
   const handleLabelClick = useCallback((labelId: string) => {
+    showWholeList(`label:${labelId}`)
     navigate(routes.view.label(labelId))
-  }, [])
+  }, [showWholeList])
 
   const handleViewClick = useCallback((viewId: string) => {
+    showWholeList(`view:${viewId}`)
     navigate(routes.view.view(viewId))
-  }, [])
+  }, [showWholeList])
 
   // DnD handler: reorder statuses (flat list drag-and-drop)
   // Sets optimistic order immediately for instant UI feedback, then fires IPC.
@@ -1800,8 +1816,12 @@ function AppShellContent({
     // Inherit sole-active filter into the new session when unambiguous.
     const openProjectSlug = isProjectsNavigation(navState) ? navState.details?.projectSlug : undefined
     const inherited = newSessionParams(resolveInheritedNewSessionParams(), projectFilter, projects, openProjectSlug)
-    // From a project's page the list opens on that project's chats
-    if (openProjectSlug && inherited?.project) showProjectInAllSessions(inherited.project)
+    // The list it opens in must show it
+    const list = newPanel ? 'allSessions'
+      : inherited?.status ? `state:${inherited.status}`
+      : inherited?.label ? `label:${inherited.label}`
+      : 'allSessions'
+    setViewFiltersMap(prev => withNewChat(prev, list, inherited?.project))
 
     // Delegate to NavigationContext which handles session creation
     navigate(
@@ -1811,7 +1831,7 @@ function AppShellContent({
 
     // Focus the chat input after navigation completes
     setTimeout(() => focusZone('chat', { intent: 'programmatic' }), 50)
-  }, [activeWorkspace, focusZone, navigate, resolveInheritedNewSessionParams, navState, projectFilter, projects, showProjectInAllSessions])
+  }, [activeWorkspace, focusZone, navigate, resolveInheritedNewSessionParams, navState, projectFilter, projects])
 
   // Create a brand new dedicated browser window and focus it.
   // Intentionally unbound: this action should always create a NEW window.
@@ -2008,6 +2028,12 @@ function AppShellContent({
     }
   }, [sidebarFocused, focusedSidebarItemId, unifiedSidebarItems])
 
+  // The one project the chat list is filtered to
+  const listedProject = useMemo(() => {
+    const id = shownProject(projectFilter)
+    return projects.find(p => p.config.id === id)
+  }, [projectFilter, projects])
+
   // Get title based on navigation state
   const listTitle = React.useMemo(() => {
     // Sources navigator
@@ -2044,6 +2070,8 @@ function AppShellContent({
     // Settings navigator
     if (isSettingsNavigation(navState)) return t("sidebar.settings")
 
+    if (listedProject && sessionFilter?.kind === 'allSessions') return listedProject.config.name
+
     // Sessions navigator - use sessionFilter
     if (!sessionFilter) return t("sidebar.allSessions")
 
@@ -2061,7 +2089,7 @@ function AppShellContent({
       default:
         return t("sidebar.allSessions")
     }
-  }, [navState, t, sessionFilter, automationFilter, labelConfigs, viewConfigs, effectiveSessionStatuses])
+  }, [navState, t, sessionFilter, automationFilter, labelConfigs, viewConfigs, effectiveSessionStatuses, listedProject])
 
   // Build recursive sidebar items from the shared display-sorted label tree.
   // Each node renders with condensed height (compact: true) since many labels expected.
@@ -2161,7 +2189,7 @@ function AppShellContent({
       title: t("sidebar.allSessions"),
       label: String(workspaceSessionMetas.length),
       icon: Inbox,
-      variant: sessionFilter?.kind === 'allSessions' ? "default" : "ghost",
+      variant: sessionFilter?.kind === 'allSessions' && !listedProject ? "default" : "ghost",
       onClick: handleAllSessionsClick,
       expandable: true,
       expanded: isExpanded('nav:allSessions'),
@@ -2718,7 +2746,7 @@ function AppShellContent({
                   workspaceId={activeWorkspaceId ?? undefined}
                   statusFilter={listFilter}
                   labelFilterMap={labelFilter}
-                  newSessionProject={shownProject(projectFilter)}
+                  newSessionProject={listedProject?.config.id}
                   focusedSessionId={panelCount === 0 ? null : panelCount > 1 ? focusedSessionId : undefined}
                   onNavigateToSession={panelCount > 1 ? navigateToSessionInPanel : undefined}
                   hasPendingPrompt={hasPendingPrompt}

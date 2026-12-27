@@ -30,6 +30,7 @@ import { deriveSelectionFlags } from '../input/use-working-directory-state'
 import { ChatHeaderStatusButton } from './ChatHeaderStatusButton'
 import { ChatHeaderLabels } from './ChatHeaderLabels'
 import { ChatShareMenu } from './ChatShareMenu'
+import { ProjectChip } from '@/sonjj/project-folders'
 import { CHAT_HEADER_CODING_MAX_LABELS } from './label-strip-layout'
 import { ChatHeaderPrChip } from './pr-watch/ChatHeaderPrChip'
 import { isPrWatchVisible, type PrEntry, type PrMergeMethod, type PrWatchState } from './pr-watch/pr-watch-state'
@@ -130,6 +131,8 @@ export const ChatHeader = React.memo(function ChatHeader({
     onSessionStatusChange,
     onSessionLabelsChange,
     onDeleteSession,
+    projectMenuOptions,
+    onSetSessionProjects,
   } = useAppShellContext()
   const compact = !!isCompactMode
 
@@ -252,6 +255,7 @@ export const ChatHeader = React.memo(function ChatHeader({
           <span className={cn(isRegeneratingTitle && 'animate-shimmer-text')}>{title}</span>
         </button>
       </h1>
+      {item && !compact && <ProjectChip item={item} />}
       {/* Truncates first: the title keeps its room until the meta has none left */}
       {meta && !compact && (
         <span className="min-w-0 shrink-[100] truncate text-label-sm text-tertiary" title={workingDirectory}>
@@ -317,6 +321,8 @@ export const ChatHeader = React.memo(function ChatHeader({
               sessionStatuses={sessionStatuses}
               labels={labels}
               onLabelsChange={handleLabelsChange}
+              projects={projectMenuOptions}
+              onSetProjectId={onSetSessionProjects && (projectId => onSetSessionProjects([sessionId], projectId))}
               onRename={openRename}
               onFlag={handleFlag}
               onUnflag={handleUnflag}

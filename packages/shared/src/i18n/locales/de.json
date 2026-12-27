@@ -2045,6 +2045,8 @@
   "sonjjGit.someShown": "{{shown}} von {{count}} Dateien werden angezeigt. Die übrigen haben keinen Text zum Vergleichen oder sind zu viel auf einmal.",
   "sonjjGit.write": "Nachricht mit KI schreiben",
   "sonjjGit.writeFailed": "Nachricht konnte nicht geschrieben werden",
+  "sonjjProject.inProject": "Im Projekt {{name}}",
+  "sonjjProject.open": "Projekt öffnen",
   "sourceInfo.accessRules": "Zugriffsregeln für den Erkundungsmodus.",
   "sourceInfo.apiEndpointsAllowed": "Im Erkundungsmodus erlaubte API-Endpunkte.",
   "sourceInfo.authenticateToViewData": "Mit dieser Quelle authentifizieren, um verfügbare Daten anzuzeigen",

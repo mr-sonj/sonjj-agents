@@ -24,6 +24,13 @@ differently. Each feature is described in [FEATURES.md](FEATURES.md).
   secrets are asked about before they are committed, and any new file can be added to `.gitignore`. The commit message is filled in for you, with the list of files, or written by AI from what changed. Discarding asks first, and new files go to the trash.
   The history of the folder, or of one file even after it was moved, shows what each commit changed, and puts a file back as
   it was. A folder without Git can be set up from the same place.
+- Clicking a list in the sidebar, such as All Sessions or a status, shows all of its sessions: filters and search left from
+  before are cleared. Clicking a project shows all of its sessions too, and opens one of them instead of the
+  last session you had open.
+- The project of a session is shown next to its title, where you can change or open it; a new session without one says so. The
+  session list is titled with the project it shows.
+- Fixed: a new session could be missing from the list because of an older filter, and could not be created at all while
+  the list was filtered to a deleted project.
 - **Settings → About** is shorter: the license rows are gone.
 
 ## 1.3.0

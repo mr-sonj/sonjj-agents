@@ -28,3 +28,8 @@ it('knows the one project the list shows', () => {
   expect(shownProject(filter(['p1', 'include'], ['p2', 'include']))).toBeUndefined()
   expect(shownProject(filter(['p1', 'exclude']))).toBeUndefined()
 })
+
+it('makes the chat without a project when the one the list was filtered to is gone', () => {
+  expect(newSessionParams({ project: 'gone' }, filter(['gone', 'include']), projects, undefined)).toBeNull()
+  expect(newSessionParams(null, filter(['gone', 'include']), projects, undefined)).toBeNull()
+})

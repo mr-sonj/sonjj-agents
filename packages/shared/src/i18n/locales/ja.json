@@ -2045,6 +2045,8 @@
   "sonjjGit.someShown": "{{count}} 個中 {{shown}} 個のファイルを表示しています。残りは比較できるテキストがないか、一度に表示するには多すぎます。",
   "sonjjGit.write": "AI でメッセージを作成",
   "sonjjGit.writeFailed": "メッセージを作成できませんでした",
+  "sonjjProject.inProject": "プロジェクト: {{name}}",
+  "sonjjProject.open": "プロジェクトを開く",
   "sourceInfo.accessRules": "探索モードのアクセスルール。",
   "sourceInfo.apiEndpointsAllowed": "探索モードで許可されるAPIエンドポイント。",
   "sourceInfo.authenticateToViewData": "利用可能なデータを表示するにはこのソースで認証してください",

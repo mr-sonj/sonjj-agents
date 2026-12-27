@@ -2045,6 +2045,8 @@
   "sonjjGit.someShown": "Se muestran {{shown}} de {{count}} archivos. El resto no tiene texto que comparar o es demasiado para mostrarlo a la vez.",
   "sonjjGit.write": "Escribir el mensaje con IA",
   "sonjjGit.writeFailed": "No se pudo escribir el mensaje",
+  "sonjjProject.inProject": "En el proyecto {{name}}",
+  "sonjjProject.open": "Abrir proyecto",
   "sourceInfo.accessRules": "Reglas de acceso para el modo Explorar.",
   "sourceInfo.apiEndpointsAllowed": "Endpoints de API permitidos en el modo Explorar.",
   "sourceInfo.authenticateToViewData": "Autentícate con esta fuente para ver los datos disponibles",

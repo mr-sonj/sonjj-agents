@@ -272,7 +272,7 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
                       <button
                         type="button"
                         className="flex min-h-11 w-full items-center px-3.5 py-2 text-left text-label text-foreground -outline-offset-2 transition-colors duration-micro ease-out-subtle hover:bg-fill-hover hover:duration-instant"
-                        onClick={() => navigate(routes.view.allSessions(s.id))}
+                        onClick={() => onJumpToProjectSessions?.(project.config.id, s.id)}
                       >
                         <span className="truncate">{s.name}</span>
                       </button>

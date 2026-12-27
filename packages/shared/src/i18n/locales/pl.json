@@ -2057,6 +2057,8 @@
   "sonjjGit.someShown": "Pokazano pliki: {{shown}} z {{count}}. Pozostałe nie mają tekstu do porównania albo jest ich za dużo naraz.",
   "sonjjGit.write": "Napisz opis z pomocą AI",
   "sonjjGit.writeFailed": "Nie udało się napisać opisu",
+  "sonjjProject.inProject": "W projekcie {{name}}",
+  "sonjjProject.open": "Otwórz projekt",
   "sourceInfo.accessRules": "Reguły dostępu dla trybu Eksploruj.",
   "sourceInfo.apiEndpointsAllowed": "Dozwolone endpointy API w trybie Eksploruj.",
   "sourceInfo.authenticateToViewData": "Uwierzytelnij się w tym źródle, aby wyświetlić dostępne dane",

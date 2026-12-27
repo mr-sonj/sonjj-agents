@@ -2045,6 +2045,8 @@
   "sonjjGit.someShown": "{{shown}} / {{count}} fájl látható. A többiben nincs összehasonlítható szöveg, vagy túl sok egyszerre.",
   "sonjjGit.write": "Üzenet írása MI-vel",
   "sonjjGit.writeFailed": "Az üzenetet nem sikerült megírni",
+  "sonjjProject.inProject": "Projekt: {{name}}",
+  "sonjjProject.open": "Projekt megnyitása",
   "sourceInfo.accessRules": "Hozzáférési szabályok a Felfedező módhoz.",
   "sourceInfo.apiEndpointsAllowed": "A Felfedező módban engedélyezett API végpontok.",
   "sourceInfo.authenticateToViewData": "Hitelesítsd magad ezzel a forrással az elérhető adatok megtekintéséhez",

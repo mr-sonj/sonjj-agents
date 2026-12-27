@@ -17,8 +17,9 @@ export function newSessionParams(
   projects: ReadonlyArray<{ config: { id: string; slug: string } }>,
   openProjectSlug: string | undefined,
 ): InheritedNewSessionParams | null {
-  const project = openProjectSlug
-    ? projects.find(p => p.config.slug === openProjectSlug)?.config.id
-    : shownProject(projectFilter)
-  return project ? { ...inherited, project } : inherited
+  const shown = shownProject(projectFilter)
+  const project = projects.find(({ config }) => openProjectSlug ? config.slug === openProjectSlug : config.id === shown)?.config.id
+  if (project) return { ...inherited, project }
+  // The list can still be filtered to a project that is gone, which no chat can be made in
+  return inherited?.project ? null : inherited
 }
