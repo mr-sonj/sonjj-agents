@@ -1,17 +1,25 @@
 import { describe, expect, test } from 'bun:test'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { yamlFrontmatter } from '@codemirror/lang-yaml'
-import { ensureSyntaxTree } from '@codemirror/language'
+import { ensureSyntaxTree, foldable } from '@codemirror/language'
 import { EditorState } from '@codemirror/state'
+import { blocksOf } from './block-places'
 import { calloutsToHtml } from './callouts'
 import { selectedPart } from './chat-selection'
-import { findHeading } from './headings'
+import { partOf, partsOf } from './embeds'
+import { splitNote } from './frontmatter'
+import { findHeading, headingsOf, shownHeading } from './headings'
+import { insertTemplate } from './insert-template'
+import { completeLink, headingOptions } from './link-completion'
 import { previewDecorations } from './live-preview'
+import { localNow } from './local-now'
+import { marksToMarkdown } from './note-marks'
 import { propertyLines, readProperties, valueOf } from './properties'
 import { addProperty, propertiesEnd } from './properties-panel'
 import { cellStart, shownTables } from './table-places'
+import { tagsToMarkdown } from './tags'
 import { mentionOf } from './use-add-to-chat'
-import { pictureLines } from './wiki-links'
+import { linkedAt, pictureLines, wikiLinksToMarkdown } from './wiki-links'
 
 const pictures = { find: async () => null, load: async () => null }
 
@@ -82,6 +90,8 @@ describe('a note in the editor', () => {
       expect(at(text, before.length)).toEqual([table])
       expect(at(text, text.indexOf('1 |'))).toEqual([])
       expect(at(text, 0, text.length)).toEqual([table])
+      // Text found in it
+      expect(at(text, text.indexOf('1 |'), text.indexOf('1 |') + 1)).toEqual([])
     }
     expect(at(`x\n\n\`\`\`\n${table}\n\`\`\``, 0)).toEqual([])
   })
@@ -179,4 +189,140 @@ test('a file in the chat is written as the @ menu writes it', () => {
   expect(mentionOf({ path: '/a b/c.md', kind: 'file' })).toBe('[file:/a b/c.md]')
   expect(mentionOf({ path: '/a', kind: 'folder' })).toBe('[folder:/a]')
   expect(mentionOf({ path: '/a]b.md', kind: 'file' })).toBe('/a]b.md')
+})
+
+test('headings are listed as they read, without what only looks like one', () => {
+  const text = '---\n# comment\n---\n# One [[a|two]] #\n```\n# no\n```\n### [Three](x)\n#tag\n## '
+  expect(headingsOf(text)).toEqual([{ title: 'One two', level: 1, line: 3 }, { title: 'Three', level: 3, line: 7 }])
+  expect(headingOptions('# A | b #c\n## Z').map(({ label }) => label)).toEqual(['A b c', 'Z'])
+  expect(findHeading('# A | b #c', 'A b c')).toBe(0)
+})
+
+test('code ends only at a mark of its own kind, with nothing after it', () => {
+  const text = '```\n```js\n# no\n![[no]]\n~~~\n````  \n# Yes\n```a``` b\n# Too\n~~~~ x`y\n# no\n~~~\n# no\n~~~~\r\n# End'
+  expect(headingsOf(text).map(({ title }) => title)).toEqual(['Yes', 'Too', 'End'])
+  expect(partsOf(text)).toEqual([{ text }])
+  expect([...pictureLines('```\n```js\n![](a.png)\n```\n![](b.png)').keys()]).toEqual([4])
+  expect(calloutsToHtml('```\n```js\n> [!note] x\n```')).toBe('```\n```js\n> [!note] x\n```')
+})
+
+test('the heading meant is one of the note itself, not of a note shown in it', () => {
+  const shown = [{ title: 'Part', isOwn: false }, { title: 'Part', isOwn: true }, { title: 'x', isOwn: true }, { title: 'Part', isOwn: true }]
+  const text = '![[other]]\n# Part\n# x\n# Part'
+  expect(shownHeading(shown, { heading: 'part' }, text)).toBe(1)
+  expect(shownHeading(shown, { heading: 'Part', index: 2 }, text)).toBe(3)
+  expect(shownHeading(shown, { heading: 'gone' }, text)).toBe(-1)
+})
+
+test('a note with the line ends of Windows reads as any other', () => {
+  const { body } = splitNote('---\r\na: 1\r\n---\r\n```\r\n#x\r\n```\r\n#a [[b]] ==c==')
+  expect(wikiLinksToMarkdown(tagsToMarkdown(marksToMarkdown(body)))).toBe('```\n#x\n```\n[#a](tag:a) [b](wikilink:b) <mark>c</mark>')
+})
+
+test('a part under a heading can be folded, up to the next of its level', () => {
+  const doc = '---\nx: 1\n---\n# A\ntext\n## B\nmore\n# C\n'
+  const state = EditorState.create({ doc, extensions: yamlFrontmatter({ content: markdown({ base: markdownLanguage }) }) })
+  ensureSyntaxTree(state, doc.length, 5000)
+  const folds = (number: number) => { const { from, to } = state.doc.line(number); const range = foldable(state, from, to); return range && doc.slice(range.from, range.to) }
+  expect(folds(4)).toBe('\ntext\n## B\nmore')
+  expect(folds(6)).toBe('\nmore')
+  expect(folds(5)).toBeNull()
+})
+
+describe('formulas and highlights', () => {
+  test('are shown, but not in code, and a price is no formula', () => {
+    expect(shown('==đậm== and $a_b$ x')).toBe('đậm and <Formula> x')
+    expect(shown('$5 and $6, $2M–$4M, `$a$ ==b==`, a == b == c')).toBe('$5 and $6, $2M–$4M, $a$ ==b==, a == b == c')
+    expect(shown('==a¦== $b$')).toBe('==a== $b$')
+  })
+
+  test('a tag is none in the name of a link', () => {
+    expect(shown('[[Note #Part]]')).toBe('{Note #Part}')
+  })
+
+  test('are written as the app has them', () => {
+    expect(marksToMarkdown('==a **b** $x$== $5 $y=1$ `$z$`')).toBe('<mark>a **b** $$x$$</mark> $5 $$y=1$$ `$z$`')
+    const kept = '```\n==a== $b$\n```\n$$\na==b==c\n$$\n[x](u==v==w) https://a.b/?c==d=='
+    expect(marksToMarkdown(kept)).toBe(kept)
+  })
+})
+
+describe('notes in notes', () => {
+  const note = '---\nx: 1\n---\nintro\n\n# A\none\ntwo ^b1\n## Sub\n- item\n- second ^b2\n\npara\n\n^b3\n# B\nend'
+
+  test('all of it, a heading with what is below it, or one block', () => {
+    expect(partOf(note, '')).toBe(note.slice(note.indexOf('intro')))
+    expect(partOf(note, 'a')).toBe(note.slice(note.indexOf('# A'), note.indexOf('\n# B')))
+    expect(partOf(note, 'Sub')).toBe(note.slice(note.indexOf('## Sub'), note.indexOf('\n# B')))
+    expect([partOf(note, '^b1'), partOf(note, '^b2'), partOf(note, '^b3'), partOf(note, 'C'), partOf(note, '^x')]).toEqual(['one\ntwo', '- second', 'para', null, null])
+  })
+
+  test('only on lines of their own, outside code, and not pictures', () => {
+    expect(partsOf('a\n![[n#h|x]]\nb ![[n]]\n```\n![[n]]\n```\n![[p.png]]')).toEqual([
+      { text: 'a' }, { embed: { target: 'n', heading: 'h', label: 'x' } }, { text: 'b ![[n]]\n```\n![[n]]\n```\n![[p.png]]' },
+    ])
+  })
+})
+
+test('diagrams, formulas and notes are found where they stand', () => {
+  const text = '---\nx: $$\n---\n```mermaid\ngraph TD\n```\n$$\na\n$$\n$$b$$\n$$c$$ text\n![[n]]\n![[p.png]]\n```\n![[n]]\n$$d$$\n```\n$$ open\n```mermaid\nx'
+  const state = EditorState.create({ doc: text, extensions: yamlFrontmatter({ content: markdown({ base: markdownLanguage }) }) })
+  ensureSyntaxTree(state, text.length, 5000)
+  expect(blocksOf(state).map(({ kind, source }) => [kind, source])).toEqual([
+    ['mermaid', '```mermaid\ngraph TD\n```'], ['math', '$$\na\n$$'], ['math', '$$b$$'], ['embed', '![[n]]'],
+  ])
+})
+
+test('the link under the mouse', () => {
+  const line = 'x [[a#b|c]] [t](d/e%20f.md#g) ![[p.png]] [w](https://a.b)'
+  expect(linkedAt(line, 4)).toMatchObject({ target: 'a', heading: 'b', byPath: false })
+  expect(linkedAt(line, line.indexOf('[t]') + 1)).toMatchObject({ target: 'd/e f.md', heading: 'g', byPath: true })
+  expect([0, line.indexOf('p.png'), line.indexOf('[w]') + 1].map(at => linkedAt(line, at))).toEqual([null, null, null])
+})
+
+describe('a template', () => {
+  const insert = (source: string, template: string) => {
+    const at = source.indexOf('¦')
+    const state = EditorState.create({ doc: source.replace('¦', ''), selection: { anchor: at } })
+    const after = state.update(insertTemplate(state, template)).state
+    const { head } = after.selection.main
+    return `${after.doc.sliceString(0, head)}¦${after.doc.sliceString(head)}`
+  }
+
+  test('goes in at the cursor, its properties to the top', () => {
+    expect(insert('¦', '---\na: 1\n---\n# T\n')).toBe('---\na: 1\n---\n# T\n¦')
+    expect(insert('one ¦two', '---\na: 1\n---\nX')).toBe('---\na: 1\n---\none X¦two')
+    expect(insert('one ¦two', 'X')).toBe('one X¦two')
+  })
+
+  test('adds only the properties that are not there, and is not put among them', () => {
+    expect(insert('---\na: mine\n---\nt¦', '---\na: 1\nb:\n  - x\nc: 2\n---\nX')).toBe('---\na: mine\nb:\n  - x\nc: 2\n---\ntX¦')
+    expect(insert('---\na: ¦mine\n---\nt', 'X ')).toBe('---\na: mine\n---\nX ¦t')
+    expect(insert('---\na: 1\n---¦', 'X')).toBe('---\na: 1\n---\nX¦')
+    expect(insert('---\na: [\n---\nt¦', '---\nb: 1\n---\nX')).toBe('---\na: [\n---\ntX¦')
+  })
+})
+
+test('the time is the one here', () => {
+  expect(localNow(new Date(2027, 0, 2, 3, 4, 5))).toMatch(/^2027-01-02T03:04:05[+-]\d\d:\d\d$/)
+})
+
+test('a suggestion takes the place of the old name, and leaves the rest of the link', () => {
+  const pick = (source: string, link: string, start: string) => {
+    const to = source.indexOf('¦')
+    const state = EditorState.create({ doc: source.replace('¦', '') })
+    const after = state.update(completeLink(state, link, source.indexOf(start) + start.length, to)).state
+    const { head } = after.selection.main
+    return `${after.doc.sliceString(0, head)}¦${after.doc.sliceString(head)}`
+  }
+  expect(pick('[[note#Ne¦|see here]] x', 'New part', '#')).toBe('[[note#New part|see here]]¦ x')
+  expect(pick('[[no¦te#Old\\|s]] x', 'other', '[[')).toBe('[[other#Old\\|s]]¦ x')
+  expect(pick('[[no¦]] x', 'note', '[[')).toBe('[[note]]¦ x')
+  expect(pick('[[no¦ x', 'note', '[[')).toBe('[[note]]¦ x')
+  expect(pick('[[no¦ x [[b]]', 'note', '[[')).toBe('[[note]]¦ x [[b]]')
+})
+
+test('a color in HTML is not shown as a tag, and code in a line hides nothing below it', () => {
+  expect(shown('<b style="color: #ff0000">x</b>')).toBe('<b style="color: #ff0000">x</b>')
+  expect(marksToMarkdown('```a``` b\n==c==')).toBe('```a``` b\n<mark>c</mark>')
 })

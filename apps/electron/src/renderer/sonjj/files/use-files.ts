@@ -6,6 +6,7 @@ import { classifyFile } from '@craft-agent/ui'
 import { sessionMetaMapAtom } from '@/atoms/sessions'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { hasFileExplorer } from './api'
+import type { Place } from './open-file'
 import { filesStore, saveAllFiles, type FilesStore } from './store'
 
 /** The files of the workspace on screen; null when its server has no file explorer. */
@@ -26,11 +27,11 @@ export const errorText = (error: unknown) => error instanceof Error ? error.mess
 export function useOpenFile(store: FilesStore) {
   const { onOpenFile } = useAppShellContext()
   const { t } = useTranslation()
-  return React.useCallback(async (path: string, heading?: string) => {
+  return React.useCallback(async (path: string, place?: Place) => {
     const { type } = classifyFile(path)
     try {
       if (type === 'image' || type === 'pdf' || !await store.open(path)) onOpenFile(path)
-      else if (heading) store.state.tabs.find(tab => tab.state.path === path)?.goTo(heading)
+      else if (place) store.state.tabs.find(tab => tab.state.path === path)?.goTo(place)
     } catch (error) {
       toast.error(t('sonjjFiles.openFailed'), { description: errorText(error) })
     }

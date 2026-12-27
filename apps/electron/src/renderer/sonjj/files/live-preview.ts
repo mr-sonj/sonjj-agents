@@ -4,9 +4,14 @@
  */
 
 import { syntaxTree } from '@codemirror/language'
+import { searchPanelOpen } from '@codemirror/search'
 import type { EditorState, Range } from '@codemirror/state'
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view'
+import katex from 'katex'
+import { isProse } from './block-places'
 import { calloutOf } from './callouts'
+import { findMarks } from './note-marks'
+import { findTags } from './tags'
 import type { Pictures } from './use-pictures'
 import { findWikiLinks, isImage, wikiLinkUrl } from './wiki-links'
 
@@ -14,6 +19,8 @@ const hidden = Decoration.replace({})
 const link = Decoration.mark({ class: 'cm-live-link' })
 /** On the line being edited: coloured, but a click puts the cursor in it */
 const linkText = Decoration.mark({ class: 'cm-live-link-text' })
+const tagLink = Decoration.mark({ class: 'cm-live-link cm-live-tag' })
+const tagText = Decoration.mark({ class: 'cm-live-link-text cm-live-tag' })
 const code = Decoration.mark({ class: 'cm-live-code' })
 const done = Decoration.mark({ class: 'cm-live-done' })
 const quoteLine = Decoration.line({ class: 'cm-live-quote' })
@@ -100,19 +107,23 @@ class Picture extends WidgetType {
   override ignoreEvent() { return false }
 }
 
+class Formula extends WidgetType {
+  constructor(private readonly formula: string) { super() }
+  override eq(other: Formula) { return other.formula === this.formula }
+  toDOM() {
+    const place = document.createElement('span')
+    // What cannot be read is shown in red, as written
+    place.innerHTML = katex.renderToString(this.formula, { throwOnError: false })
+    return place
+  }
+  override ignoreEvent() { return false }
+}
+
+const highlight = Decoration.mark({ class: 'cm-live-highlight' })
 const bullet = Decoration.replace({ widget: new Bullet() })
 const rule = Decoration.replace({ widget: new Rule() })
 
-const NOT_PROSE = new Set(['InlineCode', 'FencedCode', 'CodeBlock', 'Frontmatter', 'HTMLBlock', 'CommentBlock'])
-
-function isProse(state: EditorState, at: number): boolean {
-  for (let node: ReturnType<ReturnType<typeof syntaxTree>['resolveInner']> | null = syntaxTree(state).resolveInner(at, 1); node; node = node.parent) {
-    if (NOT_PROSE.has(node.name)) return false
-  }
-  return true
-}
-
-/** `isFocused`: only then are there lines being edited. */
+/** `isFocused`: only then are there lines being edited. While finding too, for what is found not to be hidden. */
 export function previewDecorations(state: EditorState, visible: readonly { from: number; to: number }[], isFocused: boolean, pictures: Pictures): DecorationSet {
   const { doc, selection } = state
   const found: Range<Decoration>[] = []
@@ -210,6 +221,28 @@ export function previewDecorations(state: EditorState, visible: readonly { from:
     for (let at = from; at <= to;) {
       const line = doc.lineAt(at)
       at = line.to + 1
+      if (/\$|==/.test(line.text)) {
+        for (const mark of findMarks(line.text)) {
+          const [start, end] = [line.from + mark.from, line.from + mark.to]
+          if (!isProse(state, start)) continue
+          const isPlain = isEdited(start, end)
+          if (mark.kind === 'math') {
+            if (!isPlain) add(Decoration.replace({ widget: new Formula(mark.inner) }), start, end)
+            continue
+          }
+          add(highlight, start, end)
+          if (!isPlain) {
+            add(hidden, start, start + 2)
+            add(hidden, end - 2, end)
+          }
+        }
+      }
+      if (line.text.includes('#')) {
+        for (const tag of findTags(line.text)) {
+          const [start, end] = [line.from + tag.from, line.from + tag.to]
+          if (isProse(state, start + 1)) add(isEdited(start, end) ? tagText : tagLink, start, end)
+        }
+      }
       if (!line.text.includes('[[')) continue
       for (const wiki of findWikiLinks(line.text)) {
         const start = line.from + wiki.from
@@ -240,6 +273,8 @@ export function previewDecorations(state: EditorState, visible: readonly { from:
 const theme = EditorView.theme({
   '.cm-live-link, .cm-live-link-text': { color: 'var(--accent)' },
   '.cm-live-link': { cursor: 'pointer' },
+  '.cm-live-highlight': { backgroundColor: 'color-mix(in oklab, var(--info) 30%, transparent)', borderRadius: '2px' },
+  '.cm-live-tag': { backgroundColor: 'color-mix(in oklab, var(--accent) 10%, transparent)', borderRadius: '4px', padding: '0 3px' },
   '.cm-live-link:hover': { textDecoration: 'underline' },
   '.cm-live-code': { backgroundColor: 'color-mix(in oklab, var(--foreground) 7%, transparent)', borderRadius: '4px', padding: '1px 3px' },
   '.cm-live-codeblock': { backgroundColor: 'color-mix(in oklab, var(--foreground) 4%, transparent)', fontFamily: 'var(--font-mono)', fontSize: '0.92em' },
@@ -257,10 +292,10 @@ const theme = EditorView.theme({
 export function livePreview(pictures: Pictures) {
   const plugin = ViewPlugin.fromClass(class {
     decorations: DecorationSet
-    constructor(view: EditorView) { this.decorations = previewDecorations(view.state, view.visibleRanges, view.hasFocus, pictures) }
+    constructor(view: EditorView) { this.decorations = previewDecorations(view.state, view.visibleRanges, view.hasFocus || searchPanelOpen(view.state), pictures) }
     update(update: ViewUpdate) {
-      if (update.docChanged || update.viewportChanged || update.selectionSet || update.focusChanged || syntaxTree(update.startState) !== syntaxTree(update.state)) {
-        this.decorations = previewDecorations(update.state, update.view.visibleRanges, update.view.hasFocus, pictures)
+      if (update.docChanged || update.viewportChanged || update.selectionSet || update.focusChanged || searchPanelOpen(update.startState) !== searchPanelOpen(update.state) || syntaxTree(update.startState) !== syntaxTree(update.state)) {
+        this.decorations = previewDecorations(update.state, update.view.visibleRanges, update.view.hasFocus || searchPanelOpen(update.state), pictures)
       }
     }
   }, { decorations: value => value.decorations })

@@ -7,16 +7,20 @@ import { basename, dirname, isAbsolute, join, normalize, resolve } from 'node:pa
 import { validateFilePath } from '@craft-agent/server-core/handlers'
 import { getWorkspaces } from '@craft-agent/shared/config'
 import { CONFIG_DIR } from '@craft-agent/shared/config/paths'
-import type { FileContent, FileEntry, FilesRequest, FilesResult, FileVersion, GitRequest, WriteResult } from '@craft-agent/shared/sonjj/files/types'
+import type { FileContent, FileEntry, FileOperations, FilesRequest, FilesResult, FileVersion, GitRequest, TextSearchResult, WriteResult } from '@craft-agent/shared/sonjj/files/types'
 import { realPath } from '@craft-agent/shared/sonjj/project-folders'
 import { loadWorkspaceConfig } from '@craft-agent/shared/workspaces'
 import { foldersInUse } from '../project-folders'
 import { isWithin, type MoveToTrash } from '../shared/trash'
+import { MAX_PICTURE_BYTES, pictureFolder, savePicture } from './attach'
 import { findBacklinks } from './backlinks'
 import { replaceFile, TEMPORARY } from './replace-file'
-import { resolveLink, resolvePath } from './resolve-link'
+import { belowRoot, comparable, resolveLink, resolvePath } from './resolve-link'
 import { searchFiles } from './search'
-import { SKIPPED } from './walk'
+import { searchText } from './search-text'
+import { dailyNote, fillTemplate, listTemplates, parseNow } from './templates'
+import { linkChanges, type NoteChange } from './update-links'
+import { SKIPPED, walk, walkAll } from './walk'
 
 export const MAX_BYTES = 2 * 1024 * 1024
 
@@ -58,6 +62,9 @@ export function textOf(bytes: Uint8Array): string | null {
   }
 }
 
+/** What a file or folder is to be called, and where it goes when that is another folder */
+interface Destination { path: string; name: string; folder?: string }
+
 export type ExplorerRequest = Exclude<FilesRequest, { op: 'root' } | GitRequest>
 
 export class Explorer {
@@ -69,17 +76,24 @@ export class Explorer {
     private readonly home = homedir(),
   ) {}
 
-  run(request: ExplorerRequest): Promise<FilesResult> {
+  async run(request: ExplorerRequest): Promise<FilesResult> {
     switch (request.op) {
       case 'list': return this.list(request.path)
       case 'read': return this.read(request.path)
       case 'stat': return this.versions(request.paths)
       case 'write': return this.write(request.path, request.text, request.version)
       case 'create': return this.create(request.folder, request.name, request.kind)
-      case 'rename': return this.rename(request.path, request.name)
+      case 'rename': return this.rename(request.path, request.name, request.folder)
+      case 'linksTo': return this.linksTo(request, request.shown)
+      case 'renameAndUpdate': return this.renameAndUpdate(request, request.skip, request.shown)
       case 'trash': return this.trash(request.path)
       case 'resolveLink': return this.link(request.from, request.target, request.byPath, request.shown)
       case 'search': return searchFiles(this.root, request.query, request.shown)
+      case 'searchText': return this.searchText(request.query, request.shown)
+      case 'attach': return this.attach(request.note, request.name, request.data, request.shown)
+      case 'dailyNote': return { path: await dailyNote(this.root, parseNow(request.now), path => this.allowed(path)) }
+      case 'templates': return listTemplates(this.root, request.shown)
+      case 'template': return this.template(request.path, request.title, request.now)
       case 'backlinks': return this.backlinks(request.path, request.shown)
       default: throw new Error(`Unknown file operation: ${(request as { op: string }).op}`)
     }
@@ -173,14 +187,63 @@ export class Explorer {
     return { name: basename(path), path, kind }
   }
 
-  private async rename(path: string, name: string): Promise<FileEntry> {
+  private async destination({ path, name, folder }: Destination): Promise<string> {
+    if (folder === undefined) return join(dirname(path), checkName(name))
+    const parent = await this.allowed(folder)
+    if (isWithin(realPath(parent), realPath(path))) throw new Error('A folder cannot go into itself')
+    return join(parent, checkName(name))
+  }
+
+  private async rename(path: string, name: string, folder?: string): Promise<FileEntry> {
     const from = await this.changeable(await this.allowed(path))
-    const to = await this.allowed(join(dirname(from), checkName(name)))
+    const to = await this.allowed(await this.destination({ path: from, name, folder }))
     const [source, taken] = await Promise.all([lstat(from), lstat(to).catch(() => null)])
     // On a disk that ignores case, "Note.md" is already there when it is "note.md" that gets renamed
     if (taken && !(taken.ino === source.ino && taken.dev === source.dev)) throw new Error(`Already there: ${basename(to)}`)
     await rename(from, to)
     return { name: basename(to), path: to, kind: (await statOrNull(to))?.isDirectory() ? 'folder' : 'file' }
+  }
+
+  private async changesFor(wanted: Destination, shown?: string[]): Promise<{ changes: NoteChange[]; partial: boolean }> {
+    if (this.holdsHome) return { changes: [], partial: false }
+    const from = await this.allowed(wanted.path)
+    const to = await this.destination({ ...wanted, path: from })
+    const { files, partial } = await walkAll(this.root, shown)
+    return { changes: await linkChanges(this.root, files, belowRoot(this.root, from), belowRoot(this.root, to), MAX_BYTES), partial }
+  }
+
+  private async linksTo(wanted: Destination, shown?: string[]): Promise<FileOperations['linksTo']['result']> {
+    const { changes, partial } = await this.changesFor(wanted, shown)
+    // Those that cannot be written for the new name too: the user is to know of them before
+    return { links: changes.reduce((sum, change) => sum + change.links + change.impossible, 0), notes: changes.length, ...(partial && { partial }) }
+  }
+
+  /** Renamed first: when something goes wrong after that, a link is broken but no text is lost. */
+  private async renameAndUpdate(wanted: Destination, skip: string[] = [], shown?: string[]): Promise<{ entry: FileEntry; failed: string[] }> {
+    const { changes } = await this.changesFor(wanted, shown)
+    const entry = await this.rename(wanted.path, wanted.name, wanted.folder)
+    const skipped = new Set(skip.map(note => normalize(note)))
+    const written = new Set<string>()
+    const failed: string[] = []
+    for (const change of changes) {
+      const note = join(this.root, change.moved)
+      const real = await realpath(note).catch(() => note)
+      // The same note by another path
+      if (written.has(real)) continue
+      const isDone = !skipped.has(join(this.root, change.note)) && await this.replaceText(note, change.before, change.after).catch(() => false)
+      if (isDone) written.add(real)
+      if (!isDone || change.impossible > 0) failed.push(note)
+    }
+    return { entry, failed }
+  }
+
+  /** False when the file has another text than `before`, or cannot be written as it was. */
+  private async replaceText(path: string, before: string, after: string): Promise<boolean> {
+    if (before === after) return true
+    const content = await this.read(path)
+    // Changed meanwhile, or with bytes that are no text and would be lost
+    if (!('text' in content) || content.text !== before) return false
+    return !('conflict' in await this.write(path, after, content.version))
   }
 
   /** `unread`: a file with secrets too, which can be thrown away without being opened */
@@ -208,9 +271,33 @@ export class Explorer {
     return found && this.allowed(found)
   }
 
+  /** The home folder is not a set of notes, and what looks in them reads every one below it. */
+  private get holdsHome() { return isWithin(this.home, this.root) }
+
+  private async searchText(query: string, shown?: string[]): Promise<TextSearchResult> {
+    if (this.holdsHome) return { notes: [], more: false }
+    return searchText(this.root, query, MAX_BYTES, path => this.allowed(path).then(() => true, () => false), shown)
+  }
+
+  private async attach(note: string, name: string, data: string, shown?: string[]): Promise<{ path: string; link: string }> {
+    const from = await this.allowed(note)
+    const bytes = Buffer.from(data, 'base64')
+    if (bytes.length > MAX_PICTURE_BYTES) throw new Error('The picture is too large')
+    if (!/\.(png|jpe?g|gif|webp|svg|bmp|ico|avif)$/i.test(name)) throw new Error(`Not a picture: ${name}`)
+    const path = await savePicture(await this.allowed(await pictureFolder(this.root, from)), name, bytes)
+    // The name is enough when no other file has it
+    const same = this.holdsHome ? [] : (await walk(this.root, shown)).filter(file => comparable(basename(file)) === comparable(basename(path)))
+    return { path, link: same.length === 1 ? basename(path) : belowRoot(this.root, path).slice(1) }
+  }
+
+  private async template(path: string, title: string, now: string): Promise<{ text: string }> {
+    const content = await this.read(path)
+    if (!('text' in content)) throw new Error('Not a template')
+    return { text: await fillTemplate(this.root, content.text.replace(/^\uFEFF/, ''), title, parseNow(now)) }
+  }
+
   private async backlinks(path: string, shown?: string[]): Promise<string[]> {
-    // The home folder is not a set of notes, and this reads every one below it
-    if (isWithin(this.home, this.root)) return []
+    if (this.holdsHome) return []
     return findBacklinks(this.root, await this.allowed(path), MAX_BYTES, shown)
   }
 }

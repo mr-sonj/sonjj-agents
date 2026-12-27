@@ -1,5 +1,7 @@
 /** `> [!note] Title`: a quote shown as a box, as other note apps do. */
 
+import { codeReader } from './fences'
+
 export interface Callout {
   title: string
   /** Whether it can be folded, and is at first */
@@ -12,7 +14,6 @@ export interface Callout {
 
 const START = /^( {0,3}>[ \t]?[ \t]*)(\[!([\p{L}\p{N}_-]+)(?:\|[^\]]*)?\]([+-]?)[ \t]*)(.*)$/u
 const QUOTE = /^ {0,3}>[ \t]?/
-const FENCE = /^ {0,3}(`{3,}|~{3,})/
 
 const COLORS: Array<[color: string, types: string[]]> = [
   ['--info', ['warning', 'caution', 'attention', 'question', 'help', 'faq']],
@@ -40,12 +41,10 @@ export function calloutOf(line: string): Callout | null {
 export function calloutsToHtml(markdown: string): string {
   const lines = markdown.split('\n')
   const result: string[] = []
-  let fence = ''
+  const isCode = codeReader()
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!
-    const mark = FENCE.exec(line)?.[1]
-    if (mark && (!fence || mark.startsWith(fence))) fence = fence ? '' : mark
-    if (fence || !QUOTE.test(line)) {
+    if (isCode(line) || !QUOTE.test(line)) {
       result.push(line)
       continue
     }

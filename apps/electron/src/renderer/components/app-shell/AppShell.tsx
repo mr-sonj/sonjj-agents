@@ -142,6 +142,7 @@ import { FabNewChat } from "./FabNewChat"
 import { SendToWorkspaceDialog } from "./SendToWorkspaceDialog"
 import { NewProjectDialog, newSessionParams, shownProject, watchSkills } from "@/sonjj/project-folders"
 import { FilePane, FilesNavigator, FilesTabs, filesShownAtom } from "@/sonjj/files"
+import { useFilesRequested } from "@/sonjj/files"
 import { chatOfProject, withNewChat, withoutFilters, withOnlyProject } from "@/sonjj/session-lists"
 import { MessagingDialogHost } from "@/components/messaging/MessagingDialogHost"
 import { EditPopover, getEditConfig, type EditContextKey } from "@/components/ui/EditPopover"
@@ -481,6 +482,7 @@ function AppShellContent({
   }, [sessionFilterKey])
 
   const setFilesShown = useSetAtom(filesShownAtom)
+  useFilesRequested(() => setIsSidebarAndNavigatorHidden(false))
 
   // Set the allSessions view's filters to a single project
   const showProjectInAllSessions = useCallback((projectId: string) => {

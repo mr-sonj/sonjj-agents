@@ -21,8 +21,8 @@ export function shownTables(state: EditorState): Array<{ from: number; to: numbe
       if (name !== 'Table') return name === 'Document' || name === 'Body'
       const start = doc.lineAt(from).from
       const end = doc.lineAt(to).to
-      // Not for a selection: ⌘A should not make the note jump
-      if (!main.empty || main.head < start || main.head > end) found.push({ from: start, to: end })
+      // Not for a selection that reaches out of it: ⌘A should not make the note jump. One in it is text that was found
+      if (main.from < start || main.to > end) found.push({ from: start, to: end })
       return false
     },
   })

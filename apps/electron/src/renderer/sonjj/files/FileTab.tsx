@@ -4,17 +4,24 @@ import { atomWithStorage } from 'jotai/utils'
 import { BookOpen, Pencil, WrapText } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { usePlatform } from '@craft-agent/ui'
 import { Button } from '@/components/ui/button'
 import { HeaderIconButton } from '@/components/ui/HeaderIconButton'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { cn } from '@/lib/utils'
 import { Backlinks } from './Backlinks'
 import { ConfirmDialog } from './ConfirmDialog'
+import type { Notes } from './NoteBody'
 import type { OpenFile } from './open-file'
+import { Outline } from './Outline'
 import { folderOf, isAbsolutePath, isMarkdown } from './paths'
+import { useShowFiles } from './show-files'
 import type { FilesStore } from './store'
+import { tagOf } from './tags'
+import { Templates } from './Templates'
 import { useAddToChat } from './use-add-to-chat'
 import { usePictures } from './use-pictures'
+import { useSavePicture } from './use-save-picture'
 import { errorText, useOpenFile, useSelected } from './use-files'
 import { headingOf, relativeLinkTarget, wikiLinkTarget } from './wiki-links'
 
@@ -29,7 +36,7 @@ const wrapsLinesAtom = atomWithStorage('sonjj-files-wrap-lines', true, undefined
 /** Why a file cannot be shown, in words. */
 const LOAD_PROBLEMS: Record<string, string> = { 'too-large': 'sonjjFiles.tooLarge', binary: 'sonjjFiles.notText' }
 
-export const FileTab = React.memo(function FileTab({ file, store, isActive }: { file: OpenFile; store: FilesStore; isActive: boolean }) {
+export const FileTab = React.memo(function FileTab({ file, store, isActive, isCompact }: { file: OpenFile; store: FilesStore; isActive: boolean; isCompact: boolean }) {
   const { t } = useTranslation()
   const { onOpenUrl, onOpenFile } = useAppShellContext()
   // Not the text, which changes with every key
@@ -44,27 +51,43 @@ export const FileTab = React.memo(function FileTab({ file, store, isActive }: { 
   const openFile = useOpenFile(store)
   const pictures = usePictures(file, store)
   const addToChat = useAddToChat(store)
+  const showFiles = useShowFiles(isCompact)
+  const platform = usePlatform()
+  const savePicture = useSavePicture(file, store)
   const isConflict = problem?.kind === 'conflict'
   const isComparing = comparing && isConflict
   React.useEffect(() => { if (!isConflict) setComparing(false) }, [isConflict])
   const isReading = reading && isMarkdown(path)
 
+  // Text that was found is shown in the editor, which knows its lines
+  const goTo = useSelected(file, state => state.goTo)
+  React.useEffect(() => { if (goTo && 'line' in goTo) setReading(false) }, [goTo])
+
   // Nothing to type in: the request must not wait for a later editor
   React.useEffect(() => { if (isActive && isReading) store.takeFocus() }, [isActive, isReading, focuses, store])
 
   /** A link in the text: to a file, by name or path, or to the web. */
-  const followLink = React.useCallback(async (url: string) => {
+  const followLink = React.useCallback(async (url: string, from = file.state.path) => {
+    const tag = tagOf(url)
+    if (tag !== null) {
+      store.search(`#${tag}`)
+      showFiles()
+      return
+    }
     const named = wikiLinkTarget(url)
     const target = named ? named.target : relativeLinkTarget(url)
     const heading = named ? named.heading : headingOf(url)
     if (!target) {
-      if (named || url.startsWith('#')) file.goTo(heading)
+      if (named || url.startsWith('#')) {
+        if (from === file.state.path) file.goTo({ heading })
+        else void openFile(from, { heading })
+      }
       else onOpenUrl(url)
       return
     }
     try {
-      const found = await store.api('resolveLink', { from: file.state.path, target, byPath: named === null })
-      if (found) void openFile(found, heading)
+      const found = await store.api('resolveLink', { from, target, byPath: named === null })
+      if (found) void openFile(found, heading ? { heading } : undefined)
       // Outside the folder: as a link in the chat
       else if (named === null && isAbsolutePath(target)) onOpenFile(target)
       // A name alone would be found next to this file once it is there
@@ -73,7 +96,15 @@ export const FileTab = React.memo(function FileTab({ file, store, isActive }: { 
     } catch (error) {
       toast.error(errorText(error))
     }
-  }, [file, store, openFile, onOpenUrl, onOpenFile, t])
+  }, [file, store, openFile, onOpenUrl, onOpenFile, showFiles, t])
+
+  // The same object while the file is open: the editor is made anew with another one
+  const latestFollow = React.useRef(followLink)
+  latestFollow.current = followLink
+  const latestPlatform = React.useRef(platform)
+  latestPlatform.current = platform
+  const notes = React.useMemo<Notes>(() => ({ store, follow: (url, from) => void latestFollow.current(url, from), platform: () => latestPlatform.current }), [store])
+  const inserter = React.useRef<((template: string) => void) | null>(null)
 
   return (
     <div role="tabpanel" className={cn('relative flex min-h-0 flex-1 flex-col', !isActive && 'hidden')}>
@@ -107,6 +138,8 @@ export const FileTab = React.memo(function FileTab({ file, store, isActive }: { 
                 onClick={() => setWrapsLines(!wrapsLines)}
               />
             )}
+            {isMarkdown(path) && !isReading && <Templates file={file} store={store} onInsert={text => inserter.current?.(text)} />}
+            {isMarkdown(path) && <Outline file={file} onGo={() => store.show(file)} />}
             {isMarkdown(path) && (
               <HeaderIconButton
                 className="bg-floating shadow-elev-1"
@@ -119,10 +152,10 @@ export const FileTab = React.memo(function FileTab({ file, store, isActive }: { 
         )}
         <React.Suspense fallback={null}>
           <div className={cn('min-h-0 flex-1', (isReading || isComparing) && 'hidden')}>
-            <CodeEditor file={file} api={store.api} pictures={pictures} isActive={isActive && !isReading} wrapsLines={wrapsLines} focuses={focuses} takeFocus={takeFocus} onFollowLink={followLink} onAddToChat={part => void addToChat({ path, kind: 'file' }, part)} addToChatLabel={t('sonjjFiles.addToChat')} />
+            <CodeEditor file={file} api={store.api} notes={notes} inserter={inserter} pictures={pictures} isActive={isActive && !isReading} wrapsLines={wrapsLines} focuses={focuses} takeFocus={takeFocus} onFollowLink={followLink} onPicture={savePicture} onAddToChat={part => void addToChat({ path, kind: 'file' }, part)} addToChatLabel={t('sonjjFiles.addToChat')} />
           </div>
           {isComparing && <ConflictDiff file={file} />}
-          {isReading && !isComparing && <MarkdownView file={file} pictures={pictures} onFollowLink={followLink} />}
+          {isReading && !isComparing && <MarkdownView file={file} pictures={pictures} notes={notes} />}
         </React.Suspense>
       </div>
       {isMarkdown(path) && <Backlinks path={path} store={store} isActive={isActive} onOpen={openFile} />}

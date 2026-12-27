@@ -4,11 +4,13 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useRegisterModal } from '@/context/ModalContext'
 
-export function ConfirmDialog({ title, description, action, danger = true, onConfirm, onClose }: {
+export function ConfirmDialog({ title, description, action, danger = true, other, onConfirm, onClose }: {
   title: string
   description: ReactNode
   action: string
   danger?: boolean
+  /** Another way to go on */
+  other?: { action: string; onConfirm: () => void }
   onConfirm: () => void
   onClose: () => void
 }) {
@@ -23,6 +25,7 @@ export function ConfirmDialog({ title, description, action, danger = true, onCon
         </DialogHeader>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
+          {other && <Button variant="secondary" onClick={() => { onClose(); other.onConfirm() }}>{other.action}</Button>}
           <Button autoFocus variant={danger ? 'danger-solid' : 'primary'} onClick={() => { onClose(); onConfirm() }}>{action}</Button>
         </DialogFooter>
       </DialogContent>

@@ -5,6 +5,7 @@ import { Code, Pencil, Plus, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '@/lib/utils'
 import { valueOf, type Property, type Scalar } from './properties'
+import { tagUrl } from './tags'
 import { findWikiLinks, wikiLinkUrl } from './wiki-links'
 
 export interface PropertyChanges {
@@ -32,8 +33,10 @@ function linkOf(value: unknown): { url: string; label: string } | null {
   return /^https?:\/\/\S+$/i.test(text) ? { url: text, label: text } : null
 }
 
-function Value({ value, onFollowLink }: { value: unknown; onFollowLink: (url: string) => void }) {
-  const link = linkOf(value)
+const isTags = (name: string) => /^tags?$/i.test(name)
+
+function Value({ value, isTag, onFollowLink }: { value: unknown; isTag?: boolean; onFollowLink: (url: string) => void }) {
+  const link = isTag && asText(value) ? { url: tagUrl(asText(value)), label: asText(value) } : linkOf(value)
   if (!link) return <>{asText(value)}</>
   return <button type="button" className="max-w-full truncate text-accent hover:underline" onClick={() => onFollowLink(link.url)}>{link.label}</button>
 }
@@ -89,7 +92,7 @@ function ListField({ name, items, onSet, onFollowLink }: { name: string; items: 
     <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
       {items.map((item, i) => (
         <span key={i} className="flex max-w-full items-center gap-0.5 rounded-full bg-fill-selected py-px pl-2 pr-1">
-          <span className="min-w-0 truncate"><Value value={item} onFollowLink={onFollowLink} /></span>
+          <span className="min-w-0 truncate"><Value value={item} isTag={isTags(name)} onFollowLink={onFollowLink} /></span>
           <button type="button" aria-label={t('common.remove')} onClick={() => onSet(items.filter((_, at) => at !== i))} className="text-tertiary hover:text-foreground"><X className="size-3" /></button>
         </span>
       ))}
@@ -171,7 +174,7 @@ export function PropertiesTable({ properties, onFollowLink, changes }: Props) {
             {changes && property.lines
               ? <Field property={property} onSet={value => changes.set(property.name, value)} onFollowLink={onFollowLink} />
               : Array.isArray(property.value)
-                ? <div className="flex min-w-0 flex-wrap gap-1 px-1">{property.value.map((item, i) => <span key={i} className="max-w-full truncate rounded-full bg-fill-selected px-2 py-px"><Value value={item} onFollowLink={onFollowLink} /></span>)}</div>
+                ? <div className="flex min-w-0 flex-wrap gap-1 px-1">{property.value.map((item, i) => <span key={i} className="max-w-full truncate rounded-full bg-fill-selected px-2 py-px"><Value value={item} isTag={isTags(property.name)} onFollowLink={onFollowLink} /></span>)}</div>
                 : <span className="min-w-0 px-1 [overflow-wrap:anywhere]"><Value value={property.value !== null && typeof property.value === 'object' ? property.value : property.written} onFollowLink={onFollowLink} /></span>}
           </div>
           {changes && property.lines && (

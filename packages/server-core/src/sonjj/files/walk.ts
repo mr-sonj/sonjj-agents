@@ -12,11 +12,17 @@ export const SKIPPED = new Set(['.git', 'node_modules', '.DS_Store'])
 /** Folders looked in before giving up */
 const MAX_FOLDERS = 5000
 
+/** `partial`: there are more folders than were looked in */
+export interface Walked { files: string[]; partial: boolean }
+
 /**
  * Paths from the root, as `/folder/file`, those closest to it first. Names starting with a dot are left out unless in `shown`.
  * Links to folders are followed, each place once, and not back into the root.
  */
-export async function walk(root: string, shown: string[] = [], home = homedir()): Promise<string[]> {
+export const walk = async (root: string, shown?: string[], home?: string): Promise<string[]> => (await walkAll(root, shown, home)).files
+
+/** The same, saying whether that is all of them. */
+export async function walkAll(root: string, shown: string[] = [], home = homedir()): Promise<Walked> {
   const visible = new Set(shown)
   // Data of other apps, tens of thousands of folders
   const library = join(home, 'Library')
@@ -36,9 +42,11 @@ export async function walk(root: string, shown: string[] = [], home = homedir())
 
   let folders = ['']
   let looked = 0
+  let partial = false
   while (folders.length > 0 && looked < MAX_FOLDERS) {
     const level = folders.slice(0, MAX_FOLDERS - looked)
     looked += level.length
+    partial = level.length < folders.length
     const listed = await Promise.all(level.map(async folder => ({
       folder,
       items: await readdir(join(root, folder), { withFileTypes: true }).catch(() => []),
@@ -55,5 +63,5 @@ export async function walk(root: string, shown: string[] = [], home = homedir())
       }
     }
   }
-  return files
+  return { files, partial: partial || folders.length > 0 }
 }

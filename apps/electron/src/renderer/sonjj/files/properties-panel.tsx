@@ -18,7 +18,7 @@ interface Frontmatter {
 /** Past this many lines there is no end to be expected */
 const MAX_LINES = 1000
 
-function frontmatterOf(doc: Text): Frontmatter | null {
+export function frontmatterOf(doc: Text): Frontmatter | null {
   const first = doc.line(1)
   if (!/^\uFEFF?---[ \t]*$/.test(first.text)) return null
   for (let i = 2; i <= Math.min(doc.lines, MAX_LINES); i++) {
@@ -99,8 +99,8 @@ export function propertiesPanel(follow: (url: string) => void) {
     // Not over a line of its own at the top, nor over properties whose end is still to be typed
     if (!front) return /^\uFEFF?---/.test(state.doc.line(1).text) ? Decoration.none : Decoration.set(Decoration.widget({ widget: new NoProperties(), block: true, side: -1 }).range(0))
     const { main } = state.selection
-    // Not for a selection: ⌘A should not make the note jump
-    if (main.empty && main.head >= front.from && main.head < front.to) return Decoration.none
+    // Not for a selection that reaches out of them: ⌘A should not make the note jump. One in them is text that was found
+    if (main.from >= front.from && main.to <= front.to && main.from < front.to) return Decoration.none
     const properties = readProperties(front.yaml)
     if (!properties) return Decoration.none
     return Decoration.set(Decoration.replace({ widget: new Panel(front.yaml, properties, follow), block: true }).range(front.from, front.to))

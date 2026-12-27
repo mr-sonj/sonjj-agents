@@ -11,6 +11,7 @@ import { ConfirmDialog } from './ConfirmDialog'
 import { FileTab } from './FileTab'
 import type { OpenFile } from './open-file'
 import { nameOf } from './paths'
+import { QuickOpen } from './QuickOpen'
 import { setShownStore, type FilesStore } from './store'
 import { useAddToChat } from './use-add-to-chat'
 import { useDiskChanges, useFilesState, useFilesStore, useSelected } from './use-files'
@@ -23,7 +24,7 @@ export const filePaneBetweenAtom = atom(false)
 
 export function FilePane({ isCompact }: { isCompact: boolean }) {
   const store = useFilesStore()
-  return store && <><DiskChanges store={store} /><Pane store={store} isCompact={isCompact} /></>
+  return store && <><DiskChanges store={store} /><QuickOpen store={store} /><Pane store={store} isCompact={isCompact} /></>
 }
 
 /** On its own: it is drawn again with every change of any chat. */
@@ -134,8 +135,8 @@ const Pane = React.memo(function Pane({ store, isCompact }: { store: FilesStore;
         )}
         <HeaderIconButton icon={<CopyX className="h-4 w-4" />} tooltip={t('sonjjFiles.closeAll')} onClick={() => void closeAll()} />
       </div>
-      {/* Every tab stays, for its undo history and place in the text */}
-      {tabs.map(tab => <FileTab key={tabKey(tab)} file={tab} store={store} isActive={tab === active} />)}
+      {/* Every tab stays once it was shown, for its undo history and place in the text */}
+      {tabs.filter(store.wasShown).map(tab => <FileTab key={tabKey(tab)} file={tab} store={store} isActive={tab === active} isCompact={isCompact} />)}
 
       {unsaved.length > 0 && (
         <ConfirmDialog

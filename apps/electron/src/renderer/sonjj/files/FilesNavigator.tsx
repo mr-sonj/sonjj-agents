@@ -2,7 +2,7 @@
 
 import * as React from 'react'
 import { useAtom } from 'jotai'
-import { ChevronRight, Copy, Eye, FilePlus, FolderOpen, FolderPlus, MessageSquarePlus, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { CalendarDays, ChevronRight, Copy, Eye, FilePlus, FolderOpen, FolderPlus, MessageSquarePlus, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import type { FileEntry } from '@craft-agent/shared/sonjj/files/types'
@@ -22,25 +22,33 @@ import { getFileManagerName } from '@/lib/platform'
 import { cn } from '@/lib/utils'
 import { GitPanel, HistoryMenuItem, useMark } from '@/sonjj/git'
 import { ConfirmDialog } from './ConfirmDialog'
+import { dragSource, useDropFolder } from './dragging'
 import { filesShownAtom } from './FilesTabs'
+import { arrivesForFiles } from './show-files'
 import { FileSearch } from './FileSearch'
+import { localNow } from './local-now'
+import type { Place } from './open-file'
 import { folderOf, isIn, nameOf } from './paths'
 import { shownDots, toggleShownDot } from './shown-dots'
-import type { FilesStore } from './store'
+import type { Destination, FilesStore } from './store'
 import { useAddToChat } from './use-add-to-chat'
 import { errorText, useFilesStore, useOpenFile, useSelected } from './use-files'
 
 type Naming = { kind: 'file' | 'folder'; folder: string } | { kind: 'rename'; entry: FileEntry }
+
+/** Waiting for the user to say what becomes of the links */
+interface Renaming { entry: FileEntry; to: Destination; links: number; notes: number }
 
 interface Tree {
   store: FilesStore
   shownDots: ReadonlySet<string>
   /** Names starting with a dot, for the menu that shows them */
   onDotNames: (names: string[]) => void
-  open: (path: string) => void
+  open: (path: string, place?: Place) => void
   startNaming: (naming: Naming) => void
   startTrash: (entry: FileEntry) => void
   addToChat: (entry: FileEntry) => void
+  move: (entry: FileEntry, folder: string) => void
   /** Null when the folder is on another computer */
   reveal: ((path: string) => void) | null
 }
@@ -62,10 +70,11 @@ export function FilesNavigator({ compensateForStoplight }: { compensateForStopli
   const list = inSessions ? JSON.stringify(navState.filter) : navState.navigator
   const lastList = React.useRef(list)
   React.useEffect(() => {
+    const isWanted = arrivesForFiles()
     if (lastList.current === list) return
     lastList.current = list
-    setShown(false)
-  }, [list, setShown])
+    if (!isWanted) setShown(false)
+  }, [navState, list, setShown])
 
   if (!shown || !inSessions || !store || !workspace) return null
   return (
@@ -87,6 +96,7 @@ function Files({ store, workspaceId, isRemote, compensateForStoplight }: {
   const [error, setError] = React.useState<string | null>(null)
   const [naming, setNaming] = React.useState<Naming | null>(null)
   const [trashing, setTrashing] = React.useState<FileEntry | null>(null)
+  const [renaming, setRenaming] = React.useState<Renaming | null>(null)
   const [shownDots, toggleDot] = useShownDots(workspaceId)
   const [dotNames, setDotNames] = React.useState<ReadonlySet<string>>(new Set())
   const openFile = useOpenFile(store)
@@ -107,10 +117,27 @@ function Files({ store, workspaceId, isRemote, compensateForStoplight }: {
       toast.error(errorText(err))
     }
   }
+  const warnOf = (failed: string[]) => {
+    if (failed.length > 0) toast.warning(t('sonjjFiles.linksNotUpdated'), { description: failed.map(nameOf).join(', ') })
+  }
+  const rename = async ({ entry, to }: Pick<Renaming, 'entry' | 'to'>, updatesLinks: boolean) => {
+    warnOf(await store.rename(entry.path, to, updatesLinks))
+    if (to.folder === undefined) return
+    if (to.folder !== root?.path) store.toggleFolder(to.folder, true)
+    // Dropped in the wrong place easily
+    const undo = () => void attempt(store.rename(`${to.folder}/${entry.name}`, { name: entry.name, folder: folderOf(entry.path) }, updatesLinks).then(warnOf))
+    toast.success(t('sonjjFiles.moved', { name: entry.name, to: nameOf(to.folder) }), { action: { label: t('sonjjFiles.undo'), onClick: undo } })
+  }
+  const startRename = async (entry: FileEntry, to: Destination) => {
+    const { links, notes, partial } = await store.linksTo(entry.path, to)
+    if (partial) toast.warning(t('sonjjFiles.partialLinks'))
+    if (links > 0) setRenaming({ entry, to, links, notes })
+    else await rename({ entry, to }, false)
+  }
   const submitName = (naming: Naming, name: string) => {
     setNaming(null)
     if (naming.kind === 'rename') {
-      if (name.trim() !== naming.entry.name) void attempt(store.rename(naming.entry.path, name))
+      if (name.trim() !== naming.entry.name) void attempt(startRename(naming.entry, { name: name.trim() }))
       return
     }
     // A note needs no extension typed, as in other note apps
@@ -123,21 +150,29 @@ function Files({ store, workspaceId, isRemote, compensateForStoplight }: {
     if (unsaved) toast.error(t('sonjjFiles.unsavedTitle', { name: nameOf(unsaved.state.path) }))
   }
 
+  const openToday = async () => {
+    const { path } = await store.api('dailyNote', { now: localNow() })
+    // It may be new
+    void store.refresh()
+    await openFile(path)
+  }
+
   const addToChat = useAddToChat(store)
-  const latest = React.useRef({ openFile, addToChat })
-  latest.current = { openFile, addToChat }
+  const latest = React.useRef({ openFile, addToChat, move: startRename })
+  latest.current = { openFile, addToChat, move: startRename }
   // The same object until something in it changes, for the rows not to be drawn again
   const tree = React.useMemo<Tree>(() => ({
     store,
     shownDots,
     onDotNames: names => setDotNames(known => names.every(item => known.has(item)) ? known : new Set([...known, ...names])),
-    open: path => void latest.current.openFile(path),
+    open: (path, place) => void latest.current.openFile(path, place),
     startNaming: setNaming,
     startTrash: setTrashing,
     addToChat: entry => void latest.current.addToChat(entry),
+    move: (entry, folder) => void latest.current.move(entry, { name: entry.name, folder }).catch(err => toast.error(errorText(err))),
     reveal: isRemote || window.electronAPI.getRuntimeEnvironment() === 'web' ? null : path => void window.electronAPI.showInFolder(path),
   }), [store, shownDots, isRemote])
-  const [query, setQuery] = React.useState('')
+  const query = useSelected(store, state => state.query)
   const dotList = [...new Set([...dotNames, ...shownDots])].sort()
 
   return (
@@ -183,19 +218,18 @@ function Files({ store, workspaceId, isRemote, compensateForStoplight }: {
                     </StyledDropdownMenuContent>
                   </DropdownMenu>
                 )}
+                <HeaderIconButton icon={<CalendarDays className="h-4 w-4" />} tooltip={t('sonjjFiles.today')} onClick={() => void attempt(openToday())} />
                 <HeaderIconButton icon={<RefreshCw className="h-3.5 w-3.5" />} tooltip={t('common.refresh')} onClick={() => void store.refresh()} />
               </>
             )}
           </>
         }
       />
-      {root && <FileSearch store={store} query={query} onQuery={setQuery} onOpen={tree.open} />}
+      {root && <FileSearch store={store} query={query} onQuery={query => store.setQuery(query)} onOpen={tree.open} />}
       {root ? !query.trim() && (
         <ContextMenu>
           <ContextMenuTrigger asChild>
-            <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 pb-4">
-              <Folder path={root.path} tree={tree} />
-            </div>
+            <RootFolder path={root.path} tree={tree} />
           </ContextMenuTrigger>
           <StyledContextMenuContent>
             <NewItems folder={root.path} tree={tree} />
@@ -210,6 +244,19 @@ function Files({ store, workspaceId, isRemote, compensateForStoplight }: {
       {root && !query.trim() && <GitPanel files={store} root={root.path} />}
 
       <NameDialog naming={naming} onSubmit={submitName} onClose={() => setNaming(null)} />
+      {renaming && (
+        <ConfirmDialog
+          title={renaming.to.folder === undefined
+            ? t('sonjjFiles.renameTitle', { name: renaming.entry.name, to: renaming.to.name })
+            : t('sonjjFiles.moveTitle', { name: renaming.entry.name, to: nameOf(renaming.to.folder) })}
+          description={t('sonjjFiles.renameDesc', { links: renaming.links, notes: renaming.notes })}
+          action={t(renaming.to.folder === undefined ? 'sonjjFiles.renameAndUpdate' : 'sonjjFiles.moveAndUpdate')}
+          danger={false}
+          other={{ action: t(renaming.to.folder === undefined ? 'sonjjFiles.renameOnly' : 'sonjjFiles.moveOnly'), onConfirm: () => void attempt(rename(renaming, false)) }}
+          onConfirm={() => void attempt(rename(renaming, true))}
+          onClose={() => setRenaming(null)}
+        />
+      )}
       {trashing && (
         <ConfirmDialog
           title={t('sonjjFiles.trashTitle', { name: trashing.name })}
@@ -254,6 +301,16 @@ function NewItems({ folder, tree }: { folder: string; tree: Tree }) {
   )
 }
 
+/** `props`: the menu's, which opens on it */
+const RootFolder = React.forwardRef<HTMLDivElement, React.ComponentProps<'div'> & { path: string; tree: Tree }>(function RootFolder({ path, tree, ...props }, ref) {
+  const { isOver, handlers } = useDropFolder(path, tree.move)
+  return (
+    <div {...props} {...handlers} ref={ref} className={cn('min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 pb-4', isOver && 'bg-fill-hover')}>
+      <Folder path={path} tree={tree} />
+    </div>
+  )
+})
+
 /** What is in a folder, read when it is opened. */
 const Folder = React.memo(function Folder({ path, tree }: { path: string; tree: Tree }) {
   const { t } = useTranslation()
@@ -294,13 +351,15 @@ const Item = React.memo(function Item({ entry, tree }: { entry: FileEntry; tree:
   const isOpen = useSelected(store, state => isFolder && state.expanded.has(entry.path))
   const holdsActive = useSelected(store, ({ active }) => !!active && (isFolder ? !isOpen && isIn(active.state.path, entry.path) : active.state.path === entry.path))
   const mark = useMark(store, entry.path)
+  const { isOver, handlers } = useDropFolder(isFolder ? entry.path : null, tree.move, isOpen ? undefined : () => store.toggleFolder(entry.path, true))
 
   return (
-    <div>
+    <div {...handlers} className={cn('rounded-md', isOver && 'bg-accent/15')}>
       <ContextMenu>
         <ContextMenuTrigger asChild>
           <button
             type="button"
+            {...dragSource(entry)}
             title={entry.path}
             aria-expanded={isFolder ? isOpen : undefined}
             onClick={() => isFolder ? store.toggleFolder(entry.path) : tree.open(entry.path)}

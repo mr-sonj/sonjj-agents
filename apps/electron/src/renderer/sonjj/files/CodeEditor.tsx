@@ -6,21 +6,31 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { yamlFrontmatter } from '@codemirror/lang-yaml'
 import { HighlightStyle, indentOnInput, LanguageDescription, syntaxHighlighting } from '@codemirror/language'
 import { languages } from '@codemirror/language-data'
-import { Compartment, EditorState, Text, type Extension } from '@codemirror/state'
+import { Compartment, EditorSelection, EditorState, Text, type Extension } from '@codemirror/state'
 import { drawSelection, EditorView, keymap, lineNumbers } from '@codemirror/view'
 import { tags } from '@lezer/highlight'
 import { fromDisk, lineEnd, pastedText, textFromDisk } from './editor-text'
 import type { FilesApi } from './api'
 import { chatSelection } from './chat-selection'
-import { findHeading } from './headings'
+import { NOTE_CLASS } from './editor-keys'
+import { formatKeys } from './format-keys'
+import { blocks } from './blocks'
+import { findInFile } from './find-panel'
+import { folding } from './folding'
+import { findHeading, headingsOf } from './headings'
 import { linkCompletion } from './link-completion'
+import { insertTemplate } from './insert-template'
+import { linkPreview } from './link-preview'
 import { livePreview } from './live-preview'
-import type { OpenFile } from './open-file'
+import type { Notes } from './NoteBody'
+import type { OpenFile, Place } from './open-file'
 import { isMarkdown, nameOf } from './paths'
 import { propertiesEnd, propertiesPanel } from './properties-panel'
+import { putPictures } from './put-pictures'
+import { findTags, tagUrl } from './tags'
 import { tables } from './tables'
 import type { Pictures } from './use-pictures'
-import { findWikiLinks, wikiLinkUrl } from './wiki-links'
+import { linkAt } from './wiki-links'
 
 const theme = EditorView.theme({
   '&': { height: '100%', color: 'var(--foreground)', backgroundColor: 'transparent', fontSize: '13px' },
@@ -53,16 +63,6 @@ const colors = HighlightStyle.define([
   { tag: [tags.invalid, tags.deleted], color: 'var(--destructive)' },
 ])
 
-/** The link at a place in a line, as `followLink` takes it. */
-function linkAt(line: string, column: number): string | null {
-  const wiki = findWikiLinks(line).find(link => column >= link.from && column <= link.to)
-  if (wiki) return wiki.target || wiki.heading ? wikiLinkUrl(wiki) : null
-  for (const match of line.matchAll(/\[[^\]\n]*\]\(<?([^)\s>]+)>?[^)\n]*\)|(https?:\/\/[^\s<>)\]]+)/g)) {
-    if (column >= match.index && column <= match.index + match[0].length) return match[1] ?? match[2]!
-  }
-  return null
-}
-
 function followOnClick(follow: () => (url: string) => void) {
   return EditorView.domEventHandlers({
     mousedown(event, view) {
@@ -73,7 +73,9 @@ function followOnClick(follow: () => (url: string) => void) {
       const place = view.posAtCoords({ x: event.clientX, y: event.clientY })
       if (place === null) return false
       const line = view.state.doc.lineAt(place)
-      const url = linkAt(line.text, place - line.from)
+      const column = place - line.from
+      const tag = (event.target as Element).closest?.('.cm-live-tag') && findTags(line.text).find(({ from, to }) => column >= from && column <= to)
+      const url = tag ? tagUrl(tag.tag) : linkAt(line.text, column)
       if (!url) return false
       event.preventDefault()
       follow()(url)
@@ -82,15 +84,24 @@ function followOnClick(follow: () => (url: string) => void) {
   })
 }
 
-/** Put the cursor at the heading a link asked for, and show it. */
-function goToHeading(view: EditorView, heading: string) {
-  const line = findHeading(view.state.doc.toString(), heading)
+/** Put the cursor at the heading a link asked for, or select text that was found, and show it. */
+function goToPlace(view: EditorView, place: Place) {
+  const { doc } = view.state
+  if ('line' in place) {
+    // The text here may have changed since
+    const line = doc.line(Math.min(place.line, doc.lines))
+    const selection = EditorSelection.range(Math.min(line.from + place.column, line.to), Math.min(line.from + place.column + place.length, line.to))
+    view.dispatch({ selection, effects: EditorView.scrollIntoView(selection, { y: 'center' }) })
+    return
+  }
+  const text = doc.toString()
+  const line = (place.index === undefined ? undefined : headingsOf(text)[place.index]?.line) ?? findHeading(text, place.heading)
   if (line < 0) return
-  const { from } = view.state.doc.line(line + 1)
+  const { from } = doc.line(line + 1)
   view.dispatch({ selection: { anchor: from }, effects: EditorView.scrollIntoView(from, { y: 'start', yMargin: 16 }) })
 }
 
-export default function CodeEditor({ file, api, pictures, isActive, wrapsLines, focuses, takeFocus, onFollowLink, onAddToChat, addToChatLabel }: { file: OpenFile; api: FilesApi; pictures: Pictures; isActive: boolean; wrapsLines: boolean; focuses: number; takeFocus: () => boolean; onFollowLink: (url: string) => void; onAddToChat: (part: string) => void; addToChatLabel: string }) {
+export default function CodeEditor({ file, api, notes, inserter, pictures, isActive, wrapsLines, focuses, takeFocus, onFollowLink, onPicture, onAddToChat, addToChatLabel }: { file: OpenFile; api: FilesApi; notes: Notes; inserter: React.MutableRefObject<((template: string) => void) | null>; pictures: Pictures; isActive: boolean; wrapsLines: boolean; focuses: number; takeFocus: () => boolean; onFollowLink: (url: string) => void; onPicture: (file: File, name: string) => Promise<string | null>; onAddToChat: (part: string) => void; addToChatLabel: string }) {
   const host = React.useRef<HTMLDivElement>(null)
   const viewRef = React.useRef<EditorView | null>(null)
   const [wrapping] = React.useState(() => new Compartment())
@@ -98,6 +109,8 @@ export default function CodeEditor({ file, api, pictures, isActive, wrapsLines, 
   wraps.current = wrapsLines
   const follow = React.useRef(onFollowLink)
   follow.current = onFollowLink
+  const savePicture = React.useRef(onPicture)
+  savePicture.current = onPicture
   const toChat = React.useRef({ onAddToChat, addToChatLabel })
   toChat.current = { onAddToChat, addToChatLabel }
 
@@ -107,7 +120,7 @@ export default function CodeEditor({ file, api, pictures, isActive, wrapsLines, 
     const language = new Compartment()
     const prose = isMarkdown(path)
     const syntax: Extension = prose
-      ? [yamlFrontmatter({ content: markdown({ base: markdownLanguage, codeLanguages: languages }) }), livePreview(pictures), propertiesPanel(url => follow.current(url)), tables(url => follow.current(url)), linkCompletion(api), proseTheme]
+      ? [yamlFrontmatter({ content: markdown({ base: markdownLanguage, codeLanguages: languages }) }), livePreview(pictures), propertiesPanel(url => follow.current(url)), tables(url => follow.current(url)), blocks(notes, () => file.state.path), linkPreview(notes, () => file.state.path), linkCompletion(api, () => file.state.path), putPictures((file, name) => savePicture.current(file, name)), EditorView.editorAttributes.of({ class: NOTE_CLASS }), keymap.of(formatKeys), proseTheme]
       : lineNumbers()
 
     const doc = Text.of(text.split(lineEnd(text)))
@@ -123,11 +136,14 @@ export default function CodeEditor({ file, api, pictures, isActive, wrapsLines, 
           EditorView.clipboardInputFilter.of(pastedText),
           history(),
           drawSelection(),
+          findInFile,
           indentOnInput(),
           wrapping.of(wraps.current ? EditorView.lineWrapping : []),
           syntaxHighlighting(colors),
           // Before the theme, for its own to win
           syntax,
+          // After the line numbers
+          folding,
           theme,
           language.of([]),
           followOnClick(() => follow.current),
@@ -140,14 +156,18 @@ export default function CodeEditor({ file, api, pictures, isActive, wrapsLines, 
       }),
     })
     viewRef.current = view
+    inserter.current = template => {
+      view.dispatch(insertTemplate(view.state, template))
+      view.focus()
+    }
 
     let loadsShown = file.state.loads
     let goTo = file.state.goTo
-    if (goTo) goToHeading(view, goTo.heading)
+    if (goTo) goToPlace(view, goTo)
     const unsubscribe = file.subscribe(() => {
       if (file.state.goTo && file.state.goTo !== goTo) {
         goTo = file.state.goTo
-        goToHeading(view, goTo.heading)
+        goToPlace(view, goTo)
       }
       if (file.state.loads === loadsShown) return
       loadsShown = file.state.loads
@@ -163,9 +183,10 @@ export default function CodeEditor({ file, api, pictures, isActive, wrapsLines, 
     return () => {
       unsubscribe()
       viewRef.current = null
+      inserter.current = null
       view.destroy()
     }
-  }, [file, api, pictures, wrapping])
+  }, [file, api, notes, inserter, pictures, wrapping])
 
   React.useEffect(() => {
     viewRef.current?.dispatch({ effects: wrapping.reconfigure(wrapsLines ? EditorView.lineWrapping : []) })

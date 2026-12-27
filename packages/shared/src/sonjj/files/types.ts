@@ -29,6 +29,27 @@ export interface FileMatch {
   link: string | null
 }
 
+/** A line of a note with the text looked for. */
+export interface TextMatch {
+  /** From 1 */
+  line: number
+  /** Where the match is in the line, and how long it is there */
+  column: number
+  length: number
+  /** The line, or the part of a long one around the match */
+  text: string
+  /** Where the match is in `text` */
+  at: number
+}
+
+/** `more`: there is more than was given back */
+export interface TextSearchResult {
+  notes: Array<{ name: string; path: string; folder: string; matches: TextMatch[] }>
+  more: boolean
+  /** There are more folders than were looked in */
+  partial?: true
+}
+
 /** Names starting with a dot that the user has shown: looked in too */
 interface Shown { shown?: string[] }
 
@@ -43,12 +64,26 @@ export interface FileOperations extends GitOperations {
   /** `version: null` writes whatever is on disk */
   write: { request: { path: string; text: string; version: FileVersion | null }; result: WriteResult }
   create: { request: { folder: string; name: string; kind: FileEntry['kind'] }; result: FileEntry }
-  rename: { request: { path: string; name: string }; result: FileEntry }
+  /** `folder`: where it goes, when that is another one */
+  rename: { request: { path: string; name: string; folder?: string }; result: FileEntry }
+  /** How many links would no longer lead where they do, and in how many notes. `partial`: there are more folders than were looked in */
+  linksTo: { request: { path: string; name: string; folder?: string } & Shown; result: { links: number; notes: number; partial?: boolean } }
+  /** Rename, and change those links. `skip`: notes to leave alone. `failed`: notes that still have such links */
+  renameAndUpdate: { request: { path: string; name: string; folder?: string; skip?: string[] } & Shown; result: { entry: FileEntry; failed: string[] } }
   trash: { request: { path: string }; result: null }
   /** `from`: the file the link is in. `byPath`: an ordinary link, a path from there, instead of a `[[link]]` */
   resolveLink: { request: { from: string; target: string; byPath?: boolean } & Shown; result: string | null }
   /** Files by name, best first */
   search: { request: { query: string } & Shown; result: FileMatch[] }
+  /** Notes by what is in them; `#tag` finds that tag, also among the properties, and the tags below it */
+  searchText: { request: { query: string } & Shown; result: TextSearchResult }
+  /** Save a picture for a note, `data` as base64. `link`: what to write in `[[ ]]` for it */
+  attach: { request: { note: string; name: string; data: string } & Shown; result: { path: string; link: string } }
+  /** Today's note, made when it is not there. `now`: the user's own time, as `2026-12-27T09:05:00+07:00` */
+  dailyNote: { request: { now: string }; result: { path: string } }
+  templates: { request: Shown; result: FileEntry[] }
+  /** The text of a template, for a note with this title */
+  template: { request: { path: string; title: string; now: string }; result: { text: string } }
   /** The notes with a link to this file */
   backlinks: { request: { path: string } & Shown; result: string[] }
 }

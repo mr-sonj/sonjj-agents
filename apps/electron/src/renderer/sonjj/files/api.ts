@@ -17,7 +17,7 @@ export const filesApi = (workspaceId: string): FilesApi =>
 /** A push or a model can take longer than one request may */
 const isPending = (answer: unknown): answer is GitPending => typeof answer === 'object' && answer !== null && 'pending' in answer
 
-const SEARCHING = new Set<FileOperation>(['resolveLink', 'search', 'backlinks'])
+const SEARCHING = new Set<FileOperation>(['resolveLink', 'search', 'searchText', 'attach', 'backlinks', 'templates', 'linksTo', 'renameAndUpdate'])
 
 /** False for a server from before the file explorer. */
 export const hasFileExplorer = () => window.electronAPI.isChannelAvailable(RPC_CHANNELS.sonjj.FILES)

@@ -1,9 +1,10 @@
 /** The open files of a workspace. Kept outside React, so switching workspaces does not lose them. */
 
-import type { FileEntry } from '@craft-agent/shared/sonjj/files/types'
+import type { FileContent, FileEntry, FileOperations } from '@craft-agent/shared/sonjj/files/types'
 import { filesApi, type FilesApi } from './api'
 import { OpenFile } from './open-file'
 import { isIn, movedPath } from './paths'
+import { tabMemory, type TabMemory } from './remembered-tabs'
 
 export interface FilesState {
   tabs: OpenFile[]
@@ -17,15 +18,28 @@ export interface FilesState {
   /** Goes up when the user asks for a file, see `takeFocus` */
   focuses: number
   expanded: ReadonlySet<string>
+  /** What is looked for in the box over the tree */
+  query: string
 }
+
+/** Another name, and another folder if one is given */
+export interface Destination { name: string; folder?: string }
 
 export class FilesStore {
   private listeners = new Set<() => void>()
   private wantsFocus = false
+  private seen = new WeakSet<OpenFile>()
   private opening = new Map<string, Promise<boolean>>()
-  state: FilesState = { tabs: [], active: null, covering: false, refreshes: 0, saves: 0, focuses: 0, expanded: new Set() }
+  state: FilesState = { tabs: [], active: null, covering: false, refreshes: 0, saves: 0, focuses: 0, expanded: new Set(), query: '' }
 
-  constructor(readonly api: FilesApi) {}
+  /** Until the tabs of last time are back, what is open says nothing about what to remember */
+  private restored: boolean
+  private restoring: Promise<void> | null = null
+  private remembered = ''
+
+  constructor(readonly api: FilesApi, private readonly memory?: TabMemory) {
+    this.restored = !memory
+  }
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener)
@@ -36,7 +50,41 @@ export class FilesStore {
 
   private update(change: Partial<FilesState>) {
     this.state = { ...this.state, ...change }
+    if (this.state.active) this.seen.add(this.state.active)
+    this.remember()
     this.listeners.forEach(listener => listener())
+  }
+
+  private remember() {
+    if (!this.memory || !this.restored) return
+    const tabs = { paths: this.state.tabs.map(tab => tab.state.path), active: this.state.active?.state.path ?? null }
+    const text = JSON.stringify(tabs)
+    if (text === this.remembered) return
+    this.remembered = text
+    this.memory.write(tabs)
+  }
+
+  /** Open the tabs of last time, without the keyboard. Tried again with the next `refresh` when the server does not answer. */
+  private restore(): Promise<void> {
+    if (this.restored) return Promise.resolve()
+    return this.restoring ??= this.readRemembered().catch(() => {}).finally(() => { this.restoring = null })
+  }
+
+  private async readRemembered(): Promise<void> {
+    const { paths, active } = this.memory!.read()
+    const versions = paths.length > 0 ? await this.api('stat', { paths }) : []
+    const there = paths.filter((_, i) => typeof versions[i] === 'string')
+    const contents = await Promise.all(there.map(path => this.api('read', { path }).catch(() => null)))
+    // Not to be read, or the server went away meanwhile: then this fails too, and nothing is forgotten
+    if (contents.includes(null)) await this.api('stat', { paths })
+    const isOpen = (path: string) => this.state.tabs.some(tab => tab.state.path === path)
+    const tabs = there.flatMap((path, i) => {
+      const content = contents[i]
+      return content && 'text' in content && !isOpen(path) ? [this.makeTab(path, content)] : []
+    })
+    this.restored = true
+    const all = [...tabs, ...this.state.tabs]
+    this.update({ tabs: all, active: this.state.active ?? all.find(tab => tab.state.path === active) ?? all[0] ?? null })
   }
 
   /** False when it is not a text file the app can edit. */
@@ -54,6 +102,15 @@ export class FilesStore {
   private async read(path: string): Promise<boolean> {
     const content = await this.api('read', { path })
     if ('unreadable' in content) return false
+    // Back from last time while it was read
+    const there = this.state.tabs.find(tab => tab.state.path === path)
+    const tab = there ?? this.makeTab(path, content)
+    if (!there) this.update({ tabs: [...this.state.tabs, tab] })
+    this.show(tab)
+    return true
+  }
+
+  private makeTab(path: string, content: Extract<FileContent, { text: string }>): OpenFile {
     const tab = new OpenFile(path, content.text, content.version, this.api)
     let wasDirty = false
     tab.subscribe(() => {
@@ -61,9 +118,7 @@ export class FilesStore {
       if (wasDirty && !dirty) this.update({ saves: this.state.saves + 1 })
       wasDirty = dirty
     })
-    this.update({ tabs: [...this.state.tabs, tab] })
-    this.show(tab)
-    return true
+    return tab
   }
 
   /** The user asks for this file: it gets the keyboard too. */
@@ -79,6 +134,9 @@ export class FilesStore {
     this.wantsFocus = false
     return wanted
   }
+
+  /** Until then a tab needs no editor: many may be back from last time. */
+  wasShown = (tab: OpenFile) => this.seen.has(tab)
 
   uncover() {
     void this.state.active?.save()
@@ -113,6 +171,16 @@ export class FilesStore {
     return (await Promise.all(this.state.tabs.map(tab => tab.save()))).every(Boolean)
   }
 
+  setQuery(query: string) {
+    this.update({ query })
+  }
+
+  /** Look for something, where the user can see what is found. */
+  search(query: string) {
+    this.uncover()
+    this.setQuery(query)
+  }
+
   toggleFolder(path: string, expand = !this.state.expanded.has(path)) {
     const expanded = new Set(this.state.expanded)
     if (expand) expanded.add(path)
@@ -128,14 +196,36 @@ export class FilesStore {
     return entry
   }
 
-  async rename(path: string, name: string): Promise<void> {
-    const inside = this.tabsIn(path)
+  /** How many links another name would break; none for a server from before this. Fails when that could not be found out. */
+  async linksTo(path: string, to: Destination): Promise<FileOperations['linksTo']['result']> {
+    await this.saveAll()
+    return this.api('linksTo', { path, ...to }).catch(error => {
+      if (String(error).includes('Unknown file operation')) return { links: 0, notes: 0 }
+      throw error
+    })
+  }
+
+  /** A new name, a new place or both. Gives back the notes with links that should have been changed too, and were not. */
+  async rename(path: string, to: Destination, updatesLinks = false): Promise<string[]> {
     // A write under way would make the old file again
-    await Promise.all(inside.map(tab => tab.save()))
-    const entry = await this.api('rename', { path, name })
+    await (updatesLinks ? this.saveAll() : Promise.all(this.tabsIn(path).map(tab => tab.save())))
+    // What is typed there would be in conflict with the new links
+    const skip = this.state.tabs.filter(tab => tab.state.dirty).map(tab => tab.state.path)
+    const renamed = updatesLinks
+      ? this.api('renameAndUpdate', { path, ...to, skip })
+      : this.api('rename', { path, ...to }).then(entry => ({ entry, failed: [] }))
+    const { entry, failed } = await renamed.catch(error => {
+      // It may be done all the same, when only the answer got lost
+      this.refreshFolders()
+      throw error
+    })
+    const inside = this.tabsIn(path)
     inside.forEach(tab => tab.moveTo(movedPath(tab.state.path, path, entry.path)))
     this.update({ expanded: new Set([...this.state.expanded].map(folder => movedPath(folder, path, entry.path))) })
-    this.refreshFolders()
+    // Open notes show their new links
+    if (updatesLinks) await this.refresh()
+    else this.refreshFolders()
+    return failed
   }
 
   /** Gives back the open file that could not be saved, when that kept it from going to the trash. */
@@ -164,6 +254,7 @@ export class FilesStore {
   /** Something else may have changed the files: look again. */
   async refresh(): Promise<void> {
     this.refreshFolders()
+    await this.restore()
     const { tabs } = this.state
     if (tabs.length === 0) return
     const paths = tabs.map(tab => tab.state.path)
@@ -185,7 +276,7 @@ const stores = new Map<string, FilesStore>()
 
 export function filesStore(workspaceId: string): FilesStore {
   let store = stores.get(workspaceId)
-  if (!store) stores.set(workspaceId, store = new FilesStore(filesApi(workspaceId)))
+  if (!store) stores.set(workspaceId, store = new FilesStore(filesApi(workspaceId), tabMemory(workspaceId)))
   return store
 }
 

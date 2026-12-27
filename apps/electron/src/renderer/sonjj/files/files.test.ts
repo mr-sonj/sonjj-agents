@@ -1,14 +1,17 @@
 import { describe, expect, test } from 'bun:test'
 import { history, undo } from '@codemirror/commands'
-import { EditorState, Text } from '@codemirror/state'
+import { ChangeSet, EditorState, Text } from '@codemirror/state'
 import type { FilesApi } from './api'
-import { isEditorKey } from './editor-keys'
+import { canGoInto } from './dragging'
+import { isEditorKey, NOTE_CLASS } from './editor-keys'
 import { lineEnd, pastedText, textFromDisk } from './editor-text'
 import { splitNote } from './frontmatter'
 import { OpenFile } from './open-file'
 import { isIn, movedPath, nameOf } from './paths'
+import { movedRange, pastedPictures, pictureName } from './put-pictures'
 import { FilesStore, filesStore, saveAllFiles } from './store'
-import { findWikiLinks, relativeLinkTarget, wikiLinksToMarkdown, wikiLinkTarget, wikiLinkUrl } from './wiki-links'
+import { findTags, tagOf, tagsToMarkdown, tagUrl } from './tags'
+import { findWikiLinks, linkAt, relativeLinkTarget, wikiLinksToMarkdown, wikiLinkTarget, wikiLinkUrl } from './wiki-links'
 
 const tick = (ms = 0) => new Promise(resolve => setTimeout(resolve, ms))
 
@@ -44,7 +47,7 @@ function fakeDisk(start: Record<string, string>) {
         writes.push(request.text)
         return { version: disk.change(request.path, request.text).get(request.path)!.version }
       }
-      throw new Error(op)
+      throw new Error(`Unknown file operation: ${op}`)
     }) as unknown as FilesApi,
   }
   return disk
@@ -204,12 +207,68 @@ describe('the text in the editor', () => {
   })
 
   test('keeps the keys the app uses elsewhere', () => {
-    const key = (code: string, more = {}, inEditor = true) => isEditorKey({
-      code, shiftKey: false, altKey: false, metaKey: false, ctrlKey: false, ...more,
-      target: { closest: () => inEditor ? {} : null } as unknown as Element,
+    const key = (code: string, more = {}, editor: string | null = 'code') => isEditorKey({
+      code, key: code.replace(/^Key/, '').toLowerCase(), shiftKey: false, altKey: false, metaKey: false, ctrlKey: false, ...more,
+      target: { closest: () => editor && { classList: { contains: (name: string) => name === editor } } } as unknown as Element,
     })
-    expect([key('Tab', { shiftKey: true }), key('BracketLeft', { metaKey: true })]).toEqual([true, true])
-    expect([key('Tab', { shiftKey: true }, false), key('KeyN', { metaKey: true }), key('BracketLeft', { metaKey: true, shiftKey: true })]).toEqual([false, false, false])
+    const meta = { metaKey: true }
+    expect([key('Tab', { shiftKey: true }), key('BracketLeft', meta), key('KeyF', meta), key('KeyG', { ...meta, shiftKey: true })]).toEqual([true, true, true, true])
+    expect([key('Tab', { shiftKey: true }, null), key('KeyN', meta), key('BracketLeft', { ...meta, shiftKey: true }), key('KeyF', meta, null)]).toEqual([false, false, false, false])
+    // Bold in a note, the sidebar everywhere else
+    expect([key('KeyB', meta, NOTE_CLASS), key('KeyB', meta), key('KeyB', meta, null), key('KeyB', { ...meta, shiftKey: true }, NOTE_CLASS)]).toEqual([true, false, false, false])
+  })
+})
+
+test('pictures are taken from the clipboard, but not in place of text', () => {
+  const picture = { name: 'image.png' }
+  expect(pastedPictures('', [picture, { name: 'a.pdf' }])).toEqual([picture])
+  expect(pastedPictures('a\tb', [picture])).toEqual([])
+  expect(pastedPictures('cat.jpg', [{ name: 'cat.jpg' }])).toHaveLength(1)
+  expect(pictureName('image.png', new Date(2026, 0, 2, 3, 4, 5))).toBe('Pasted image 20260102030405.png')
+  expect(pictureName('cat.jpg')).toBe('cat.jpg')
+})
+
+describe('tabs of last time', () => {
+  const memory = (paths: string[], active: string | null = null) => {
+    const kept = { paths, active }
+    return { kept: () => kept, read: () => ({ ...kept }), write: (tabs: { paths: string[]; active: string | null }) => { Object.assign(kept, tabs) } }
+  }
+  const open = (store: FilesStore) => store.state.tabs.map(tab => tab.state.path)
+
+  test('come back in their order, without the keyboard, and without files that are gone', async () => {
+    const tabs = memory(['/a.md', '/gone.md', '/b.md'], '/b.md')
+    const store = new FilesStore(fakeDisk({ '/a.md': '', '/b.md': '' }).api, tabs)
+    await Promise.all([store.refresh(), store.refresh()])
+    expect(open(store)).toEqual(['/a.md', '/b.md'])
+    expect(store.state).toMatchObject({ covering: false, focuses: 0 })
+    expect(store.state.active!.state.path).toBe('/b.md')
+    expect(store.takeFocus()).toBe(false)
+    expect(tabs.kept()).toEqual({ paths: ['/a.md', '/b.md'], active: '/b.md' })
+    await store.close(store.state.active!)
+    expect(tabs.kept()).toEqual({ paths: ['/a.md'], active: '/a.md' })
+    await store.rename('/a.md', { name: 'c.md' })
+    expect(tabs.kept().paths).toEqual(['/c.md'])
+  })
+
+  test('are not forgotten while the server is away', async () => {
+    const disk = fakeDisk({ '/a.md': '' })
+    const tabs = memory(['/a.md'])
+    const store = new FilesStore(disk.api, tabs)
+    disk.fail(true)
+    await store.refresh()
+    store.toggleFolder('/x')
+    expect(tabs.kept().paths).toEqual(['/a.md'])
+    disk.fail(false)
+    await store.refresh()
+    expect(open(store)).toEqual(['/a.md'])
+  })
+
+  test('a file opened meanwhile stays the one shown, in one tab', async () => {
+    const disk = fakeDisk({ '/a.md': '', '/b.md': '' })
+    const store = new FilesStore(disk.api, memory(['/a.md', '/b.md'], '/a.md'))
+    await Promise.all([store.refresh(), store.open('/b.md')])
+    expect(open(store).sort()).toEqual(['/a.md', '/b.md'])
+    expect(store.state.active!.state.path).toBe('/b.md')
   })
 })
 
@@ -244,7 +303,7 @@ describe('FilesStore', () => {
     await store.open('/x/a.md')
     await store.open('/xy/a.md')
     store.state.tabs[0]!.edit('two')
-    await store.rename('/x', 'z')
+    await store.rename('/x', { name: 'z' })
     expect(store.state.tabs.map(tab => tab.state.path)).toEqual(['/z/a.md', '/xy/a.md'])
     store.state.tabs[0]!.edit('three')
     await store.saveAll()
@@ -386,4 +445,89 @@ test('paths of either system', () => {
   expect(nameOf('C:\\x\\a.md')).toBe('a.md')
   expect([isIn('/a/b', '/a'), isIn('/ab', '/a'), isIn('/a', '/a')]).toEqual([true, false, true])
   expect(movedPath('/a/b.md', '/a', '/c')).toBe('/c/b.md')
+})
+
+test('renaming with links saves first, leaves alone what could not be saved, and shows the new links', async () => {
+  const disk = fakeDisk({ '/old.md': '', '/n.md': '[[old]]', '/stuck.md': '[[old]]' })
+  const asked: any[] = []
+  const api = (async (op: string, request: any) => {
+    if (op !== 'renameAndUpdate') return disk.api(op as 'read', request)
+    asked.push(request, disk.files.get('/n.md')!.text)
+    disk.change('/n.md', '[[new]] typed')
+    return { entry: await disk.api('rename', request), failed: ['/stuck.md'] }
+  }) as unknown as FilesApi
+  const store = new FilesStore(api)
+  for (const path of ['/old.md', '/n.md', '/stuck.md']) await store.open(path)
+  const [, note, stuck] = store.state.tabs
+  disk.change('/stuck.md', 'theirs')
+  stuck!.edit('mine')
+  note!.edit('[[old]] typed')
+  expect(await store.rename('/old.md', { name: 'new.md' }, true)).toEqual(['/stuck.md'])
+  expect(asked).toEqual([{ path: '/old.md', name: 'new.md', skip: ['/stuck.md'] }, '[[old]] typed'])
+  expect(store.state.tabs.map(tab => tab.state.path)).toEqual(['/new.md', '/n.md', '/stuck.md'])
+  expect(note!.state).toMatchObject({ text: '[[new]] typed', dirty: false, problem: null })
+  expect(stuck!.state).toMatchObject({ text: 'mine', problem: { kind: 'conflict' } })
+  // A server from before this
+  expect(await store.linksTo('/new.md', { name: 'x.md' })).toEqual({ links: 0, notes: 0 })
+  // Not knowing is not the same as none
+  const slow = new FilesStore((async () => { throw new Error('Request timeout') }) as unknown as FilesApi)
+  await expect(slow.linksTo('/a.md', { name: 'x.md' })).rejects.toThrow('timeout')
+})
+
+test('a tab is drawn from the first time it is shown', async () => {
+  const disk = fakeDisk({ '/a.md': 'a', '/b.md': 'b' })
+  const store = new FilesStore(disk.api, { read: () => ({ paths: ['/a.md', '/b.md'], active: '/b.md' }), write: () => {} })
+  await store.refresh()
+  const [a, b] = store.state.tabs
+  expect([store.wasShown(a!), store.wasShown(b!)]).toEqual([false, true])
+  store.show(a!)
+  expect([store.wasShown(a!), store.wasShown(b!)]).toEqual([true, true])
+})
+
+test('whoever listens to the store learns the new name of a file', async () => {
+  const store = new FilesStore(fakeDisk({ '/old.md': '![[#Part]]' }).api)
+  await store.open('/old.md')
+  const [tab] = store.state.tabs
+  let seen = ''
+  store.subscribe(() => { seen = tab!.state.path })
+  await store.rename('/old.md', { name: 'new.md' })
+  expect(seen).toBe('/new.md')
+})
+
+test('a file goes into any folder but its own, and a folder not into itself', () => {
+  const entry = (path: string, kind: 'file' | 'folder' = 'file') => ({ name: '', path, kind })
+  expect(canGoInto(entry('/r/a/n.md'), '/r')).toBe(true)
+  expect(canGoInto(entry('/r/a/n.md'), '/r/a')).toBe(false)
+  expect(['/r/a', '/r/a/b', '/r', '/r/ab'].map(folder => canGoInto(entry('/r/a', 'folder'), folder))).toEqual([false, false, false, true])
+})
+
+test('tags become links, but not in code, links or numbers', () => {
+  expect(tagsToMarkdown('#a and #ý_tưởng/2 (#no) x#no #12\n# Title\n[#x y #z](u) `#c`\n```\n#d\n```\n#e'))
+    .toBe('[#a](tag:a) and [#ý\\_tưởng/2](tag:%C3%BD_t%C6%B0%E1%BB%9Fng%2F2) (#no) x#no #12\n# Title\n[#x y #z](u) `#c`\n```\n#d\n```\n[#e](tag:e)')
+  expect(tagsToMarkdown('[[Note #Part]] ![[Note #Part|x]] #a')).toBe('[[Note #Part]] ![[Note #Part|x]] [#a](tag:a)')
+  expect(findTags('[[Note #Part|x]] #a')).toEqual([{ tag: 'a', from: 17, to: 19 }])
+  expect(tagOf(tagUrl('#ý/b'))).toBe('ý/b')
+  expect(tagOf('https://a.b')).toBeNull()
+})
+
+test('code in a line starts no block, and HTML has colors, not tags', () => {
+  expect(tagsToMarkdown('```npm i``` x\n#a')).toBe('```npm i``` x\n[#a](tag:a)')
+  expect(wikiLinksToMarkdown('```npm i``` x\n[[a]]')).toBe('```npm i``` x\n[a](wikilink:a)')
+  const html = '<span style="color: #ff0000">x</span>'
+  expect(tagsToMarkdown(`${html} #a`)).toBe(`${html} [#a](tag:a)`)
+  expect(tagsToMarkdown('1 < 2 #a > 1')).toBe('1 < 2 [#a](tag:a) > 1')
+})
+
+test('an address may have parentheses in it', () => {
+  const line = '[x](a/pic%20(1).png) [y](<b c.md>) https://a.b/c'
+  expect([2, line.indexOf('[y]'), line.length].map(at => linkAt(line, at))).toEqual(['a/pic%20(1).png', 'b c.md', 'https://a.b/c'])
+})
+
+test('a picture takes the place of what is selected, not of what is typed while it is saved', () => {
+  const selected = { from: 2, to: 6 }
+  const after = (from: number, to: number, insert = '') => movedRange(selected, ChangeSet.of({ from, to, insert }, 10))
+  expect(after(0, 0, 'abc')).toEqual({ from: 5, to: 9 })
+  expect(after(6, 6, 'abc')).toEqual({ from: 2, to: 6 })
+  expect(after(2, 6, 'abc')).toEqual({ from: 5, to: 5 })
+  expect(movedRange({ from: 2, to: 2 }, ChangeSet.of({ from: 2, insert: 'abc' }, 10))).toEqual({ from: 5, to: 5 })
 })

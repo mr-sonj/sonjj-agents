@@ -17,7 +17,8 @@ export function registerFileExplorerHandlers(server: RpcServer, deps: HandlerDep
     if (request.op === 'root') return root
     if (!root) throw new Error('The workspace has no working directory')
     const explorer = new Explorer(root.path, rootPath, deps.platform.trashItem ?? trashFromShell)
-    if (!isGitRequest(request)) return explorer.run(request)
+    // Reading every note, or changing the links in many, can take longer than one request may
+    if (!isGitRequest(request)) return inTime(explorer.run(request))
     if (request.op === 'gitWait') return wait(request.id)
     return inTime(runGit(root.path, explorer, request, prompt => deps.sessionManager.runUtilityCompletion(workspaceId, prompt)))
   })

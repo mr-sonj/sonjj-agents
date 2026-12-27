@@ -96,6 +96,37 @@ this keep working from the data folder.
 Main files: `packages/shared/src/sonjj/project-folders/`, `packages/server-core/src/sonjj/project-folders/`,
 `packages/session-tools-core/src/sonjj/`, `apps/electron/src/renderer/sonjj/project-folders/`.
 
+## Files
+
+Browse and edit the files of a workspace in the app. The **Files** tab above the session list shows the workspace's
+working directory as a tree; files open in tabs between the list and the chat, save as you type, and are back when you
+open the app again. Pictures, PDFs and other files open as they do elsewhere in the app. On a remote server, the files
+are the server's.
+
+- **Finding**: the box over the tree looks for names, then for text in the Markdown notes, with or without accents.
+  ⌘O opens a file by name from anywhere, and ⌘F finds and replaces in the open file.
+- **With the chat**: add a file, or just the text you selected, to the message. Links to text files in the chat open in
+  a tab. When an agent changes a file you are typing in, the app shows the differences and asks before replacing
+  either version.
+- **Notes** look formatted while you type; the Markdown marks show only on the line you are on. Properties are a table
+  you can edit. Tables, callouts, highlights, formulas, Mermaid diagrams and notes shown in other notes
+  (`![[note]]`) are drawn in place. Pictures can be pasted or dropped in.
+- **Links**: `[[` suggests files and `[[note#` their headings. Each note lists the notes that link to it. Renaming or
+  moving a file or folder offers to update the links to it, and names the notes it could not change. That update cannot
+  be undone with ⌘Z.
+- **Obsidian**: daily notes, templates and the folder for pictures follow the settings in `.obsidian`, when there are any.
+- **Git**: when the folder is in a repository, changed files are colored in the tree, and a panel below it shows the
+  differences, commits, pulls, pushes, resolves conflicts and brings back earlier versions of a file. It uses the Git and
+  the sign-in of the computer the files are on.
+
+Deleted files go to the trash. Names starting with a dot stay hidden until you pick them, and files that hold
+secrets, such as `.env`, are not opened. Text files up to 2 MB can be edited, and pictures up to 10 MB put into a note.
+Searches look in the first 5000 folders. When the working directory is the home folder, there is no search in notes, no
+list of linking notes and no updating of links.
+
+Main files: `packages/server-core/src/sonjj/files/`, `packages/server-core/src/sonjj/git/`,
+`apps/electron/src/renderer/sonjj/files/`, `apps/electron/src/renderer/sonjj/git/`, `packages/shared/src/sonjj/files/`.
+
 ## Gemini and Vertex AI tool schemas
 
 Session tools and proxied tools produce JSON schemas that Google's APIs accept: every schema has an

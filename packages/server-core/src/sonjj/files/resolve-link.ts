@@ -9,7 +9,7 @@ import { walk } from './walk'
 export const comparable = (path: string) => path.normalize('NFC').toLowerCase()
 
 /** `path` as the disk spells it: macOS finds "README.md" as "readme.md" too, and one file must have one path. */
-async function spelled(path: string, root: string): Promise<string> {
+export async function spelled(path: string, root: string): Promise<string> {
   let folder = root
   for (const part of relative(root, path).split(sep).filter(Boolean)) {
     const items = await readdir(folder).catch((): string[] => [])

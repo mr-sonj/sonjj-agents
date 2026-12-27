@@ -15,6 +15,9 @@ export type SaveProblem =
 
 const messageOf = (error: unknown) => error instanceof Error ? error.message : String(error)
 
+/** The heading a link asked for, `index` telling apart those of the same name, or text that was found. `line` from 1. */
+export type Place = { heading: string; index?: number } | { line: number; column: number; length: number }
+
 export interface OpenFileState {
   path: string
   text: string
@@ -22,8 +25,8 @@ export interface OpenFileState {
   loads: number
   dirty: boolean
   problem: SaveProblem | null
-  /** The heading a link asked for; a new object each time */
-  goTo: { heading: string } | null
+  /** Where to go in the text; a new object each time */
+  goTo: Place | null
 }
 
 export class OpenFile {
@@ -168,8 +171,8 @@ export class OpenFile {
     else await this.load()
   }
 
-  goTo(heading: string) {
-    this.update({ goTo: { heading } })
+  goTo(place: Place) {
+    this.update({ goTo: { ...place } })
   }
 
   moveTo(path: string) {

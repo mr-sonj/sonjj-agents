@@ -8,7 +8,7 @@ import { walk } from './walk'
 const MAX_RESULTS = 50
 
 /** "Ghi chú đầu" is found as "ghi chu dau" too. */
-const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replaceAll('đ', 'd')
+export const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replaceAll('đ', 'd')
 
 export async function searchFiles(root: string, query: string, shown?: string[]): Promise<FileMatch[]> {
   const files = await walk(root, shown)
