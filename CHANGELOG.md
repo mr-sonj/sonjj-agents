@@ -17,6 +17,7 @@ differently. Each feature is described in [FEATURES.md](FEATURES.md).
 - **Daily notes and templates**: open today's note with one click, and put a template into any note. The folders, date
   formats and templates set up in Obsidian are used. On a remote server, update the server too.
 - Files left open are back when you open the app again.
+- Fixed: on a Linux server, a link written with other capitals than its file did not open it.
 
 ## 1.4.0
 

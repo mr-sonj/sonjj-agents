@@ -8,7 +8,7 @@ import { walk } from './walk'
 /** macOS may keep "é" as two characters, and links are typed without minding case. */
 export const comparable = (path: string) => path.normalize('NFC').toLowerCase()
 
-/** `path` as the disk spells it: macOS finds "README.md" as "readme.md" too, and one file must have one path. */
+/** `path` as the disk spells it: links do not mind case, and one file must have one path. */
 export async function spelled(path: string, root: string): Promise<string> {
   let folder = root
   for (const part of relative(root, path).split(sep).filter(Boolean)) {
@@ -19,8 +19,12 @@ export async function spelled(path: string, root: string): Promise<string> {
 }
 
 async function firstFile(paths: string[], root: string): Promise<string | null> {
+  const isFile = async (path: string) => !!(await stat(path).catch(() => null))?.isFile()
   for (const path of paths) {
-    if (isWithin(path, root) && (await stat(path).catch(() => null))?.isFile()) return spelled(path, root)
+    if (!isWithin(path, root)) continue
+    const there = await spelled(path, root)
+    // Where the disk minds case, as on Linux, only the name as it is spelled there is found
+    if (await isFile(there)) return there
   }
   return null
 }
