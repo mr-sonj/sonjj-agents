@@ -2,9 +2,7 @@
 
 This guide explains how to create and configure skills in Craft Agent.
 
-> **CLI-first workflow (recommended):** Use `craft-agent skill ...` commands instead of editing `SKILL.md` files directly.
-> - `craft-agent skill --help`
-> - Canonical command reference: [craft-cli.md](./craft-cli.md)
+> **Edit the files directly**, then run `skill_validate`. The `craft-agent` command is not part of this app: do not run it.
 
 ## What Are Skills?
 
@@ -44,7 +42,7 @@ This allows you to:
 - **Extend SDK skills** - Reference SDK behavior in your custom skill and add workspace-specific instructions
 - **Create new skills** - Add entirely new skills for your specific workflow.
 
-> **Note on creating skills:** By default, new skills should be created in the **Workspace** directory. Global skills should only be created when specifically requested.
+> **Note on creating skills:** By default, new skills should be created in the **Workspace** directory. Global skills should only be created when specifically requested. A skill that only makes sense for one project goes in that project's `.agents/skills/`; in a chat of a project with its own folder, your system prompt gives the path.
 
 ## Skill Storage
 
@@ -59,7 +57,8 @@ Skills are stored as folders under the workspace skills directory:
 
 > **Skill directory path:** The actual skills path is shown in the system prompt
 > as `Skills: <path>`. By default it's `~/.craft-agent/workspaces/{id}/skills/`,
-> but it can be customized per workspace via `skillsDirectory` in `config.json`.
+> but it can be customized per workspace via `defaults.skillsDirectory` in the workspace's `config.json`
+> (Settings > Workspace > Skills Directory).
 > When set, skills are read from that custom path instead.
 
 ### Extra skill folders
@@ -388,6 +387,7 @@ This is useful for:
 **Skill not triggering:**
 - Check glob patterns match your files
 - Verify skill is in correct workspace
+- A skill of the same name at a higher level is used instead (see [Skill Precedence](#skill-precedence))
 
 **Icon not showing:**
 - Use supported formats: svg, png, jpg, jpeg

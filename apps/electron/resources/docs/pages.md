@@ -1,6 +1,6 @@
 # Pages
 
-Pages are persistent, self-hosted HTML mini apps stored in the workspace and rendered inside the app (sidebar → **Pages**). Use them for dashboards, reports, trackers, and small tools that should outlive the conversation — optionally auto-refreshed on a schedule and shareable as password-protected public links.
+Pages are persistent, self-hosted HTML mini apps stored in the workspace and rendered inside the app (sidebar → **Pages**). Use them for dashboards, reports, trackers, and small tools that should outlive the conversation — optionally auto-refreshed on a schedule.
 
 ## Folder layout (managed — do not edit directly)
 
@@ -272,7 +272,7 @@ How to act on it:
 
 ## Sharing
 
-Users publish pages from the page's **Share** button (feature-flagged): password-protectable public URL, opt-in data snapshot, instant revocation. With a Claude account connected, the desktop app's **Publish as Claude artifact** puts the page on claude.ai (with its current data snapshot, view-only). You don't publish pages yourself — but remember: published copies block all network egress and disable source actions, which is why inline-everything authoring matters. `delete_page` unpublishes first (best effort) and reports `publicCopyMayRemain` if that could not be confirmed.
+Public links are turned off in this app's releases: a page has no **Share** button, unless it was published before, and then only to manage or unpublish that copy. Don't offer a public link. (Someone who runs a publishing server of their own can turn the button on with `CRAFT_PAGES_SHARE_API_URL` and `CRAFT_FEATURE_PAGES_SHARING=1`.) With a Claude account connected, the desktop app's **Publish as Claude artifact** puts the page on claude.ai (with its current data snapshot, view-only). You don't publish pages yourself — but remember: published copies block all network egress and disable source actions, which is why inline-everything authoring matters. `delete_page` unpublishes first (best effort) and reports `publicCopyMayRemain` if that could not be confirmed.
 
 ## Starter template
 

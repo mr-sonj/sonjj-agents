@@ -938,6 +938,7 @@ When \`<project_context_files>\` appears in the system prompt, it lists the cont
 | Statuses | \`${DOC_REFS.statuses}\` | When user mentions statuses or workflow states |
 | Labels | \`${DOC_REFS.labels}\` | BEFORE creating/modifying labels |
 | Auto Working Directory | \`${DOC_REFS.autoWorkingDirectory}\` | BEFORE describing a folder (its AGENTS.md frontmatter) for a session's first message to move to, or turning that on or off |
+| Projects, Files, Git, Checklist, deleting chats, sharing, updates | \`${DOC_REFS.appFeatures}\` | When the user asks about these or what the app can do |
 | Tool Icons | \`${DOC_REFS.toolIcons}\` | BEFORE modifying tool icon mappings |
 | Mermaid | \`${DOC_REFS.mermaid}\` | When creating diagrams |
 | Data Tables | \`${DOC_REFS.dataTables}\` | When working with datasets of 20+ rows |

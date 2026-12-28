@@ -2,9 +2,7 @@
 
 Labels are additive tags that can be applied to sessions. Unlike statuses (which are exclusive — one per session), labels are multi-select (many per session). They support hierarchical organization via nested JSON trees.
 
-> **CLI-first workflow (recommended):** Use `craft-agent label ...` commands instead of editing JSON directly.
-> - `craft-agent label --help`
-> - Canonical command reference: [craft-cli.md](./craft-cli.md)
+> **Edit the files directly**, then validate. The `craft-agent` command is not part of this app: do not run it.
 
 ## Storage Locations
 
@@ -140,19 +138,28 @@ Values are inferred from the raw string at parse time:
 
 ## Adding Labels
 
-Prefer `craft-agent` commands:
+Read `labels/config.json` first (create it when it is missing), add entries to `labels` or to a parent's `children`, and keep everything else as it is:
 
-```bash
-craft-agent label create --name "Bug" --color "destructive"
-craft-agent label create --name "Priority" --color "accent" --value-type number
-craft-agent label create --name "Due Date" --color "info" --value-type date
-craft-agent label create --name "Docs" --color "info" --value-type link
-craft-agent label create --name "Project" --color "foreground/60"
-craft-agent label create --name "Alpha" --color "info" --parent-id project
-craft-agent label create --name "Beta" --color "success" --parent-id project
+```json
+{
+  "version": 1,
+  "labels": [
+    { "id": "bug", "name": "Bug", "color": "destructive" },
+    { "id": "priority", "name": "Priority", "color": "accent", "valueType": "number" },
+    { "id": "due-date", "name": "Due Date", "color": "info", "valueType": "date" },
+    { "id": "docs", "name": "Docs", "color": "info", "valueType": "link" },
+    {
+      "id": "project",
+      "name": "Project",
+      "color": "foreground/60",
+      "children": [
+        { "id": "alpha", "name": "Alpha", "color": "info" },
+        { "id": "beta", "name": "Beta", "color": "success" }
+      ]
+    }
+  ]
+}
 ```
-
-Use direct JSON edits only for bulk/manual operations where CLI is not sufficient.
 
 ## Color Conventions
 
@@ -176,8 +183,10 @@ When creating or modifying labels, follow these conventions unless the user expl
 **IMPORTANT**: Always validate after creating or editing labels:
 
 ```
-config_validate({ target: "labels" })
+config_validate({ target: "all" })
 ```
+
+There is no `labels` target; `all` includes the labels.
 
 This validates:
 - Valid JSON and recursive schema structure
@@ -292,7 +301,6 @@ A semantic rule is a yes/no question instead of a regex. The decision model (Jev
 - **Exactly one kind per rule**: a rule carries either `pattern` or `semantic`, never both (validation rejects hybrids).
 - **Automations**: a semantic match fires `LabelAdd` automations like any other label change. That is why the default threshold is high — lower it only for labels that trigger nothing important.
 - **Privacy**: the message (code blocks stripped, cut to 8k characters) is sent to the configured decision provider; every call is recorded in `~/.craft-agent/logs/decisions.jsonl` without the text.
-- **CLI**: `craft-agent label auto-rule-add <id> --semantic "Is …?" [--threshold 0.9] [--value "…"]`
 
 ### Full Example
 
@@ -348,18 +356,23 @@ A workspace that auto-tags Linear issues, deadlines, contacts, and budgets:
 Labels appear in the left sidebar as a multi-level expandable section:
 
 ```
-All Sessions (flat, total count)
-Flagged      (flat, flagged count)
-States       (expandable → status sub-items)
+All Sessions (expandable, total count)
+  ├─ No status   (chats without a status)
+  ├─ Todo, …     (one row per status)
+  ├─ Flagged
+  └─ Archived
 Labels       (expandable)
-  ├─ Views       (expandable → view sub-items)
   ├─ Engineering (label)
   └─ Bug         (label)
+──────────── Workspace
+Sources      (expandable → APIs/MCPs/Local Folders)
+Skills
+Projects
+Pages
+Automations  (expandable → Scheduled/Event-based/Agentic)
 ────────────
-Sources      (expandable → API/MCP/Local)
-Skills       (flat)
-────────────
-Settings     (flat)
+Settings
+What's New
 ```
 
 Clicking a label filters the session list. Clicking a parent label includes sessions tagged with any descendant.

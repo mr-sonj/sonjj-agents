@@ -123,6 +123,7 @@ export const DOC_REFS = {
   decisions: `${APP_ROOT}/docs/decisions.md`,
   autoWorkingDirectory: `${APP_ROOT}/docs/auto-working-directory.md`,
   craftCli: `${APP_ROOT}/docs/craft-cli.md`,
+  appFeatures: `${APP_ROOT}/docs/app-features.md`,
   docsDir: `${APP_ROOT}/docs/`,
 } as const;
 

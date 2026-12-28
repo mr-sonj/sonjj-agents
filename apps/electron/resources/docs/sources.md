@@ -2,9 +2,7 @@
 
 This guide explains how to configure sources (MCP servers, APIs, local filesystems) in Craft Agent.
 
-> **CLI-first workflow (recommended):** Use `craft-agent source ...` commands instead of editing source config files directly.
-> - `craft-agent source --help`
-> - Canonical command reference: [craft-cli.md](./craft-cli.md)
+> **Edit the files directly**, then run `source_test`. The `craft-agent` command is not part of this app: do not run it.
 
 ## Source Setup Process
 
@@ -15,14 +13,16 @@ When a user wants to add a new source, follow this conversational setup process 
 **Before researching or configuring anything**, look for instructions that already cover this service, in this order.
 
 **a) A matching skill.** Skills hold setup instructions for a team's own services and conventions, and they take precedence over this generic workflow.
-1. Run `craft-agent skill list`: it lists workspace, global and project skills with their descriptions. Without the CLI, read the `description` in the frontmatter of each `SKILL.md` under `{workspace}/skills/`, `~/.agents/skills/` and the project's `.agents/skills/`.
+1. Read the `description` in the frontmatter of each `SKILL.md` in the skill folders your system prompt lists under **Skills** (project, workspace, extra folders, global, projects below the working directory).
 2. If a skill's description covers setting up this service or source, read its `SKILL.md` and follow it. Where it differs from the steps below, the skill wins.
 3. A skill doesn't replace the checks that keep a source safe: still trigger the right auth flow, write the Explore mode `permissions.json` (step 4) and run `source_test` (step 6).
 4. If no skill matches, continue; there is no need to mention the check to the user.
 
-**b) A specialized source guide.** Check the product documentation at https://thecraftagents.com/docs for a service-specific setup guide (fetch pages with your web tools, e.g. search for "{service} source setup").
+**b) A specialized source guide.** Check the online documentation at https://thecraftagents.com/docs for a service-specific setup guide (fetch pages with your web tools, e.g. search for "{service} source setup").
 
 **Available guides:** GitHub, Linear, Slack, Gmail, Google Calendar, Google Drive, Google Docs, Google Sheets, Outlook, Microsoft Calendar, Teams, SharePoint, Craft, Filesystem, Brave Search, Memory
+
+The site does not cover what is particular to this app. Where it differs from this file, this file wins: the `craft-agent` command, online sharing and the built-in Slack and Microsoft sign-ins it mentions are not in this app's releases.
 
 **If a guide exists for the service:**
 1. **Read the guide content** carefully
@@ -163,7 +163,7 @@ After validation passes, trigger the appropriate auth flow:
 - Bearer/API key: `source_credential_prompt({ sourceSlug: "{slug}", mode: "bearer" })`
 - Google services: `source_google_oauth_trigger({ sourceSlug: "{slug}" })`
 - Microsoft services: `source_microsoft_oauth_trigger({ sourceSlug: "{slug}" })`
-- Slack: `source_slack_oauth_trigger({ sourceSlug: "{slug}" })`
+- Slack: `source_slack_oauth_trigger({ sourceSlug: "{slug}" })`, only in a build with a Slack app (see [Slack](#slack))
 
 **Do NOT skip validation** - it catches config errors before they cause runtime failures.
 
@@ -249,8 +249,10 @@ Sources are stored as folders under the workspace sources directory:
 
 > **Sources directory path:** The actual sources path is shown in the system prompt
 > as `Sources: <path>`. By default it's `~/.craft-agent/workspaces/{id}/sources/`,
-> but it can be customized per workspace via `sourcesDirectory` in `config.json`.
-> When set, sources are read from that custom path instead.
+> but it can be customized per workspace via `defaults.sourcesDirectory` in the workspace's `config.json`
+> (Settings > Workspace > Sources Directory).
+> When set, sources are read from that custom path instead. An `.agents/sources/` folder in a project is
+> only a place for the project's own notes: sources are not loaded from it.
 
 Each source folder contains:
 - `config.json` - Source configuration (required)
@@ -865,13 +867,15 @@ Uses OAuth via `source_google_oauth_trigger`.
 ### Outlook, Calendar, OneDrive, Teams, SharePoint (Microsoft)
 Provider: `microsoft`, Type: `api`, base URL `https://graph.microsoft.com/v1.0/`.
 Set `microsoftService` (`outlook`, `microsoft-calendar`, `onedrive`, `teams`, `sharepoint`) or `microsoftScopes` (Microsoft Graph scopes). Teams and SharePoint need a work or school account.
-Signs in with the built-in Microsoft app; no credentials needed. Uses OAuth via `source_microsoft_oauth_trigger`.
-
-To use the user's own app registration instead (their organization requires it, or the build has no built-in app), add:
+Uses OAuth via `source_microsoft_oauth_trigger`. This app's releases have no built-in Microsoft app, so the user needs an app registration of their own (Microsoft Entra admin center → App registrations). Add to the `api` block:
 - `microsoftOAuthClientId`: the app's Application (client) ID
 - `microsoftTenantId`: the Directory (tenant) ID or a domain. Needed for a single-tenant app; otherwise leave it out (the sign-in uses `common`).
 
 The app must have the redirect URIs `https://thecraftagents.com/auth/callback` and `http://localhost/callback` under **Mobile and desktop applications** (not Web), and no client secret. Changing `microsoftOAuthClientId` signs the source out; trigger the sign-in again. Setup guide: https://thecraftagents.com/docs/source-guides/microsoft-oauth-setup
+
+### Slack
+Provider: `slack-api`, Type: `api`, base URL `https://slack.com/api/`.
+This app's releases have no built-in Slack app, so `source_slack_oauth_trigger` fails with "Slack OAuth not configured". Use a token instead: the user creates an app at https://api.slack.com/apps, adds the scopes they need, installs it to their Slack workspace and copies the token (`xoxb-…` or `xoxp-…`). Set `"provider": "slack-api"` (not `slack`, which always takes the Slack sign-in route), `"authType": "bearer"` and `"testEndpoint": { "method": "POST", "path": "auth.test" }`, then call `source_credential_prompt` with mode "bearer". Slack answers a bad token with HTTP 200 and `"ok": false`, so call `auth.test` once with the source's tool and check `ok`.
 
 ### Linear
 Provider: `linear`, Type: `mcp`
@@ -899,7 +903,7 @@ Transport: `stdio`, Command: `npx -y @modelcontextprotocol/server-memory`, no au
 
 **Always follow the conversational setup process** (see above). The key steps:
 
-1. **Follow a matching skill first**: If `craft-agent skill list` shows a skill that covers this service, read its `SKILL.md` and follow it
+1. **Follow a matching skill first**: If a skill's description covers this service, read its `SKILL.md` and follow it
 2. **Ask before creating**: Understand user intent, scope, and common tasks
 3. **Choose the right path**: Confirm if this should be a source or a browser-first one-off workflow
 4. **Research before configuring**: Use WebSearch/WebFetch and browser tools as needed
@@ -925,7 +929,7 @@ Technical steps:
    - `source_oauth_trigger` for MCP OAuth
    - `source_google_oauth_trigger` for Google services (Gmail, Calendar, Drive, Docs, Sheets, YouTube, Search Console)
    - `source_microsoft_oauth_trigger` for Microsoft services
-   - `source_slack_oauth_trigger` for Slack
+   - `source_slack_oauth_trigger` for Slack, only in a build with a Slack app; otherwise a bearer token
    - `source_credential_prompt` for API keys/tokens
    - For basic auth with optional password: `source_credential_prompt({ mode: "basic", passwordRequired: false })`
 

@@ -2,9 +2,7 @@
 
 This guide explains how to configure automations in Craft Agent to automate workflows based on events.
 
-> **CLI-first workflow (recommended):** Use `craft-agent automation ...` commands instead of editing JSON directly.
-> - `craft-agent automation --help`
-> - Canonical command reference: [craft-cli.md](./craft-cli.md)
+> **Edit the files directly**, then run `config_validate({ target: "automations" })`. The `craft-agent` command is not part of this app: do not run it.
 
 ## What Are Automations?
 
@@ -21,23 +19,6 @@ Automations are configured in `automations.json` at the root of your workspace:
 
 ```
 ~/.craft-agent/workspaces/{workspaceId}/automations.json
-```
-
-## Recommended CLI Commands
-
-```bash
-craft-agent automation list
-craft-agent automation get <id>
-craft-agent automation create --event LabelAdd --matcher "^urgent$" --prompt "..."
-craft-agent automation update <id> --json '{...}'
-craft-agent automation enable <id>
-craft-agent automation disable <id>
-craft-agent automation duplicate <id>
-craft-agent automation history [<id>] --limit 20
-craft-agent automation last-executed <id>
-craft-agent automation test <id> --match "..."
-craft-agent automation lint
-craft-agent automation validate
 ```
 
 ## Basic Structure
@@ -70,7 +51,7 @@ craft-agent automation validate
 | `LabelConfigChange` | Label configuration changed | Always matches |
 | `PermissionModeChange` | Permission mode changed | New mode name |
 | `FlagChange` | Session flagged/unflagged | `true` or `false` |
-| `SessionStatusChange` | Session status changed | New status (e.g., `done`, `in_progress`) |
+| `SessionStatusChange` | Session status changed | New status ID (e.g., `done`, `needs-review`); empty when the status is taken off |
 | `SchedulerTick` | Runs every minute | Uses cron matching |
 
 > **Note:** `TodoStateChange` is a deprecated alias for `SessionStatusChange`. Existing configs using the old name will continue to work but will show a deprecation warning during validation.
@@ -100,6 +81,7 @@ Send a prompt to Craft Agent (creates a new session for scheduled prompts).
 **Features:**
 - Use `@mentions` to reference sources or skills
 - The event's `CRAFT_*` variables are expanded (e.g., `$CRAFT_LABEL`); no other environment variables, so `$HOME` or an API key expands to nothing
+- The session starts in the working directory of the automation's project (see [Projects](#projects-for-prompt-actions)); without one, in the folder the user last picked in a chat, else in the workspace's working directory. Auto working directory never moves it. When the folder matters, set `projectId` or give the absolute path in the prompt
 
 **LLM Connection & Model:** Optionally specify which AI provider and model to use for the created session. If omitted, the workspace default connection and model are used.
 
@@ -262,7 +244,7 @@ These are automatically set by the automation system based on the triggering eve
 | `LabelAdd` / `LabelRemove` | `$CRAFT_LABEL` | The label entry that was added/removed (`bug`, `priority::3`) |
 | `PermissionModeChange` | `$CRAFT_OLD_MODE`, `$CRAFT_NEW_MODE` | Previous and new permission mode |
 | `FlagChange` | `$CRAFT_IS_FLAGGED` | `true` or `false` |
-| `SessionStatusChange` | `$CRAFT_OLD_STATE`, `$CRAFT_NEW_STATE` | Previous and new status |
+| `SessionStatusChange` | `$CRAFT_OLD_STATE`, `$CRAFT_NEW_STATE` | Previous and new status; empty for a session without one, as new chats are |
 | `SchedulerTick` | `$CRAFT_LOCAL_TIME`, `$CRAFT_LOCAL_DATE` | Current time (`14:30`) and date (`2026-03-09`) |
 
 ### User-Defined Webhook Secrets (CRAFT_WH_*)
@@ -550,7 +532,7 @@ This creates a session with the "Scheduled" and "morning-briefing" labels applie
 }
 ```
 
-- The value is the project's `id` (`proj_…`) from `projects/<slug>/config.json`, not its slug or name. `craft-agent automation validate` warns about an id that names no project.
+- The value is the project's `id` (`proj_…`) from `projects/<slug>/config.json`, not its slug or name.
 - The project applies to every prompt action of the automation, test runs included. Webhook and script actions ignore it.
 - In the app, pick it in the automation's menu (**Project**) or on its detail page; the project's **Automations** tab lists the automations that use it.
 - A project that no longer exists is ignored (the session starts without one), and deleting a project removes it from its automations.
@@ -862,7 +844,7 @@ A single automation can have both prompt and webhook actions. They execute in or
 
 Automations are validated when:
 1. The workspace is loaded
-2. You change automations with the `craft-agent automation` CLI (a direct Write/Edit of `automations.json` is redirected to the CLI, which validates before writing)
+2. You Write or Edit `automations.json`: content that does not validate is rejected before it is written
 3. You run `config_validate` with target `automations` or `all`
 
 **An invalid automation only stops itself.** When the file is loaded, each automation is checked on its own: one that fails (an unknown action type such as the removed `command`, a bad cron or regex, an unknown event) is skipped and the others keep running. The Automations screen marks it **Not running** and its page says why; agent-event automations get the same mark, because they never run. If `automations.json` isn't valid JSON, nothing new can load: the last loaded automations keep running and the screen shows the parse error.

@@ -5,6 +5,12 @@ the app shows these sections in What's New. Patch versions hold fixes and smalle
 large new feature, major versions a change you have to act on. Versions up to 0.16.5-mod.3 were numbered
 differently. Each feature is described in [FEATURES.md](FEATURES.md).
 
+## 1.7.1
+
+- **The agent knows this app better.** Its built-in guides now cover projects in your own folders, Files, Git, the checklist,
+  chats without a status and what is turned off here. They no longer tell it to run a command the app does not have, or to
+  offer public links and sign-ins that do not work.
+
 ## 1.7.0
 
 - **A checklist from your notes.** Turn on *Checklist from Notes* in the workspace settings, and the new **Checklist** tab
