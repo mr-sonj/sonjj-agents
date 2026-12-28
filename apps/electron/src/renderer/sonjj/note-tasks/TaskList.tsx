@@ -5,7 +5,7 @@ import { atom, useAtom, useAtomValue } from 'jotai'
 import { ChevronRight, Eye, EyeOff, FileText, FileX, MessageSquare, MessageSquarePlus, Pin, PinOff } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { lastDay } from '@craft-agent/shared/sonjj/note-tasks/note-date'
-import type { NoteTask, TaskNote } from '@craft-agent/shared/sonjj/note-tasks/types'
+import type { NoteTask, TaskNote, TickedTask } from '@craft-agent/shared/sonjj/note-tasks/types'
 import { sessionMetaMapAtom } from '@/atoms/sessions'
 import { StatusBadge } from '@/components/app-shell/kanban/StatusBadge'
 import { ContextMenu, ContextMenuTrigger, StyledContextMenuContent, StyledContextMenuItem } from '@/components/ui/styled-context-menu'
@@ -17,6 +17,7 @@ import { canChoose, choices, type Job, progressOf, type TaskGroup } from './mess
 
 export interface Actions {
   tick: (note: TaskNote, task: NoteTask) => void
+  untick: (note: TaskNote, task: NoteTask) => void
   start: (note: TaskNote, job: Job) => void
   openNote: (note: TaskNote, task?: NoteTask) => void
   openSession: (sessionId: string) => void
@@ -161,11 +162,10 @@ function Task({ task, top, note, place, parentSession, actions }: { task: NoteTa
             <input
               type="checkbox"
               checked={task.done}
-              disabled={task.done}
-              aria-label={t('sonjjNoteTasks.tick', { name: task.title })}
-              title={t('sonjjNoteTasks.tick', { name: task.title })}
+              aria-label={t(task.done ? 'sonjjNoteTasks.untick' : 'sonjjNoteTasks.tick', { name: task.title })}
+              title={t(task.done ? 'sonjjNoteTasks.untick' : 'sonjjNoteTasks.tick', { name: task.title })}
               className="mt-[3px] size-3.5 shrink-0 accent-accent"
-              onChange={() => actions.tick(note, task)}
+              onChange={() => (task.done ? actions.untick : actions.tick)(note, task)}
             />
             <button
               type="button"
@@ -204,6 +204,44 @@ function Task({ task, top, note, place, parentSession, actions }: { task: NoteTa
           {task.children.map(child => <Task key={child.line} task={child} top={top} note={note} place={place} parentSession={sessionId ?? parentSession} actions={actions} />)}
         </div>
       )}
+    </div>
+  )
+}
+
+export interface TickedActions {
+  untick: (task: TickedTask) => void
+  openNote: (task: TickedTask) => void
+}
+
+/** Ticked in its note, to open again. `today`: to say which note it is in, when nothing above does. */
+export function Ticked({ task, today, actions }: { task: TickedTask; today?: string; actions: TickedActions }) {
+  const { t, i18n } = useTranslation()
+  const label = t('sonjjNoteTasks.untick', { name: task.title })
+  return (
+    <div className="flex min-w-0 items-start gap-2 rounded-md py-1 pl-2 pr-1.5 text-label hover:bg-fill-hover">
+      <input type="checkbox" checked aria-label={label} title={label} className="mt-[3px] size-3.5 shrink-0 accent-accent" onChange={() => actions.untick(task)} />
+      <button type="button" title={task.path} onClick={() => actions.openNote(task)} className="min-w-0 flex-1 text-left text-tertiary outline-none [overflow-wrap:anywhere] focus-visible:underline">
+        <span className="line-through">{task.title}</span>
+        {today && <span className="block truncate text-label-sm">{noteHeading(task.box.file, today, i18n.language, t).title}</span>}
+      </button>
+    </div>
+  )
+}
+
+/** What is ticked in one note. */
+export function TickedNote({ file, tasks, today, place, actions }: { file: string; tasks: TickedTask[]; today: string; place: string; actions: TickedActions }) {
+  const { t, i18n } = useTranslation()
+  const [isOpen, toggle] = useFold(`${place}:${file}`, false)
+  const { title, detail } = noteHeading(file, today, i18n.language, t)
+  return (
+    <div className="pl-3">
+      <button type="button" title={tasks[0]?.path} aria-expanded={isOpen} onClick={toggle} className={cn(row, 'w-full hover:bg-fill-hover')}>
+        <Chevron isOpen={isOpen} />
+        <span className="min-w-0 truncate text-secondary">{title}</span>
+        <span className="min-w-0 flex-1 truncate text-tertiary">{detail}</span>
+        <span className="shrink-0 text-tertiary tabular-nums">{tasks.length}</span>
+      </button>
+      {isOpen && tasks.map(task => <Ticked key={task.line} task={task} actions={actions} />)}
     </div>
   )
 }

@@ -16,10 +16,10 @@ import type { FilesStore } from '../files/store'
 import { errorText, useOpenFile, useSelected } from '../files/use-files'
 import { diffSettings, GitDiff, type ShownDiff } from './GitDiff'
 import { GitHistory } from './GitHistory'
-import { MARKS, MAX_ROWS, useGit } from './marks'
+import { MARKS, MAX_ROWS } from './marks'
 import { readDiffs } from './read-diffs'
 import { RowButton } from './RowButton'
-import { type CommitAnswers, UnsavedError } from './store'
+import { type CommitAnswers, gitStore, UnsavedError } from './store'
 
 const two = (value: number) => String(value).padStart(2, '0')
 const defaultMessage = (now = new Date()) =>
@@ -27,7 +27,8 @@ const defaultMessage = (now = new Date()) =>
 
 export function GitPanel({ files, root }: { files: FilesStore; root: string }) {
   const { t } = useTranslation()
-  const git = useGit(files)
+  // `useChangedCount`, in the tab over the tree, keeps it up to date
+  const git = gitStore(files)
   const status = useSelected(git, state => state.status)
   const busy = useSelected(git, state => state.busy)
   const error = useSelected(git, state => state.error)

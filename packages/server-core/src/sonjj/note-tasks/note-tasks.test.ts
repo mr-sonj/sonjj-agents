@@ -216,6 +216,62 @@ test('a click ticks the box that was seen, or none', async () => {
   expect(readFileSync(join(root, 'd/a.md'), 'utf8').endsWith('- [ ] Same\n- [x] Same')).toBe(true)
 })
 
+test('what was ticked by hand can be found and opened again', async () => {
+  const text = '- [ ] A\n- [/] Same\n- [ ] Same\n- [ ] B\r\n'
+  put('d/a.md', text)
+  await save(['d'])
+  const list = () => ask('noteTasksList', {})
+  const ticked = async () => (await list()).ticked!.map(({ title, line }) => [title, line])
+  for (const line of [2, 3, 1]) {
+    const note = (await list()).notes[0]!
+    expect(await ask('noteTasksTick', { box: note.tasks[line - 1]!.ref, line, version: note.version })).toBe(true)
+  }
+  expect(await ticked()).toEqual([['A', 1], ['Same', 3], ['Same', 2]])
+  const [a, , same] = (await list()).ticked!
+  // Right after a tick, the new version of the note is not known yet
+  expect(await ask('noteTasksUntick', { box: a!.box, line: 1 })).toBe(true)
+  expect(await ask('noteTasksUntick', { box: same!.box, line: 2 })).toBe(true)
+  expect(read('d/a.md')).toBe('- [ ] A\n- [/] Same\n- [x] Same\n- [ ] B\r\n')
+  expect(await ticked()).toEqual([['Same', 3]])
+
+  put('d/a.md', `new\n\n${read('d/a.md').replace('- [/] Same\n', '')}`)
+  const [moved] = (await list()).ticked!
+  expect(moved).toMatchObject({ title: 'Same', line: 4, path: join(root, 'd/a.md') })
+  expect(await ask('noteTasksUntick', moved!)).toBe(true)
+  expect(read('d/a.md')).toBe('new\n\n- [ ] A\n- [ ] Same\n- [ ] B\r\n')
+  expect(await ticked()).toEqual([])
+})
+
+test('lists what is ticked in any way, by hand first, without the steps of what is done', async () => {
+  put('d/2026-12-28.md', '- [x] Done\n\t- [x] Its step\n- [ ] Open\n\t- [x] Step\n- [ ] By hand')
+  put('d/2026-12-27.md', '- [x] All done')
+  put('d/todo.md', '- [x] Followed')
+  put('d/guide.md', '- [x] Guide')
+  await ask('noteTasksSaveSettings', { ...ON, folders: ['d'], skip: [], follow: ['d/todo.md'] })
+  const note = (await ask('noteTasksList', {})).notes[0]!
+  await ask('noteTasksTick', { box: note.tasks[1]!.ref, line: 5, version: note.version })
+  const ticked = (await ask('noteTasksList', {})).ticked!
+  expect(ticked.map(({ title, byHand, followed }) => [title, !!byHand, !!followed])).toEqual([
+    ['By hand', true, false], ['Done', false, false], ['Step', false, false], ['All done', false, false], ['Followed', false, true],
+  ])
+  expect(await ask('noteTasksUntick', ticked[3]!)).toBe(true)
+  expect(read('d/2026-12-27.md')).toBe('- [ ] All done')
+})
+
+test('a box ticked elsewhere can be opened from its line, and one opened elsewhere is not listed as ticked', async () => {
+  put('d/a.md', '- [ ] Parent\n\t- [x] Step')
+  await save(['d'])
+  const note = (await ask('noteTasksList', {})).notes[0]!
+  expect(await ask('noteTasksUntick', { box: note.tasks[0]!.children[0]!.ref, line: 2, version: note.version })).toBe(true)
+  expect(read('d/a.md')).toBe('- [ ] Parent\n\t- [ ] Step')
+  const now = (await ask('noteTasksList', {})).notes[0]!
+  await ask('noteTasksTick', { box: now.tasks[0]!.ref, line: 1, version: now.version })
+  put('d/a.md', '- [ ] Parent\n\t- [ ] Step')
+  expect((await ask('noteTasksList', {})).ticked).toEqual([])
+  writeFileSync(join(ws, 'note-tasks/ticked.json'), 'broken')
+  expect((await ask('noteTasksList', {})).ticked).toEqual([])
+})
+
 test('everywhere is not the home folder', () => {
   const all = { enabled: true, everywhere: true, folders: ['notes'], skip: [], follow: [] }
   expect(foldersOf(all, '/home/me/notes', '/home/me')).toEqual(['.'])

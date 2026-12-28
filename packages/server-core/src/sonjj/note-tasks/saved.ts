@@ -6,6 +6,7 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { BoxRef, NoteTasksSettings } from '@craft-agent/shared/sonjj/note-tasks/types'
 import { atomicWriteFileSync } from '@craft-agent/shared/utils'
 import { isWithin } from '../shared/trash'
+import type { OpenMark } from './boxes'
 
 export interface NoteTaskLink {
   id: string
@@ -16,7 +17,17 @@ export interface NoteTaskLink {
   notTicked?: true
 }
 
-type Name = 'settings' | 'links' | 'hidden'
+/** A box the user ticked in the list, to find it again when that was a mistake */
+export interface TickedBox {
+  box: BoxRef
+  line: number
+  /** Of its note, just after */
+  version: string
+  /** What was in the box before */
+  mark: OpenMark
+}
+
+type Name = 'settings' | 'links' | 'hidden' | 'ticked'
 const pathOf = (workspaceRoot: string, name: Name) => join(workspaceRoot, 'note-tasks', `${name}.json`)
 
 function readJson(workspaceRoot: string, name: Name): unknown {
@@ -65,6 +76,20 @@ export const readHidden = (workspaceRoot: string): BoxRef[] => (readJson(workspa
 export function saveHidden(workspaceRoot: string, isOut: (box: BoxRef) => boolean, added: BoxRef[]) {
   writeJson(workspaceRoot, 'hidden', [...readHidden(workspaceRoot).filter(box => !isOut(box)), ...added])
 }
+
+const MAX_TICKED = 50
+
+/** Latest first. Only a help for the user: when it cannot be understood, it starts again. */
+export function readTicked(workspaceRoot: string): TickedBox[] {
+  try {
+    const saved = readJson(workspaceRoot, 'ticked')
+    return Array.isArray(saved) ? saved : []
+  } catch {
+    return []
+  }
+}
+
+export const saveTicked = (workspaceRoot: string, ticked: TickedBox[]) => writeJson(workspaceRoot, 'ticked', ticked.slice(0, MAX_TICKED))
 
 /** Empty when there are none yet. Throws when the file cannot be understood, for nobody to write over it. */
 export function readLinks(workspaceRoot: string): NoteTaskLink[] {

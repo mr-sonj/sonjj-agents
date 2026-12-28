@@ -5,19 +5,20 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { loadWorkspaceProjects } from '@craft-agent/shared/projects'
 import { getSessionFilePath, readSessionHeader } from '@craft-agent/shared/sessions'
-import { compareNotes } from '@craft-agent/shared/sonjj/note-tasks/note-date'
-import type { BoxRef, NoteTask, NoteTaskList, NoteTasksRequest, NoteTasksResult, PlaceSuggestion } from '@craft-agent/shared/sonjj/note-tasks/types'
+import { compareNotes, lastDay } from '@craft-agent/shared/sonjj/note-tasks/note-date'
+import type { BoxRef, NoteTask, NoteTaskList, NoteTasksOperations, NoteTasksRequest, NoteTasksResult, PlaceSuggestion, TickedTask } from '@craft-agent/shared/sonjj/note-tasks/types'
 import { loadWorkspaceConfig } from '@craft-agent/shared/workspaces'
 import { isAutoWorkingDirectoryOn, resolveHomePath, routeWorkingDirectory } from '../../decisions/cwd-router'
 import { Explorer, workspaceFolder } from '../files/operations'
 import { walk } from '../files/walk'
 import { isWithin, trashFromShell } from '../shared/trash'
 import { allBoxes } from './boxes'
-import { findIn, readTaskNotes, type TaskNotes, tickBoxes, tickSeen, versionOf } from './notes'
-import { changeLinks, changesSaved, type NoteTaskLink, readHidden, readLinks, readSettings, sameBox, saveHidden, saveSettings } from './saved'
+import { type ChangedBox, changeSeen, findIn, locate, readTaskNotes, type TaskNotes, tickBoxes, versionOf } from './notes'
+import { changeLinks, changesSaved, type NoteTaskLink, readHidden, readLinks, readSettings, readTicked, sameBox, saveHidden, saveSettings, saveTicked, type TickedBox } from './saved'
 import { suggestPlace } from './suggest'
 
 const MAX_TASKS = 2000
+const MAX_TICKED_LISTED = 300
 
 export const isNoteTasksRequest = (request: { op: string }): request is NoteTasksRequest => request.op.startsWith('noteTasks')
 
@@ -29,7 +30,8 @@ export async function runNoteTasks(root: string, workspaceRoot: string, explorer
     case 'noteTasksSettings': return readSettings(workspaceRoot)
     case 'noteTasksSaveSettings': return saveSettings(workspaceRoot, root, request)
     case 'noteTasksList': return list(root, workspaceRoot, explorer)
-    case 'noteTasksTick': return tickSeen(explorer, root, readSettings(workspaceRoot), request)
+    case 'noteTasksTick': return tick(root, workspaceRoot, explorer, request)
+    case 'noteTasksUntick': return untick(root, workspaceRoot, explorer, request)
     case 'noteTasksSuggest': return suggest(root, workspaceRoot, request, complete)
     case 'noteTasksLink': return link(root, workspaceRoot, explorer, request.sessionId, request.boxes)
     case 'noteTasksHide': return hide(root, workspaceRoot, explorer, request.boxes, request.hidden)
@@ -60,6 +62,56 @@ async function hide(root: string, workspaceRoot: string, explorer: Explorer, box
   // It may have been hidden in another note, before it moved to this one
   saveHidden(workspaceRoot, ref => isMeant(ref) || hiddenBy(ref, read).some(box => isMeant(box.ref)), hidden ? boxes : [])
   return null
+}
+
+/** No line moved, so what was known of the other boxes in these notes still holds. */
+const afterChange = (ticked: TickedBox[], changed: ChangedBox[]) => ticked.map(known => {
+  const change = changed.find(({ box, before }) => box.file === known.box.file && before === known.version)
+  return change ? { ...known, version: change.version } : known
+})
+
+async function tick(root: string, workspaceRoot: string, explorer: Explorer, request: NoteTasksOperations['noteTasksTick']['request']): Promise<boolean> {
+  const changed = await changeSeen(explorer, root, readSettings(workspaceRoot), request, { done: true })
+  if (!changed) return false
+  const added = changed.map(({ box, line, version, mark }) => ({ box, line, version, mark }))
+  if (added.length > 0) saveTicked(workspaceRoot, [...added, ...afterChange(readTicked(workspaceRoot), changed)])
+  return true
+}
+
+async function untick(root: string, workspaceRoot: string, explorer: Explorer, { box, line, version }: NoteTasksOperations['noteTasksUntick']['request']): Promise<boolean> {
+  const same = readTicked(workspaceRoot).filter(known => sameBox(known.box, box))
+  const known = same.find(other => other.line === line) ?? same[0]
+  const seen = version === undefined ? known : { box, line, version }
+  if (!seen) return false
+  const changed = await changeSeen(explorer, root, readSettings(workspaceRoot), seen, { done: false, mark: known?.mark ?? ' ' })
+  if (!changed) return false
+  const isKnown = (other: TickedBox) => !!known && sameBox(other.box, known.box) && other.line === known.line
+  saveTicked(workspaceRoot, afterChange(readTicked(workspaceRoot).filter(other => !isKnown(other)), changed))
+  return true
+}
+
+/** Ticked boxes that are not just steps of another ticked one. */
+const doneIn = (tasks: NoteTask[]): NoteTask[] => tasks.flatMap(task => task.done ? [task] : doneIn(task.children))
+
+/** What is ticked: by the user in the list, then whatever else is in these `files`. */
+function tickedIn(root: string, workspaceRoot: string, read: TaskNotes, files: { file: string; changed: number; followed: boolean }[]): TickedTask[] {
+  const found = new Map<NoteTask, TickedTask>()
+  const followed = new Set(files.filter(note => note.followed).map(note => note.file))
+  const add = (task: NoteTask, byHand: boolean) => {
+    if (!task.done || found.has(task)) return
+    const { ref, title, line } = task
+    found.set(task, {
+      box: ref, title, line, version: versionOf(read.texts.get(ref.file)!), path: join(root, ref.file),
+      ...(byHand && { byHand }), ...(followed.has(ref.file) && { followed: true as const }),
+    })
+  }
+  for (const known of readTicked(workspaceRoot)) locate(known, read).forEach(task => add(task, true))
+  const newest = files.filter(note => note.followed || lastDay(note.file)).sort(compareNotes)
+  for (const { file } of newest) {
+    if (found.size >= MAX_TICKED_LISTED) break
+    doneIn(read.notes.get(file)!).forEach(task => add(task, false))
+  }
+  return [...found.values()].slice(0, MAX_TICKED_LISTED)
 }
 
 /** Sessions that became done while nobody ticked: the tasks were turned off, or something else wrote the session's file. */
@@ -102,7 +154,7 @@ async function list(root: string, workspaceRoot: string, explorer: Explorer): Pr
   }
   const notTicked = links.filter(link => link.notTicked)
     .map(({ id, sessionId, boxes }) => ({ linkId: id, sessionId, texts: boxes.map(box => box.text) }))
-  return { notes: listed, more, ...(partial && { partial }), missingFolders, notTicked }
+  return { notes: listed, more, ...(partial && { partial }), missingFolders, notTicked, ticked: tickedIn(root, workspaceRoot, read, files) }
 }
 
 const link = (root: string, workspaceRoot: string, explorer: Explorer, sessionId: string, refs: BoxRef[]): Promise<null> =>

@@ -119,7 +119,7 @@ are the server's.
   follows the open note, up to five links away. Searches know `path:`, `file:`, `tag:`, `-`, `OR` and quotes; other words are
   looked for in names, not in the text.
 - **Obsidian**: daily notes, templates, the graph and the folder for pictures follow the settings in `.obsidian`, when there are any.
-- **Git**: when the folder is in a repository, changed files are colored in the tree, and a panel below it shows the
+- **Git**: when the folder is in a repository, the tab shows how many files changed, they are colored in the tree, and a panel below it shows the
   differences, commits, pulls, pushes, resolves conflicts and brings back earlier versions of a file. It uses the Git and
   the sign-in of the computer the files are on.
 
@@ -140,7 +140,7 @@ working directory that holds the home folder needs chosen folders.
 Notes with a day (`2026-12-28`) or week (`2026-W52`) in their name come first, those of the last 14 days open, then the
 notes and folders the user follows. Check boxes in other notes are often steps of a guide: those notes are folded up, not
 counted, and grouped by heading, and each heading can start one session for all its boxes. Boxes below a
-task show as its progress (`1/4`). Tasks can be hidden and notes skipped, which is kept beside the notes.
+task show as its progress (`1/4`). *Done* lists the ticked boxes of these notes, to open them again. Tasks can be hidden and notes skipped, which is kept beside the notes.
 
 Looking at tasks creates nothing. A click on one opens a card: which boxes below it and which text go into the chat,
 the message itself, which says what note and headings the task is from, and the project and folder to work in, suggested

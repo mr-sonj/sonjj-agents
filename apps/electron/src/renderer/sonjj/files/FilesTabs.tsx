@@ -7,15 +7,27 @@ import { useTranslation } from 'react-i18next'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { isSessionsNavigation, useNavigationState } from '@/contexts/NavigationContext'
+import { useChangedCount } from '../git'
 import { openTasks, useFollowNoteTasks, useNoteTasks } from '../note-tasks/store'
 import { hasFileExplorer } from './api'
 import { listTabAtom } from './list-tab'
 import { localNow } from './local-now'
+import type { FilesStore } from './store'
+import { useFilesStore } from './use-files'
+
+/** How many files git would commit */
+function ChangedCount({ store }: { store: FilesStore }) {
+  const { t } = useTranslation()
+  const count = useChangedCount(store)
+  if (count === 0) return null
+  return <span title={t('sonjjGit.changes', { count })} className="text-tertiary tabular-nums">{count > 99 ? '99+' : count}</span>
+}
 
 export function FilesTabs() {
   const { t } = useTranslation()
   const [tab, setTab] = useAtom(listTabAtom)
   const { activeWorkspaceId } = useAppShellContext()
+  const store = useFilesStore()
   useFollowNoteTasks(activeWorkspaceId)
   const { settings, list } = useNoteTasks(activeWorkspaceId)
   const hasTasks = !!settings?.enabled
@@ -29,7 +41,7 @@ export function FilesTabs() {
     <Tabs value={tab === 'tasks' && !hasTasks ? 'chats' : tab} onValueChange={value => setTab(value as typeof tab)} className="shrink-0 px-2.5 pt-2.5">
       <TabsList className="titlebar-no-drag flex w-full">
         <TabsTrigger value="chats" className="min-w-0 flex-1"><MessagesSquare />{t('sonjjFiles.chats')}</TabsTrigger>
-        <TabsTrigger value="files" className="min-w-0 flex-1"><FolderTree />{t('sonjjFiles.files')}</TabsTrigger>
+        <TabsTrigger value="files" className="min-w-0 flex-1"><FolderTree />{t('sonjjFiles.files')}{store && <ChangedCount store={store} />}</TabsTrigger>
         {hasTasks && (
           <TabsTrigger value="tasks" className="min-w-0 flex-1">
             <ListTodo />{t('sonjjNoteTasks.tasks')}{count > 0 && <span className="text-tertiary tabular-nums">{count}</span>}

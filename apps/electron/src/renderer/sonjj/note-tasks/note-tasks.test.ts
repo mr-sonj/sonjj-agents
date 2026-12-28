@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { createStore } from 'jotai'
 import type { NoteTask } from '@craft-agent/shared/sonjj/note-tasks/types'
 import { filesShownAtom, listTabAtom } from '../files/list-tab'
-import { arrange, countToDo, groupsOf } from './arrange'
+import { arrange, countToDo, groupsOf, groupTicked } from './arrange'
 import { noteHeading } from './headings'
 import { afterError } from './after-error'
 import { chosenRefs, defaultChoice, messageFor, progressOf, toggled } from './message'
@@ -115,4 +115,15 @@ test('a followed note is among those of these days, whatever its name', () => {
   expect(seen.recent.map(({ file }) => file)).toEqual(['/2026-12-28.md', '/2026-01-01.md', '/todo.md', '/cases/b.md'])
   expect([seen.others.map(({ file }) => file), seen.older]).toEqual([['/guide.md'], []])
   expect(countToDo(seen.recent)).toBe(4)
+})
+
+test('what is ticked: the last five by hand, then the rest by note, newest first', () => {
+  const ticked = (file: string, line: number, byHand?: true) => ({ box: { file, text: `${line}`, parents: [] }, title: `${line}`, line, version: '', path: file, ...(byHand && { byHand }) })
+  const all = [
+    ...[9, 3, 5, 1, 7, 2].map(line => ticked('/2026-12-27.md', line, true)),
+    ticked('/todo.md', 1), ticked('/2026-12-28.md', 4), ticked('/2026-12-27.md', 8),
+  ]
+  const { latest, notes } = groupTicked(all)
+  expect(latest.map(task => task.line)).toEqual([9, 3, 5, 1, 7])
+  expect(notes.map(note => [note.file, note.tasks.map(task => task.line)])).toEqual([['/2026-12-28.md', [4]], ['/2026-12-27.md', [2, 8]], ['/todo.md', [1]]])
 })

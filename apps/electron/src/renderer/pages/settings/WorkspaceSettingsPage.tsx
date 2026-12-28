@@ -35,6 +35,7 @@ import { SourceAvatar } from '@/components/ui/source-avatar'
 import { toast } from 'sonner'
 import { ExtraSkillFolders } from './ExtraSkillFolders'
 import { NoteTasksSettings } from '@/sonjj/note-tasks'
+import { DefaultSourcesCard } from '@/sonjj/default-sources'
 import { ChevronRight } from 'lucide-react'
 
 import {
@@ -584,7 +585,7 @@ export default function WorkspaceSettingsPage() {
         description={t("settings.workspace.defaultSourcesDesc")}
       >
         {availableSources.length > 0 ? (
-          <SettingsCard>
+          <DefaultSourcesCard key={activeWorkspaceId} sources={availableSources} enabled={enabledSourceSlugs}>
             {availableSources.map((source) => (
               <SettingsToggle
                 key={source.config.slug}
@@ -599,7 +600,7 @@ export default function WorkspaceSettingsPage() {
                 onCheckedChange={(checked) => handleSourceToggle(source.config.slug, checked)}
               />
             ))}
-          </SettingsCard>
+          </DefaultSourcesCard>
         ) : (
           <p className="text-label text-tertiary">{t("settings.workspace.noSourcesConfigured")}</p>
         )}

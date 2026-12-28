@@ -7,6 +7,7 @@ import type { BoxRef, NoteTask } from '@craft-agent/shared/sonjj/note-tasks/type
 const MARKERS = String.raw`(?:(?:[-*+]|\d{1,9}[.)])[ \t]{1,4})`
 const BOX = new RegExp(String.raw`^\s*${MARKERS}+\[(.)\][ \t]+(.*)$`)
 const OPEN_BOX = new RegExp(String.raw`^(\s*${MARKERS}+\[)[ /](?=\][ \t])`)
+const DONE_BOX = new RegExp(String.raw`^(\s*${MARKERS}+\[)[^ /](?=\][ \t])`)
 /** Most notes have none, and need not be read line by line */
 const ANY_BOX = /\[.\][ \t]/
 const HEADING = /^\uFEFF?(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/
@@ -181,5 +182,19 @@ export function tickLines(text: string, lines: number[]): string {
   const chosen = new Set(lines)
   return text.split('\n')
     .map((line, i) => chosen.has(i + 1) ? line.replace(OPEN_BOX, '$1x') : line)
+    .join('\n')
+}
+
+export type OpenMark = ' ' | '/'
+
+/** What is in the open box on this line, from 1. */
+export const openMark = (text: string, line: number): OpenMark =>
+  OPEN_BOX.exec(text.split('\n')[line - 1] ?? '')?.[0].endsWith('/') ? '/' : ' '
+
+/** `lines` from 1. Those without a ticked box stay as they are. */
+export function untickLines(text: string, lines: number[], mark: OpenMark): string {
+  const chosen = new Set(lines)
+  return text.split('\n')
+    .map((line, i) => chosen.has(i + 1) ? line.replace(DONE_BOX, `$1${mark}`) : line)
     .join('\n')
 }

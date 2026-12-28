@@ -15,7 +15,10 @@ differently. Each feature is described in [FEATURES.md](FEATURES.md).
   it, or start one for all items under a heading: choose the steps, edit the message, which says where the item is from,
   and check the project and folder it suggests. Nothing is sent until you send it. When the session is done, by its status
   or on the board, its boxes are ticked in the note. Hide what you do not need, or skip a whole note, without changing the
-  note. On a remote server, update the server too.
+  note. Ticked one by mistake? Undo it right away, or open it again later under *Done*, which lists what
+  is ticked in these notes. On a remote server, update the server too.
+- **The Files tab shows how many files changed** since the last commit, when the folder uses Git.
+- **Default Sources take one line in the workspace settings**, with the names of those that are on. Click it for the switches.
 
 ## 1.6.1
 

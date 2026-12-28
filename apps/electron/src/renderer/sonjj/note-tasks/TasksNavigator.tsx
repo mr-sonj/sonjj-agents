@@ -6,7 +6,7 @@ import { RefreshCw, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { lastDay } from '@craft-agent/shared/sonjj/note-tasks/note-date'
-import type { NoteTaskList, TaskNote } from '@craft-agent/shared/sonjj/note-tasks/types'
+import type { BoxRef, NoteTaskList, TaskNote } from '@craft-agent/shared/sonjj/note-tasks/types'
 import { PanelHeader } from '@/components/app-shell/PanelHeader'
 import { HeaderIconButton } from '@/components/ui/HeaderIconButton'
 import { useAppShellContext } from '@/context/AppShellContext'
@@ -16,11 +16,11 @@ import { listTabAtom } from '../files/list-tab'
 import { localNow } from '../files/local-now'
 import { saveAllFiles, type FilesStore } from '../files/store'
 import { errorText, useFilesStore, useOpenFile } from '../files/use-files'
-import { arrange, countToDo } from './arrange'
+import { arrange, countToDo, groupTicked, recentlyTicked } from './arrange'
 import { CreateSession } from './CreateSession'
 import type { Job } from './message'
 import { useNoteTasks, useReadNoteTasks } from './store'
-import { type Actions, Note, Section } from './TaskList'
+import { type Actions, Note, Section, Ticked, type TickedActions, TickedNote } from './TaskList'
 
 /** Takes the place of everything after it in the list column while tasks are shown. */
 export function TasksNavigator({ compensateForStoplight }: { compensateForStoplight: boolean }) {
@@ -56,12 +56,23 @@ function Tasks({ store, workspaceId, compensateForStoplight }: { store: FilesSto
     // The note may be open in a tab. This reads the tasks again too
     void store.refresh()
   }
+  const untick = (box: { box: BoxRef; line: number; version?: string }, title: string) => void attempt(async () => {
+    await saveAllFiles()
+    if (!await store.api('noteTasksUntick', box)) toast.warning(t('sonjjNoteTasks.gone'), { description: title })
+  })
   const actions: Actions = {
     tick: (note, task) => void attempt(async () => {
       // What is typed into the note but not saved yet would be in conflict with the tick
       await saveAllFiles()
-      if (!await store.api('noteTasksTick', { box: task.ref, line: task.line, version: note.version })) toast.warning(t('sonjjNoteTasks.gone'), { description: task.title })
+      if (!await store.api('noteTasksTick', { box: task.ref, line: task.line, version: note.version })) {
+        toast.warning(t('sonjjNoteTasks.gone'), { description: task.title })
+        return
+      }
+      // It leaves the list at once, and the box is clicked by mistake easily
+      const undo = () => untick({ box: task.ref, line: task.line }, task.title)
+      toast.success(t('sonjjNoteTasks.isTicked', { name: task.title }), { action: { label: t('sonjjFiles.undo'), onClick: undo } })
     }),
+    untick: (note, task) => untick({ box: task.ref, line: task.line, version: note.version }, task.title),
     start: (note, task) => setStarting({ task, path: note.path }),
     openNote: (note, task) => void openFile(note.path, task && { line: task.line, column: 0, length: 0 }),
     hide: (tasks, hidden) => void attempt(() => store.api('noteTasksHide', { boxes: tasks.map(task => task.ref), hidden })),
@@ -86,6 +97,12 @@ function Tasks({ store, workspaceId, compensateForStoplight }: { store: FilesSto
   const today = localNow().slice(0, 10)
   const seen = React.useMemo(() => arrange(list?.notes ?? [], today), [list, today])
   const count = countToDo(seen.recent)
+  const ticked = React.useMemo(() => recentlyTicked(list?.ticked ?? [], today), [list, today])
+  const done = React.useMemo(() => groupTicked(ticked), [ticked])
+  const tickedActions: TickedActions = {
+    untick: ({ box, line, version, title }) => untick({ box, line, version }, title),
+    openNote: ({ path, line }) => void openFile(path, { line, column: 0, length: 0 }),
+  }
   const notes = (of: TaskNote[], isHidden = false) => of.map(note => (
     <Note key={note.file} note={note} today={today} isHidden={isHidden} place={workspaceId} actions={actions} />
   ))
@@ -101,6 +118,12 @@ function Tasks({ store, workspaceId, compensateForStoplight }: { store: FilesSto
         {list && <NotTicked list={list} onOpen={navigateToSession} onDismiss={dismiss} />}
         {notes(seen.recent)}
         {seen.recent.length === 0 && seen.others.length > 0 && <p className="px-2 py-1 text-label text-tertiary">{t('sonjjNoteTasks.followHint')}</p>}
+        <Section title={t('sonjjNoteTasks.ticked')} count={ticked.length} place={`${workspaceId}:ticked`}>
+          {[
+            ...done.latest.map(task => <Ticked key={`${task.box.file}:${task.line}`} task={task} today={today} actions={tickedActions} />),
+            ...done.notes.map(note => <TickedNote key={note.file} {...note} today={today} place={`${workspaceId}:ticked`} actions={tickedActions} />),
+          ]}
+        </Section>
         <Section title={t('sonjjNoteTasks.others')} place={`${workspaceId}:others`}>{notes(seen.others)}</Section>
         <Section title={t('sonjjNoteTasks.older')} count={countToDo(seen.older)} place={`${workspaceId}:older`}>{notes(seen.older)}</Section>
         <Section title={t('sonjjNoteTasks.hidden')} count={seen.hidden.reduce((sum, note) => sum + note.tasks.length, 0)} place={`${workspaceId}:hidden`}>{notes(seen.hidden, true)}</Section>

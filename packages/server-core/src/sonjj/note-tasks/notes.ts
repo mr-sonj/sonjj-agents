@@ -11,7 +11,7 @@ import { noteTexts } from '../files/notes'
 import { MAX_BYTES, type Explorer } from '../files/operations'
 import { walkAll } from '../files/walk'
 import { isWithin } from '../shared/trash'
-import { allBoxes, boxesIn, findBoxes, tickLines } from './boxes'
+import { allBoxes, boxesIn, findBoxes, openMark, type OpenMark, tickLines, untickLines } from './boxes'
 
 const ATTEMPTS = 5
 
@@ -75,22 +75,26 @@ export async function readTaskNotes(explorer: Explorer, root: string, settings: 
   return read
 }
 
+export type BoxChange = { done: true } | { done: false; mark: OpenMark }
+
+const rewrite = (text: string, lines: number[], to: BoxChange) => to.done ? tickLines(text, lines) : untickLines(text, lines, to.mark)
+
 /**
  * Tick the open ones of what `pick` finds, and give back those that could not be. It is asked again
- * whenever a note was changed in between.
+ * whenever a note was changed in between. Or open the ticked ones again, as `to` says.
  */
-async function tick(explorer: Explorer, root: string, settings: NoteTasksSettings, pick: (read: TaskNotes) => NoteTask[]): Promise<NoteTask[]> {
+async function tick(explorer: Explorer, root: string, settings: NoteTasksSettings, pick: (read: TaskNotes) => NoteTask[], to: BoxChange = { done: true }): Promise<NoteTask[]> {
   let left: NoteTask[] = []
   for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
     const read = await readTaskNotes(explorer, root, settings)
     left = []
-    const byFile = Map.groupBy(pick(read).filter(box => !box.done), box => box.ref.file)
+    const byFile = Map.groupBy(pick(read).filter(box => box.done !== to.done), box => box.ref.file)
     for (const [file, boxes] of byFile) {
       const path = join(root, file)
       const content = await explorer.run({ op: 'read', path }) as FileContent
       const isSame = 'text' in content && content.text === read.texts.get(file)
       const written = isSame && await explorer.run({
-        op: 'write', path, text: tickLines(content.text, boxes.map(box => box.line)), version: content.version,
+        op: 'write', path, text: rewrite(content.text, boxes.map(box => box.line), to), version: content.version,
       }) as WriteResult
       if (!written || 'conflict' in written) left.push(...boxes)
     }
@@ -111,15 +115,33 @@ export async function tickBoxes(explorer: Explorer, root: string, settings: Note
   return { missing: refs.filter(ref => found.get(ref)!.length === 0 || found.get(ref)!.some(box => left.includes(box))) }
 }
 
-/** Tick the box the user pointed at, in the note as it was then (`version`). False when it is not certain which one that is now. */
-export async function tickSeen(explorer: Explorer, root: string, settings: NoteTasksSettings, { box: ref, line, version }: { box: BoxRef; line: number; version: string }): Promise<boolean> {
+export interface SeenBox { box: BoxRef; line: number; version: string }
+
+/** The box on the `line` it was seen on, in the note as it was then (`version`). Otherwise where it is now, empty when that is not certain. */
+export function locate({ box: ref, line, version }: SeenBox, read: TaskNotes): NoteTask[] {
+  const isSame = versionOf(read.texts.get(ref.file) ?? '') === version
+  const seen = isSame && [...allBoxes(read.notes.get(ref.file) ?? [])].find(box => box.line === line)
+  return seen ? [seen] : findIn(ref, read)
+}
+
+/** A box that was just ticked or opened again: `before` and `version` are of its note */
+export interface ChangedBox extends SeenBox { before: string; mark: OpenMark }
+
+/** Tick the box the user pointed at, or open it again with `mark`. Null when it is not certain which one that is now, empty when there was nothing to do. */
+export async function changeSeen(explorer: Explorer, root: string, settings: NoteTasksSettings, seen: SeenBox, to: BoxChange): Promise<ChangedBox[] | null> {
   let isThere = false
+  let changed: ChangedBox[] = []
   const left = await tick(explorer, root, settings, read => {
-    const isSame = versionOf(read.texts.get(ref.file) ?? '') === version
-    const seen = isSame && [...allBoxes(read.notes.get(ref.file) ?? [])].find(box => box.line === line)
-    const boxes = seen ? [seen] : findIn(ref, read)
-    isThere = boxes.length > 0
+    const found = locate(seen, read)
+    isThere = found.length > 0
+    const here = found.filter(box => box.ref.file === seen.box.file)
+    // A copy in another note may have been ticked for itself
+    const boxes = to.done || here.length === 0 ? found : here
+    changed = boxes.filter(box => box.done !== to.done).map(({ ref, line }) => {
+      const text = read.texts.get(ref.file)!
+      return { box: ref, line, before: versionOf(text), version: versionOf(rewrite(text, [line], to)), mark: openMark(text, line) }
+    })
     return boxes
-  })
-  return isThere && left.length === 0
+  }, to)
+  return isThere && left.length === 0 ? changed : null
 }

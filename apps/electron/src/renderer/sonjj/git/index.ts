@@ -1,3 +1,3 @@
 export { HistoryMenuItem } from './GitHistory'
 export { GitPanel } from './GitPanel'
-export { useMark } from './marks'
+export { useChangedCount, useMark } from './marks'

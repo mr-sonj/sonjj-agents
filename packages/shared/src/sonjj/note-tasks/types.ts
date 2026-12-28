@@ -50,6 +50,20 @@ export interface TaskNote {
   tasks: NoteTask[]
 }
 
+/** A box that is ticked in its note */
+export interface TickedTask {
+  box: BoxRef
+  title: string
+  line: number
+  /** Of the whole note */
+  version: string
+  path: string
+  /** In the list, by the user */
+  byHand?: true
+  /** Its note is */
+  followed?: true
+}
+
 export interface NoteTaskList {
   /** Those with an open box */
   notes: TaskNote[]
@@ -60,6 +74,8 @@ export interface NoteTaskList {
   missingFolders: string[]
   /** Sessions that are done while their boxes could not be ticked */
   notTicked: { linkId: string; sessionId: string; texts: string[] }[]
+  /** Those ticked by hand first, the latest on top; then others in notes with a date or that are followed. Not from a server that did not give them yet */
+  ticked?: TickedTask[]
 }
 
 /** Null for what nothing says. `folder` is absolute */
@@ -74,6 +90,8 @@ export interface NoteTasksOperations {
   noteTasksList: { request: object; result: NoteTaskList }
   /** `line`: where the user saw it, in that `version` of the note. False when it is not certain which one it is now */
   noteTasksTick: { request: { box: BoxRef; line: number; version: string }; result: boolean }
+  /** Open it again. Without a `version`: the one that was just ticked with this `line` */
+  noteTasksUntick: { request: { box: BoxRef; line: number; version?: string }; result: boolean }
   /** Where to work on a task of the note `file`, from what is written in it */
   noteTasksSuggest: { request: { file: string; message: string }; result: PlaceSuggestion }
   /** From now on these boxes are ticked when the session is done */
