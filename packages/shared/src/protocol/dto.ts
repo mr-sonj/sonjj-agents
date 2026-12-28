@@ -35,7 +35,7 @@ export { generateMessageId } from '@craft-agent/core/types'
 /**
  * Dynamic status ID referencing workspace status config.
  * Validated at runtime via validateSessionStatus().
- * Falls back to 'todo' if status doesn't exist.
+ * Falls back to 'todo' if status doesn't exist. Empty or missing means no status.
  */
 export type SessionStatus = string
 
@@ -487,7 +487,7 @@ export type SessionEvent =
   | { type: 'name_changed'; sessionId: string; name?: string }
   | { type: 'session_model_changed'; sessionId: string; model: string | null }
   | { type: 'session_status_changed'; sessionId: string; sessionStatus: SessionStatus }
-  | { type: 'session_metadata_changed'; sessionId: string; changes: Partial<Pick<Session, 'taskNodeCount' | 'kanbanColumn' | 'taskDraft' | 'taskSlug' | 'projectId'>> }
+  | { type: 'session_metadata_changed'; sessionId: string; changes: Partial<Pick<Session, 'taskNodeCount' | 'taskDraft' | 'taskSlug' | 'projectId'>> & { /** null: taken off its column */ kanbanColumn?: string | null } }
   | { type: 'session_deleted'; sessionId: string }
   | { type: 'session_created'; sessionId: string }
   | { type: 'session_shared'; sessionId: string; sharedUrl: string }

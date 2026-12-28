@@ -364,7 +364,7 @@ export const PrSetAutoMergeSchema = z.object({
 });
 
 export const ListSessionsSchema = z.object({
-  status: z.string().optional().describe('Filter by status'),
+  status: z.string().optional().describe('Filter by status ("none" for sessions without a status)'),
   label: z.string().optional().describe('Filter by label'),
   search: z.string().optional().describe('Substring match on session name'),
   archived: z.boolean().optional().describe('true lists only archived sessions; omit (or false) for sessions that are not archived, as the app lists them'),

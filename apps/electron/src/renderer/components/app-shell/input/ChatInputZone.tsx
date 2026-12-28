@@ -85,7 +85,7 @@ export function ChatInputZone({
   sessionLabels = [],
   labels = [],
   onLabelsChange,
-  currentSessionStatus = 'todo',
+  currentSessionStatus = '',
   className,
   inputProps,
 }: ChatInputZoneProps) {

@@ -40,6 +40,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useAtomValue, useSetAtom, useStore } from 'jotai'
 import { useSession } from '@/hooks/useSession'
+import { statusFilterId, statusFromFilter } from '@/sonjj/optional-status'
 import { useLabels } from '@/hooks/useLabels'
 import { matchesLabelFilter } from '@craft-agent/shared/labels'
 import {
@@ -552,7 +553,7 @@ export function NavigationProvider({
           case 'archived':
             return session.isArchived === true
           case 'state':
-            return session.sessionStatus === filter.stateId && session.isArchived !== true
+            return statusFilterId(session) === filter.stateId && session.isArchived !== true
           case 'label': {
             if (session.isArchived === true) return false
             // Shared predicate — descendant-aware and project-scoped, matching
@@ -706,8 +707,9 @@ export function NavigationProvider({
           if (parsed.params.systemPrompt) {
             createOptions.systemPromptPreset = parsed.params.systemPrompt as 'default' | 'mini' | string
           }
-          if (parsed.params.status) {
-            createOptions.sessionStatus = parsed.params.status
+          const newStatus = statusFromFilter(parsed.params.status)
+          if (newStatus) {
+            createOptions.sessionStatus = newStatus
           }
           if (parsed.params.label) {
             createOptions.labels = [parsed.params.label]
@@ -721,15 +723,15 @@ export function NavigationProvider({
             await window.electronAPI.sessionCommand(session.id, { type: 'rename', name: parsed.params.name })
           }
 
-          if (parsed.params.status) {
-            updateSessionMeta(session.id, { sessionStatus: parsed.params.status })
+          if (newStatus) {
+            updateSessionMeta(session.id, { sessionStatus: newStatus })
           }
           if (parsed.params.label) {
             updateSessionMeta(session.id, { labels: [parsed.params.label] })
           }
 
-          if (parsed.params.status) {
-            await window.electronAPI.sessionCommand(session.id, { type: 'setSessionStatus', state: parsed.params.status })
+          if (newStatus) {
+            await window.electronAPI.sessionCommand(session.id, { type: 'setSessionStatus', state: newStatus })
           }
           if (parsed.params.label) {
             await window.electronAPI.sessionCommand(session.id, { type: 'setLabels', labels: [parsed.params.label] })

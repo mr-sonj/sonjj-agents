@@ -182,7 +182,7 @@ Adjust `order` values for existing statuses as needed.
 ## Self-Healing
 
 - Missing icon files are auto-recreated from embedded defaults
-- Invalid status IDs on sessions fallback to `todo`
+- Status IDs that no longer exist fall back to `todo`. A session without a status stays without one
 - Corrupted configs reset to defaults
 
 ## Validation

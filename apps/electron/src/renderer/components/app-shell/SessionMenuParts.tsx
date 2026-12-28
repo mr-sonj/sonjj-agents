@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { useTranslation } from "react-i18next"
+import { NoStatusIcon } from '@/sonjj/optional-status'
 import { Check, Globe, Copy, RefreshCw, Link2Off } from 'lucide-react'
 import type { MenuComponents } from '@/components/ui/menu-context'
 import { getStatusIconStyle, type SessionStatusId, type SessionStatus } from '@/config/session-status-config'
@@ -70,6 +71,7 @@ export function StatusMenuItems({
   onSelect,
   menu,
 }: StatusMenuItemsProps) {
+  const { t } = useTranslation()
   const { MenuItem } = menu
 
   return (
@@ -91,6 +93,10 @@ export function StatusMenuItems({
           </MenuItem>
         )
       })}
+      <MenuItem onClick={() => onSelect('')} className={activeStateId === '' ? 'bg-foreground/5' : ''}>
+        <NoStatusIcon />
+        <span className="flex-1">{t('status.none')}</span>
+      </MenuItem>
     </>
   )
 }

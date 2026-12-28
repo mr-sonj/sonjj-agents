@@ -33,6 +33,9 @@ it('shows a new chat in the list it opens in', () => {
   // Without a project, the one All Sessions was filtered to would hide it
   expect(withNewChat(filters, 'allSessions', undefined).allSessions!.projects).toEqual({})
   expect(withNewChat(filters, 'flagged', undefined)).toBe(filters)
+  // A new chat has no status, so hiding those would hide it
+  const hidden: Record<string, { statuses: Record<string, 'include' | 'exclude'>; labels: Record<string, 'include' | 'exclude'> }> = { allSessions: { statuses: { __none__: 'exclude', done: 'exclude' }, labels: {} } }
+  expect(withNewChat(hidden, 'allSessions', undefined).allSessions!.statuses).toEqual({ done: 'exclude' })
 })
 
 it('opens the chat on screen when it is in the project, else the latest one', () => {

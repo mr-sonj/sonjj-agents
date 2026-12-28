@@ -1799,7 +1799,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
             sessionLabels={session.labels}
             labels={labels}
             onLabelsChange={onLabelsChange}
-            currentSessionStatus={session.sessionStatus || 'todo'}
+            currentSessionStatus={session.sessionStatus || ''}
             inputProps={{
               placeholder,
               previousPermissionMode,

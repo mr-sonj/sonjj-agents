@@ -97,7 +97,7 @@ export type WorkingDirectoryOrigin = 'explicit' | 'user' | 'inherited' | 'defaul
  *
  * Dynamic status ID referencing workspace status config.
  * Validated at runtime via validateSessionStatus().
- * Falls back to 'todo' if status doesn't exist.
+ * Falls back to 'todo' if status doesn't exist. Empty or missing means no status.
  */
 export type SessionStatus = string;
 

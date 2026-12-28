@@ -768,9 +768,10 @@ export function handleSessionMetadataChanged(
   event: SessionMetadataChangedEvent
 ): ProcessResult {
   const { session, streaming } = state
+  const { kanbanColumn = session.kanbanColumn, ...changes } = event.changes
   return {
     state: {
-      session: { ...session, ...event.changes },
+      session: { ...session, ...changes, kanbanColumn: kanbanColumn ?? undefined },
       streaming,
     },
     effects: [],

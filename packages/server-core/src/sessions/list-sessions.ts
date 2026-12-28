@@ -29,7 +29,7 @@ export function listSessionsPage(sessions: readonly ListableSession[], options: 
 
   let matching = sessions.filter(s => !!s.isArchived === archived)
   if (options.status) {
-    matching = matching.filter(s => s.sessionStatus === options.status)
+    matching = matching.filter(s => (s.sessionStatus || 'none') === options.status)
   }
   if (options.label) {
     // By label id: valued entries (`priority::3`) carry the id before the separator
@@ -57,7 +57,7 @@ export function listSessionsPage(sessions: readonly ListableSession[], options: 
       id: s.id,
       name: s.name ?? s.id,
       labels: s.labels ?? [],
-      status: s.sessionStatus ?? 'todo',
+      status: s.sessionStatus || 'none',
       createdAt: s.createdAt ?? 0,
       projectId: s.projectId,
       parentSessionId: s.parentSessionId,

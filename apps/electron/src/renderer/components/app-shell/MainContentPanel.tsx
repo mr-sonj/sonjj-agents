@@ -17,8 +17,10 @@
 
 import * as React from 'react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useAtomValue } from 'jotai'
+import { useAtomValue, useSetAtom } from 'jotai'
 import { useTranslation } from 'react-i18next'
+import { getSessionStatus } from '@/utils/session'
+import { deleteChatsAtom } from '@/sonjj/delete-chats'
 import { Panel } from './Panel'
 import { MultiSelectPanel } from './MultiSelectPanel'
 import { DetailEmptyState, SessionsEmptyState } from './DetailEmptyState'
@@ -173,10 +175,11 @@ export function MainContentPanel({
     return metas
   }, [selectedIds, sessionMetaMap])
 
+  const openDeleteChats = useSetAtom(deleteChatsAtom)
   const activeStatusId = useMemo((): SessionStatusId | null => {
     if (selectedMetas.length === 0) return null
-    const first = (selectedMetas[0].sessionStatus || 'todo') as SessionStatusId
-    const allSame = selectedMetas.every(meta => (meta.sessionStatus || 'todo') === first)
+    const first = getSessionStatus(selectedMetas[0])
+    const allSame = selectedMetas.every(meta => getSessionStatus(meta) === first)
     return allSame ? first : null
   }, [selectedMetas])
 
@@ -429,6 +432,7 @@ export function MainContentPanel({
             activeProjectId={activeProjectId}
             onSetProject={onSetSessionProjects ? handleBatchSetProject : undefined}
             onArchive={handleBatchArchive}
+            onDelete={() => openDeleteChats({ ids: [...selectedIds], picked: true })}
             onClearSelection={clearMultiSelect}
           />
         </Panel>

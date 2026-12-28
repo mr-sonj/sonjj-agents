@@ -1,3 +1,4 @@
+import { NO_STATUS } from '@/sonjj/optional-status'
 import type { FilterMode } from '@/components/app-shell/inherited-filter-params'
 
 interface ViewFilters {
@@ -22,12 +23,13 @@ export function withOnlyProject<T extends ViewFilters>(filters: Record<string, T
 
 const excludes = (ids: Record<string, FilterMode> = {}) => Object.fromEntries(Object.entries(ids).filter(([, mode]) => mode === 'exclude'))
 
-/** The filters with a list ready for a new chat: nothing it was narrowed to hides the chat, except the project the chat is in. */
+/** The filters with a list ready for a new chat: nothing it was narrowed to hides the chat, except the project the chat is in. Hiding chats without a status would hide it too. */
 export function withNewChat<T extends ViewFilters>(filters: Record<string, T>, list: string, projectId: string | undefined): Record<string, T> {
   const current = filters[list]
   if (!current && !projectId) return filters
   const projects = projectId ? { [projectId]: 'include' } : excludes(current?.projects)
-  return { ...filters, [list]: { ...current, statuses: excludes(current?.statuses), labels: excludes(current?.labels), projects } as T }
+  const { [NO_STATUS]: _, ...statuses } = excludes(current?.statuses)
+  return { ...filters, [list]: { ...current, statuses, labels: excludes(current?.labels), projects } as T }
 }
 
 interface Chat {

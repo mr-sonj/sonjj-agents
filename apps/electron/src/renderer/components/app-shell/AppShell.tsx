@@ -87,6 +87,7 @@ import { useAction, useActionLabel } from "@/actions"
 import { useFocusZone } from "@/hooks/keyboard"
 import { useFocusContext } from "@/context/FocusContext"
 import { getSessionTitle } from "@/utils/session"
+import { NO_STATUS, noStatusEntry, statusFilterId } from "@/sonjj/optional-status"
 import { useSetAtom } from "jotai"
 import type { Session, Workspace, FileAttachment, PermissionRequest, LoadedSource, LoadedSkill, PermissionMode, SourceFilter, AutomationFilter } from "../../../shared/types"
 import { sessionMetaMapAtom, sendToWorkspaceAtom, type SessionMeta } from "@/atoms/sessions"
@@ -143,6 +144,7 @@ import { SendToWorkspaceDialog } from "./SendToWorkspaceDialog"
 import { NewProjectDialog, newSessionParams, shownProject, watchSkills } from "@/sonjj/project-folders"
 import { FilePane, FilesNavigator, FilesTabs, filesShownAtom } from "@/sonjj/files"
 import { useFilesRequested } from "@/sonjj/files"
+import { DeleteChatsDialog } from "@/sonjj/delete-chats"
 import { chatOfProject, withNewChat, withoutFilters, withOnlyProject } from "@/sonjj/session-lists"
 import { MessagingDialogHost } from "@/components/messaging/MessagingDialogHost"
 import { EditPopover, getEditConfig, type EditContextKey } from "@/components/ui/EditPopover"
@@ -1271,12 +1273,15 @@ function AppShellContent({
     }
     // Count sessions
     for (const s of activeSessionMetas) {
-      const state = (s.sessionStatus || 'todo') as SessionStatusId
+      const state = statusFilterId(s)
       // Increment count (initialize to 0 if status not in effectiveSessionStatuses yet)
       counts[state] = (counts[state] || 0) + 1
     }
     return counts
   }, [activeSessionMetas, effectiveSessionStatuses])
+
+  const noStatus = useMemo(() => noStatusEntry(t("status.none")), [t])
+  const filterStatuses = useMemo(() => [noStatus, ...effectiveSessionStatuses], [noStatus, effectiveSessionStatuses])
 
   // Count sources by type for the Sources dropdown subcategories
   const sourceTypeCounts = useMemo(() => {
@@ -1324,7 +1329,7 @@ function AppShellContent({
         break
       case 'state':
         // Filter by specific todo state (excludes archived)
-        result = activeSessionMetas.filter(s => (s.sessionStatus || 'todo') === sessionFilter.stateId)
+        result = activeSessionMetas.filter(s => statusFilterId(s) === sessionFilter.stateId)
         break
       case 'label': {
         // Shared predicate (handles '__all__', descendant labels, and the optional
@@ -1362,10 +1367,10 @@ function AppShellContent({
         else statusExcludes.add(id)
       }
       if (statusIncludes.size > 0) {
-        result = result.filter(s => statusIncludes.has((s.sessionStatus || 'todo') as SessionStatusId))
+        result = result.filter(s => statusIncludes.has(statusFilterId(s)))
       }
       if (statusExcludes.size > 0) {
-        result = result.filter(s => !statusExcludes.has((s.sessionStatus || 'todo') as SessionStatusId))
+        result = result.filter(s => !statusExcludes.has(statusFilterId(s)))
       }
     }
     // Filter by labels — supports include/exclude with descendant expansion
@@ -1894,7 +1899,7 @@ function AppShellContent({
 
     // 1. Sessions section: All Sessions (expandable) with status items, Flagged, Archived as children
     result.push({ id: 'nav:allSessions', type: 'nav', action: handleAllSessionsClick })
-    for (const state of effectiveSessionStatuses) {
+    for (const state of filterStatuses) {
       result.push({ id: `nav:state:${state.id}`, type: 'nav', action: () => handleSessionStatusClick(state.id) })
     }
     result.push({ id: 'nav:flagged', type: 'nav', action: handleFlaggedClick })
@@ -1923,7 +1928,7 @@ function AppShellContent({
     result.push({ id: 'nav:whats-new', type: 'nav', action: handleWhatsNewClick })
 
     return result
-  }, [handleAllSessionsClick, handleFlaggedClick, handleArchivedClick, handleSessionStatusClick, effectiveSessionStatuses, handleLabelClick, labelConfigs, labelTree, viewConfigs, handleViewClick, handleSourcesClick, handleSkillsClick, handleProjectsClick, handlePagesClick, handleAutomationsClick, handleSettingsClick, handleWhatsNewClick])
+  }, [handleAllSessionsClick, handleFlaggedClick, handleArchivedClick, handleSessionStatusClick, filterStatuses, handleLabelClick, labelConfigs, labelTree, viewConfigs, handleViewClick, handleSourcesClick, handleSkillsClick, handleProjectsClick, handlePagesClick, handleAutomationsClick, handleSettingsClick, handleWhatsNewClick])
 
   // Toggle folder expanded state
   const handleToggleFolder = React.useCallback((path: string) => {
@@ -2081,7 +2086,7 @@ function AppShellContent({
       case 'flagged':
         return t("sidebar.flagged")
       case 'state': {
-        const state = effectiveSessionStatuses.find(s => s.id === sessionFilter.stateId)
+        const state = filterStatuses.find(s => s.id === sessionFilter.stateId)
         return state ? t(`status.${state.id}`, state.label) : t("sidebar.allSessions")
       }
       case 'label':
@@ -2091,7 +2096,7 @@ function AppShellContent({
       default:
         return t("sidebar.allSessions")
     }
-  }, [navState, t, sessionFilter, automationFilter, labelConfigs, viewConfigs, effectiveSessionStatuses, listedProject])
+  }, [navState, t, sessionFilter, automationFilter, labelConfigs, viewConfigs, filterStatuses, listedProject])
 
   // Build recursive sidebar items from the shared display-sorted label tree.
   // Each node renders with condensed height (compact: true) since many labels expected.
@@ -2215,7 +2220,19 @@ function AppShellContent({
         },
       },
       // Enable flat DnD reorder for status items
-      sortable: { onReorder: handleStatusReorder },
+      sortable: {
+        onReorder: handleStatusReorder,
+        leadingItems: [{
+          id: `nav:state:${NO_STATUS}`,
+          title: noStatus.label,
+          label: String(sessionStatusCounts[NO_STATUS] || 0),
+          icon: noStatus.icon,
+          iconColorable: false,
+          variant: sessionFilter?.kind === 'state' && sessionFilter.stateId === NO_STATUS ? "default" : "ghost",
+          onClick: () => handleSessionStatusClick(NO_STATUS),
+          contextMenu: { type: 'status', statusId: '', onConfigureStatuses: openConfigureStatuses },
+        }],
+      },
       items: [
         // Status items (sortable via SortableStatusList)
         ...effectiveSessionStatuses.map(state => ({
@@ -2557,7 +2574,7 @@ function AppShellContent({
                         labelFilter={labelFilter}
                         setLabelFilter={setLabelFilter}
                         pinnedFilters={pinnedFilters}
-                        effectiveSessionStatuses={effectiveSessionStatuses}
+                        effectiveSessionStatuses={filterStatuses}
                         displayLabelConfigs={displayLabelConfigs}
                         labelConfigs={labelConfigs}
                         chatGroupingMode={chatGroupingMode}
@@ -2575,7 +2592,7 @@ function AppShellContent({
                       projectFilter={projectFilter}
                       setProjectFilter={setProjectFilter}
                       pinnedFilters={pinnedFilters}
-                      effectiveSessionStatuses={effectiveSessionStatuses}
+                      effectiveSessionStatuses={filterStatuses}
                       labelConfigs={labelConfigs}
                       displayLabelConfigs={displayLabelConfigs}
                       projectMenuOptions={projectMenuOptions}
@@ -3015,6 +3032,9 @@ function AppShellContent({
         activeWorkspaceId={activeWorkspaceId}
         onTransferComplete={handleTransferComplete}
       />
+
+      {/* Deleting many chats (driven by deleteChatsAtom) */}
+      <DeleteChatsDialog chats={workspaceSessionMetas} statuses={effectiveSessionStatuses} onDelete={handleDeleteSession} />
 
       {/* Create Project dialog — prompts for a name so slugs stay meaningful */}
       <NewProjectDialog

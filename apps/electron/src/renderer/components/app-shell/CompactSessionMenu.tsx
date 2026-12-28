@@ -72,6 +72,7 @@ import {
   type SessionStatusId,
 } from '@/config/session-status-config'
 import type { SessionMeta } from '@/atoms/sessions'
+import { NoStatusIcon } from '@/sonjj/optional-status'
 import { getSessionStatus, hasUnreadMeta, hasMessagesMeta } from '@/utils/session'
 import { getFileManagerName } from '@/lib/platform'
 import { statusDisplayLabel } from '@/components/ui/session-status-menu'
@@ -512,6 +513,7 @@ function StatusPane({
           />
         )
       })}
+      <Row icon={<NoStatusIcon />} label={t('status.none')} radioSelected={activeStateId === ''} onTap={() => onSelect('')} />
     </div>
   )
 }

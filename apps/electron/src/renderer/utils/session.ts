@@ -176,8 +176,9 @@ export function countUnreadMessages(session: Session): number {
 // SessionMeta helpers (lightweight, no full Session needed)
 // ---------------------------------------------------------------------------
 
-export function getSessionStatus(session: SessionMeta): SessionStatusId {
-  return (session.sessionStatus as SessionStatusId) || 'todo'
+/** The session's status ID, '' when it has none. */
+export function getSessionStatus(session: Pick<SessionMeta, 'sessionStatus'>): SessionStatusId {
+  return session.sessionStatus || ''
 }
 
 export function hasUnreadMeta(session: SessionMeta): boolean {

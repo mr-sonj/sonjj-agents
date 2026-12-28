@@ -72,6 +72,8 @@ export interface EntityListProps<T> {
   onCollapseAll?: () => void
   /** Expand all collapsible groups */
   onExpandAll?: () => void
+  /** More items for the menu of a group header, rendered when it opens. Empty groups have none. */
+  groupMenu?: (group: EntityListGroup<T>) => React.ReactNode
 }
 
 // ============================================================================
@@ -87,14 +89,26 @@ const GROUP_GAP = 'mt-2'
  * frost on scenic themes. The space that ties a header to its own rows sits outside the box, as the
  * gap between groups (GROUP_GAP).
  */
-function SectionHeader({ label }: { label: string }) {
-  return (
+function SectionHeader({ label, menu }: { label: string; menu?: () => React.ReactNode }) {
+  const header = (
     <div data-slot="list-group-header" className="sticky top-0 z-sticky flex h-8 items-center px-gutter bg-paper">
       <span className="text-label-sm font-medium text-tertiary truncate">
         {label}
       </span>
     </div>
   )
+  if (!menu) return header
+  return (
+    <ContextMenu modal>
+      <ContextMenuTrigger asChild>{header}</ContextMenuTrigger>
+      <StyledContextMenuContent><MenuExtra render={menu} /></StyledContextMenuContent>
+    </ContextMenu>
+  )
+}
+
+/** Renders only while its menu is open: the content of a closed menu is not mounted. */
+function MenuExtra({ render }: { render: () => React.ReactNode }) {
+  return <>{render()}</>
 }
 
 /** Collapsible group header with chevron toggle and item count when collapsed */
@@ -105,6 +119,7 @@ function CollapsibleGroupHeader({
   onToggle,
   onCollapseAll,
   onExpandAll,
+  menu,
 }: {
   label: string
   isCollapsed: boolean
@@ -112,6 +127,7 @@ function CollapsibleGroupHeader({
   onToggle: () => void
   onCollapseAll?: () => void
   onExpandAll?: () => void
+  menu?: () => React.ReactNode
 }) {
   return (
     <ContextMenu modal>
@@ -149,6 +165,12 @@ function CollapsibleGroupHeader({
         <StyledContextMenuItem onClick={onExpandAll}>
           Expand All
         </StyledContextMenuItem>
+        {menu && (
+          <>
+            <StyledContextMenuSeparator />
+            <MenuExtra render={menu} />
+          </>
+        )}
       </StyledContextMenuContent>
     </ContextMenu>
   )
@@ -175,6 +197,7 @@ export function EntityList<T>({
   onToggleCollapse,
   onCollapseAll,
   onExpandAll,
+  groupMenu,
 }: EntityListProps<T>) {
   // Determine if we have content
   const hasGroups = groups && groups.length > 0
@@ -204,6 +227,8 @@ export function EntityList<T>({
             {hasGroups
               ? groups!.map((group, groupIndex) => {
                   const isCollapsed = group.collapsible && collapsedGroups?.has(group.key)
+                  const isEmpty = group.items.length === 0 && !group.collapsedCount
+                  const menu = groupMenu && !isEmpty ? () => groupMenu(group) : undefined
 
                   return (
                     <div key={group.key} className={groupIndex > 0 ? GROUP_GAP : undefined}>
@@ -215,9 +240,10 @@ export function EntityList<T>({
                           onToggle={() => onToggleCollapse(group.key)}
                           onCollapseAll={onCollapseAll}
                           onExpandAll={onExpandAll}
+                          menu={menu}
                         />
                       ) : (
-                        <SectionHeader label={group.label} />
+                        <SectionHeader label={group.label} menu={menu} />
                       )}
                       {group.items.map((item, indexInGroup) =>
                         <React.Fragment key={getKey(item)}>

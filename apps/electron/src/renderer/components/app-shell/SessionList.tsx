@@ -8,6 +8,8 @@ import { useAction } from "@/actions"
 import { Inbox, Archive } from "lucide-react"
 
 import { getSessionStatus } from "@/utils/session"
+import { StyledContextMenuItem } from "@/components/ui/styled-context-menu"
+import { DeleteChatsMenuItem } from "@/sonjj/delete-chats"
 import * as storage from "@/lib/local-storage"
 import { KEYS } from "@/lib/local-storage"
 import type { LabelConfig } from "@craft-agent/shared/labels"
@@ -21,7 +23,7 @@ import { SessionSearchHeader } from "./SessionSearchHeader"
 import { SessionItem } from "./SessionItem"
 import { SessionListProvider, type SessionListContextValue } from "@/context/SessionListContext"
 import { useSessionSelection, useSessionSelectionStore } from "@/hooks/useSession"
-import { useSessionSearch, type FilterMode } from "@/hooks/useSessionSearch"
+import { getCollapseGroupKey, useSessionSearch, type FilterMode } from "@/hooks/useSessionSearch"
 import { useSessionActions } from "@/hooks/useSessionActions"
 import { useEntityListInteractions } from "@/hooks/useEntityListInteractions"
 import { useFocusZone } from "@/hooks/keyboard"
@@ -400,12 +402,12 @@ export function SessionList({
       const orderedGroups: EntityListGroup<SessionListRow>[] = []
       for (const [key, { rows: groupRows, statusId }] of groupsByKey) {
         const state = sessionStatuses.find(s => s.id === statusId)
-        if (!state) continue
+        if (!state && statusId) continue
         groupRows.sort((a, b) => (b.groupItem.lastMessageAt || 0) - (a.groupItem.lastMessageAt || 0))
         const collapsedMeta = collapsedGroupsMeta.find(m => m.key === key)
         orderedGroups.push({
           key,
-          label: t(`status.${state.id}`, state.label),
+          label: state ? t(`status.${state.id}`, state.label) : t('status.none'),
           items: groupRows,
           collapsible: true,
           ...(collapsedMeta ? { collapsedCount: collapsedMeta.count } : {}),
@@ -568,6 +570,16 @@ export function SessionList({
   const expandAllGroups = useCallback(() => {
     setCollapsedGroups(new Set())
   }, [])
+
+  // Every chat of a group, also the ones not loaded yet or hidden by collapsing
+  const idsOfGroup = useCallback((group: EntityListGroup<SessionListRow>): string[] => {
+    if (isSearchMode) return group.items.map(row => row.item.id)
+    const known = new Set((projects ?? []).map(p => `project-${p.id}`))
+    return families.filter(({ view }) => {
+      const key = getCollapseGroupKey(view, groupingMode)
+      return (groupingMode === 'project' && !known.has(key) ? 'project-__none__' : key) === group.key
+    }).flatMap(({ members }) => members.map(member => member.item.id))
+  }, [isSearchMode, families, groupingMode, projects])
 
   const rowIndexMap = useMemo(() => {
     const map = new Map<string, number>()
@@ -955,6 +967,7 @@ export function SessionList({
         onToggleCollapse={toggleGroupCollapse}
         onCollapseAll={collapseAllGroups}
         onExpandAll={expandAllGroups}
+        groupMenu={group => <DeleteChatsMenuItem request={{ ids: idsOfGroup(group) }} MenuItem={StyledContextMenuItem} />}
       />
       </FlipOnChange>
       </SessionListProvider>

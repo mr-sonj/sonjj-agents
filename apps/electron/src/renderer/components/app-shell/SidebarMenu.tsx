@@ -26,6 +26,7 @@ import {
   ExternalLink,
 } from 'lucide-react'
 import { useMenuComponents } from '@/components/ui/menu-context'
+import { DeleteChatsMenuItem } from '@/sonjj/delete-chats'
 import { getDocUrl, type DocFeature } from '@craft-agent/shared/docs/doc-links'
 
 export type SidebarMenuType = 'allSessions' | 'flagged' | 'status' | 'sources' | 'skills' | 'automations' | 'projects' | 'labels' | 'views' | 'newSession'
@@ -119,6 +120,12 @@ export function SidebarMenu({
           <Settings2 className="h-3.5 w-3.5" />
           <span className="flex-1">{t("sidebarMenu.configureStatuses")}</span>
         </MenuItem>
+        {type !== 'flagged' && (
+          <>
+            <Separator />
+            <DeleteChatsMenuItem request={{ status: statusId }} MenuItem={MenuItem} />
+          </>
+        )}
       </>
     )
   }

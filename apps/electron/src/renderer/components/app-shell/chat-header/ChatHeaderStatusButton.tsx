@@ -8,6 +8,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { PanelHeaderCenterButton } from '@/components/ui/PanelHeaderCenterButton'
+import { NoStatusIcon } from '@/sonjj/optional-status'
 import { SessionStatusMenu, statusDisplayLabel } from '@/components/ui/session-status-menu'
 import {
   getState,
@@ -42,7 +43,7 @@ export function ChatHeaderStatusButton({
   const isCompact = !!onOpenCompact
   React.useEffect(() => setOpen(false), [isCompact])
   const state = getState(statusId, statuses)
-  const label = t('chat.statusButton', { status: state ? statusDisplayLabel(state, t) : statusId })
+  const label = t('chat.statusButton', { status: state ? statusDisplayLabel(state, t) : statusId || t('status.none') })
 
   const glyph = (
     <span
@@ -90,6 +91,12 @@ export function ChatHeaderStatusButton({
             setOpen(false)
             onSelect(id)
           }}
+          onClear={() => {
+            setOpen(false)
+            onSelect('')
+          }}
+          clearLabel={t('status.none')}
+          clearIcon={<NoStatusIcon />}
         />
       </PopoverContent>
     </Popover>

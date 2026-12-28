@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button'
 import { useProjectColorTreatment } from '@/hooks/useProjectColorTreatment'
 import { useLabels } from '@/hooks/useLabels'
 import { getSessionTitle } from '@/utils/session'
+import { isOnBoard } from '@/sonjj/optional-status'
 import { routes } from '@/lib/navigate'
 import { resolveTaskScopeLabelId } from '@craft-agent/shared/labels'
 import { DEFAULT_MODEL, getModelShortName } from '@config/models'
@@ -248,8 +249,8 @@ export function KanbanBoardContainer() {
     const result: KanbanTask[] = []
     for (const meta of metaMap.values()) {
       if (meta.parentSessionId) continue
-      if (meta.isArchived || meta.hidden || meta.taskDraft) continue
-      const statusId = meta.sessionStatus ?? 'todo'
+      if (meta.isArchived || meta.hidden || meta.taskDraft || !isOnBoard(meta)) continue
+      const statusId = meta.sessionStatus || 'todo'
       // Placement is the persisted free-string column, else the status' default column.
       // Validity against the *active* column set is enforced by KanbanBoard (unknown
       // ids fall back to the first column), so no built-in-only guard is needed here.

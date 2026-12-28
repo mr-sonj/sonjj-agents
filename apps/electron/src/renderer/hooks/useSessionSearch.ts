@@ -6,6 +6,7 @@ import { parseLabelEntry, matchesLabelFilter } from "@craft-agent/shared/labels"
 import type { LabelConfig } from "@craft-agent/shared/labels"
 import { fuzzyScore } from "@craft-agent/shared/search"
 import { getSessionTitle, getSessionStatus } from "@/utils/session"
+import { statusFilterId } from "@/sonjj/optional-status"
 import { buildSessionFamilies, flatRow, flattenFamilies, type SessionFamily, type SessionListRow } from "@/utils/session-tree"
 import type { SessionMeta } from "@/atoms/sessions"
 import type { ViewConfig } from "@craft-agent/shared/views"
@@ -95,7 +96,7 @@ export interface UseSessionSearchResult {
 // Pure helpers (moved from SessionList)
 // ---------------------------------------------------------------------------
 
-function getCollapseGroupKey(item: SessionMeta, groupingMode?: SessionGroupingMode): string {
+export function getCollapseGroupKey(item: SessionMeta, groupingMode?: SessionGroupingMode): string {
   if (groupingMode === 'status') return `status-${getSessionStatus(item)}`
   if (groupingMode === 'unread') return item.hasUnread ? 'unread-yes' : 'unread-no'
   if (groupingMode === 'project') return `project-${(item as { projectId?: string }).projectId ?? '__none__'}`
@@ -242,7 +243,7 @@ export function sessionMatchesCurrentFilter(
 
   const passesStatusFilter = (): boolean => {
     if (!statusFilter || statusFilter.size === 0) return true
-    const sessionState = (session.sessionStatus || 'todo') as string
+    const sessionState = statusFilterId(session)
 
     let hasIncludes = false
     let matchesInclude = false
@@ -287,7 +288,7 @@ export function sessionMatchesCurrentFilter(
       return session.isArchived === true
 
     case 'state':
-      return (session.sessionStatus || 'todo') === currentFilter.stateId && session.isArchived !== true
+      return statusFilterId(session) === currentFilter.stateId && session.isArchived !== true
 
     case 'label': {
       if (session.isArchived === true) return false

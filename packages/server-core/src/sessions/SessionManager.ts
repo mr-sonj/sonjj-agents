@@ -5443,7 +5443,7 @@ export class SessionManager implements ISessionManager {
             id: session.id,
             name: session.name ?? session.id,
             labels: session.labels ?? [],
-            status: session.sessionStatus ?? 'todo',
+            status: session.sessionStatus || 'none',
             permissionMode: session.permissionMode ?? 'ask',
             createdAt: session.createdAt ?? 0,
             workingDirectory: session.workingDirectory,
@@ -5735,7 +5735,9 @@ export class SessionManager implements ISessionManager {
   async setSessionStatus(sessionId: string, sessionStatus: SessionStatus): Promise<void> {
     const managed = this.sessions.get(sessionId)
     if (managed) {
-      managed.sessionStatus = sessionStatus
+      managed.sessionStatus = sessionStatus || undefined // '' takes the status off
+      // Without a status a chat leaves the board too, also when it was dragged to a column
+      if (!sessionStatus && managed.kanbanColumn && !managed.taskSlug) await this.setKanbanColumn(sessionId, null)
       this.setMetadataWriteGuard(managed)
       // Persist in-memory state directly to avoid race with pending queue writes
       this.persistSession(managed)
@@ -9204,8 +9206,9 @@ export class SessionManager implements ISessionManager {
       this.persistSession(managed)
       await this.flushSession(managed.id)
       // Self-writes don't re-emit through the file watcher (kanbanColumn isn't in the header
-      // signature), so push a live metadata event for the board to consume.
-      this.sendEvent({ type: 'session_metadata_changed', sessionId, changes: { kanbanColumn: column ?? undefined } }, managed.workspace.id)
+      // signature), so push a live metadata event for the board to consume. null, not undefined:
+      // JSON drops undefined, and clients would keep the old column.
+      this.sendEvent({ type: 'session_metadata_changed', sessionId, changes: { kanbanColumn: column } }, managed.workspace.id)
       const watcher = this.configWatchers.get(managed.workspace.rootPath)
       watcher?.notifyFileChange(`sessions/${sessionId}/session.jsonl`)
     }

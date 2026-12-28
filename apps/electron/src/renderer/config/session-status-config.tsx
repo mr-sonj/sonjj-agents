@@ -6,6 +6,7 @@ import { resolveEntityColor, getDefaultStatusColor } from '@craft-agent/shared/c
 import type { EntityColor } from '@craft-agent/shared/colors'
 import { StatusIcon } from '@/components/ui/status-icon'
 import { iconCache } from '@/lib/icon-cache'
+import { NoStatusIcon } from '@/sonjj/optional-status'
 
 // ============================================================================
 // Types
@@ -109,6 +110,7 @@ export function getStateIcon(
   stateId: string,
   states: SessionStatus[]
 ): React.ReactNode {
+  if (!stateId) return <NoStatusIcon />
   const state = states.find(s => s.id === stateId)
   return state?.icon ?? <span className="h-3.5 w-3.5">●</span>
 }

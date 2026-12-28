@@ -853,19 +853,19 @@ export function listFlaggedSessions(workspaceRootPath: string): SessionMetadata[
  */
 export function listCompletedSessions(workspaceRootPath: string): SessionMetadata[] {
   return listActiveSessions(workspaceRootPath).filter(s => {
-    const category = getStatusCategory(workspaceRootPath, s.sessionStatus || 'todo');
+    const category = s.sessionStatus && getStatusCategory(workspaceRootPath, s.sessionStatus);
     return category === 'closed';
   });
 }
 
 /**
  * List inbox sessions (category: open)
- * Includes todo, in-progress, needs-review, and any custom "open" statuses
+ * Includes sessions with no status, todo, in-progress, needs-review, and any custom "open" statuses
  * Excludes archived sessions
  */
 export function listInboxSessions(workspaceRootPath: string): SessionMetadata[] {
   return listActiveSessions(workspaceRootPath).filter(s => {
-    const category = getStatusCategory(workspaceRootPath, s.sessionStatus || 'todo');
+    const category = s.sessionStatus ? getStatusCategory(workspaceRootPath, s.sessionStatus) : 'open';
     return category === 'open';
   });
 }

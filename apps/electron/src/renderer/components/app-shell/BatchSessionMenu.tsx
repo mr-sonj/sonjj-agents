@@ -11,6 +11,7 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
+import { getSessionStatus } from '@/utils/session'
 import { useCallback, useMemo } from 'react'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { Archive, Flag, FlagOff, Trash2, Tag, Send } from 'lucide-react'
@@ -23,6 +24,7 @@ import { useAppShellContext } from '@/context/AppShellContext'
 import { getStateColor, getStateIcon, type SessionStatusId } from '@/config/session-status-config'
 import { extractLabelId } from '@craft-agent/shared/labels'
 import { LabelMenuItems, StatusMenuItems } from './SessionMenuParts'
+import { deleteChatsAtom } from '@/sonjj/delete-chats'
 import { hasTransferTargets } from './transfer-targets'
 
 export interface BatchSessionMenuProps {
@@ -36,6 +38,7 @@ export function BatchSessionMenu({ onSendToWorkspace }: BatchSessionMenuProps = 
 
   const selectedIds = useSelectedIds()
   const setSendToWorkspace = useSetAtom(sendToWorkspaceAtom)
+  const openDeleteChats = useSetAtom(deleteChatsAtom)
   const { clearMultiSelect } = useSessionSelection()
   const sessionMetaMap = useAtomValue(sessionMetaMapAtom)
 
@@ -46,7 +49,6 @@ export function BatchSessionMenu({ onSendToWorkspace }: BatchSessionMenuProps = 
     onFlagSession,
     onUnflagSession,
     onSessionLabelsChange,
-    onDeleteSession,
     workspaces,
     sessionStatuses = [],
     labels = [],
@@ -67,8 +69,8 @@ export function BatchSessionMenu({ onSendToWorkspace }: BatchSessionMenuProps = 
   // Compute shared status (if all selected have the same status)
   const activeStatusId = useMemo((): SessionStatusId | null => {
     if (selectedMetas.length === 0) return null
-    const first = (selectedMetas[0].sessionStatus || 'todo') as SessionStatusId
-    const allSame = selectedMetas.every(meta => (meta.sessionStatus || 'todo') === first)
+    const first = getSessionStatus(selectedMetas[0])
+    const allSame = selectedMetas.every(meta => getSessionStatus(meta) === first)
     return allSame ? first : null
   }, [selectedMetas])
 
@@ -144,22 +146,13 @@ export function BatchSessionMenu({ onSendToWorkspace }: BatchSessionMenuProps = 
     }
   }, [onSendToWorkspace, selectedIds, setSendToWorkspace])
 
-  // Batch delete
-  const handleBatchDelete = useCallback(async () => {
-    const count = selectedIds.size
-    const ids = [...selectedIds]
-    // Delete one-by-one (first shows confirmation, rest skip if first is confirmed)
-    const firstDeleted = await onDeleteSession(ids[0])
-    if (!firstDeleted) return // User cancelled
-    for (let i = 1; i < ids.length; i++) {
-      await onDeleteSession(ids[i], true) // skip confirmation for remaining
-    }
-    clearMultiSelect()
-    toast(`${count} ${count === 1 ? 'session' : 'sessions'} deleted`)
-  }, [selectedIds, onDeleteSession, clearMultiSelect])
+  // Batch delete: the dialog says what goes, and asks
+  const handleBatchDelete = useCallback(() => {
+    openDeleteChats({ ids: [...selectedIds], picked: true })
+  }, [selectedIds, openDeleteChats])
 
   // Resolve current status icon for the submenu trigger
-  const statusIcon = activeStatusId
+  const statusIcon = activeStatusId !== null
     ? (() => {
         const icon = getStateIcon(activeStatusId, sessionStatuses)
         return React.isValidElement(icon)

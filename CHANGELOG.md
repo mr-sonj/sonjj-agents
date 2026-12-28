@@ -5,6 +5,15 @@ the app shows these sections in What's New. Patch versions hold fixes and smalle
 large new feature, major versions a change you have to act on. Versions up to 0.16.5-mod.3 were numbered
 differently. Each feature is described in [FEATURES.md](FEATURES.md).
 
+## 1.6.1
+
+- **New chats have no status.** They used to count as Todo and fill the board. Now a chat is a todo only when you make it
+  one, and *No status* in the status menu takes it off again. Select several chats to change them together. *No status*
+  in the sidebar and the filter menu shows just these chats. On a remote server, update the server too.
+- **Deleting many chats at once**: right-click a day, a status or a project in the chat list to delete all chats under it, or
+  pick *Delete chats…* in the filter menu or on a status in the sidebar to choose by status and age. You see which chats go
+  before anything is deleted. Running chats are kept, and flagged ones unless you say so.
+
 ## 1.6.0
 
 - **Graph view** in Files, as you know it from Obsidian: your notes as dots, with lines for the links between them. Filter

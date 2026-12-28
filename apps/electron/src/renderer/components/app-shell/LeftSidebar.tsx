@@ -58,6 +58,8 @@ export interface SidebarContextMenuConfig {
 export interface SortableConfig {
   /** Flat list reorder: called with new ordered array of item IDs after a drag-drop */
   onReorder: (orderedIds: string[]) => void
+  /** Rows above the list that stay in place (No status) */
+  leadingItems?: LinkItem[]
 }
 
 export interface LinkItem {
@@ -321,6 +323,10 @@ function renderExpandedContent(
       : []
 
     return (
+      <>
+      {link.sortable.leadingItems && (
+        <LeftSidebar isCollapsed={false} isNested={true} depth={depth} getItemProps={getItemProps} focusedItemId={focusedItemId} links={link.sortable.leadingItems} />
+      )}
       <SortableStatusList
         items={sortableItems}
         onReorder={link.sortable.onReorder}
@@ -329,6 +335,7 @@ function renderExpandedContent(
         trailingItems={trailingItems.length > 0 ? trailingItems : undefined}
         depth={depth}
       />
+      </>
     )
   }
 

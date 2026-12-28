@@ -24,6 +24,7 @@ import {
   Trash2,
   X,
 } from "lucide-react"
+import { DeleteChatsMenuItem } from '@/sonjj/delete-chats'
 import { Tooltip, TooltipTrigger, TooltipContent } from "@craft-agent/ui"
 import { cn } from "@/lib/utils"
 import { isMac } from "@/lib/platform"
@@ -1104,6 +1105,12 @@ export function SessionFilterMenu({
                   )}
                 </div>
               )}
+            </>
+          )}
+          {!filterDropdownQuery.trim() && (
+            <>
+              <StyledDropdownMenuSeparator />
+              <DeleteChatsMenuItem request={{}} MenuItem={StyledDropdownMenuItem} />
             </>
           )}
         </StyledDropdownMenuContent>

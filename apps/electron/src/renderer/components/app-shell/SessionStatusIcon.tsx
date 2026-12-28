@@ -2,6 +2,7 @@ import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { cn } from "@/lib/utils"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { NoStatusIcon } from '@/sonjj/optional-status'
 import { SessionStatusMenu } from "@/components/ui/session-status-menu"
 import { getStateIcon, getStateIconStyle } from "@/config/session-status-config"
 import { useSessionListContext } from "@/context/SessionListContext"
@@ -61,6 +62,9 @@ export function SessionStatusIcon({ item }: SessionStatusIconProps) {
         <SessionStatusMenu
           activeState={status}
           onSelect={handleSelect}
+          onClear={() => handleSelect('')}
+          clearLabel={t('status.none')}
+          clearIcon={<NoStatusIcon />}
           states={ctx.sessionStatuses}
           isArchived={item.isArchived}
           onArchive={ctx.onArchive ? () => { setOpen(false); ctx.onArchive!(item.id) } : undefined}

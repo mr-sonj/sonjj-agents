@@ -6,7 +6,7 @@
  */
 
 import * as React from 'react'
-import { Archive, Tag, CheckCircle2, FolderKanban, Send } from 'lucide-react'
+import { Archive, Tag, CheckCircle2, FolderKanban, Send, Trash2 } from 'lucide-react'
 import { useTranslation, Trans } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Kbd, KbdGroup } from '@/components/ui/kbd'
@@ -54,6 +54,8 @@ export interface MultiSelectPanelProps {
   onSetProject?: (projectId: string | null) => void
   /** Callback when archiving all selected */
   onArchive?: () => void
+  /** Callback when deleting all selected */
+  onDelete?: () => void
   /** Callback when sending selected to another workspace */
   onSendToWorkspace?: () => void
   /** Callback when clearing the selection */
@@ -74,6 +76,7 @@ export function MultiSelectPanel({
   projects = [],
   activeProjectId,
   onSetProject,
+  onDelete,
   onArchive,
   onSendToWorkspace,
   onClearSelection,
@@ -224,6 +227,17 @@ export function MultiSelectPanel({
           >
             <Archive className="w-4 h-4" />
             {t('sessionMenu.archive')}
+          </Button>
+        )}
+        {onDelete && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={onDelete}
+            className="gap-2 bg-background text-destructive shadow-minimal hover:bg-foreground/[0.03] hover:text-destructive"
+          >
+            <Trash2 className="w-4 h-4" />
+            {t('common.delete')}
           </Button>
         )}
       </div>

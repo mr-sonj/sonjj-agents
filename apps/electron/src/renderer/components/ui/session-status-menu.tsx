@@ -66,6 +66,8 @@ export interface SessionStatusMenuProps {
   onClear?: () => void
   /** Label for the clear item. Defaults to "Clear". */
   clearLabel?: string
+  /** Icon for the clear item. Defaults to a "ban" sign. */
+  clearIcon?: React.ReactNode
   className?: string
 }
 
@@ -78,6 +80,7 @@ export function SessionStatusMenu({
   onUnarchive,
   onClear,
   clearLabel,
+  clearIcon,
   className,
 }: SessionStatusMenuProps) {
   const { t } = useTranslation()
@@ -145,7 +148,7 @@ export function SessionStatusMenu({
               )}
             >
               <span className="shrink-0 flex items-center text-secondary">
-                <Ban className="w-3.5 h-3.5" />
+                {clearIcon ?? <Ban className="w-3.5 h-3.5" />}
               </span>
               <div className="flex-1 min-w-0">{clearLabel ?? t('common.clear')}</div>
             </CommandPrimitive.Item>
