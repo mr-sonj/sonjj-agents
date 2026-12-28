@@ -7,7 +7,7 @@ import { isEditorKey, NOTE_CLASS } from './editor-keys'
 import { lineEnd, pastedText, textFromDisk } from './editor-text'
 import { splitNote } from './frontmatter'
 import { OpenFile } from './open-file'
-import { isIn, movedPath, nameOf } from './paths'
+import { folderOf, isIn, movedPath, nameOf } from './paths'
 import { movedRange, pastedPictures, pictureName } from './put-pictures'
 import { FilesStore, filesStore, saveAllFiles } from './store'
 import { findTags, tagOf, tagsToMarkdown, tagUrl } from './tags'
@@ -445,6 +445,9 @@ test('paths of either system', () => {
   expect(nameOf('C:\\x\\a.md')).toBe('a.md')
   expect([isIn('/a/b', '/a'), isIn('/ab', '/a'), isIn('/a', '/a')]).toEqual([true, false, true])
   expect(movedPath('/a/b.md', '/a', '/c')).toBe('/c/b.md')
+  // A whole Windows drive
+  expect([isIn('D:\\a.md', 'D:\\'), isIn('E:\\a.md', 'D:\\')]).toEqual([true, false])
+  expect(['D:\\x\\a.md', 'D:\\a.md', 'D:\\', '/a'].map(folderOf)).toEqual(['D:\\x', 'D:\\', '', ''])
 })
 
 test('renaming with links saves first, leaves alone what could not be saved, and shows the new links', async () => {

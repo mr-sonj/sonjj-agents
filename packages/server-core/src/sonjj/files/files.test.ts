@@ -67,6 +67,11 @@ describe('what may be opened', () => {
     await expect(run({ op: 'list', path: outside })).rejects.toThrow('Access denied')
   })
 
+  test('a folder at the top of the disk, such as D:\\Notes', async () => {
+    const top = new Explorer('/opt', join(base, 'ws'), async () => {}, () => [])
+    expect(await top.allowed('/opt')).toBe('/opt')
+  })
+
   test('no secrets, not even through a link with an innocent name', async () => {
     const env = put('.env', 'KEY=1')
     symlinkSync(env, join(root, 'notes.md'))

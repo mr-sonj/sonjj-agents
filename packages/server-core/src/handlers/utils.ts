@@ -1,10 +1,11 @@
-import { normalize, isAbsolute, sep } from 'path'
+import { normalize, isAbsolute } from 'path'
 import { homedir, tmpdir } from 'os'
 import { realpath } from 'fs/promises'
 import { getWorkspaceByNameOrId, type Workspace } from '@craft-agent/shared/config'
 import { loadWorkspaceConfig } from '@craft-agent/shared/workspaces'
 import { listProjectContentFolders, realPath } from '@craft-agent/shared/sonjj/project-folders'
 import type { PlatformServices } from '../runtime/platform'
+import { isWithin } from '../sonjj/shared/trash'
 
 /**
  * Get workspace by ID or name, throwing if not found.
@@ -62,6 +63,9 @@ export function getWorkspaceAllowedDirs(workspaceId?: string | null): string[] {
   const config = loadWorkspaceConfig(workspace.rootPath)
   if (config?.defaults?.workingDirectory) {
     dirs.push(config.defaults.workingDirectory)
+    // A link, or a mapped drive on Windows
+    const real = realPath(config.defaults.workingDirectory)
+    if (real !== config.defaults.workingDirectory) dirs.push(real)
   }
   // Links followed, as validateFilePath does with the file
   dirs.push(...listProjectContentFolders(workspace.rootPath).map(realPath))
@@ -107,11 +111,8 @@ export async function validateFilePath(
   ].filter(Boolean)
 
   // Check if the real path is within an allowed directory (cross-platform)
-  const isAllowed = allowedDirs.some(dir => {
-    const normalizedDir = normalize(dir)
-    const normalizedReal = normalize(realFilePath)
-    return normalizedReal.startsWith(normalizedDir + sep) || normalizedReal === normalizedDir
-  })
+  // Comparing text fails for the top of a drive, which ends in a separator already: D:\
+  const isAllowed = allowedDirs.some(dir => isWithin(realFilePath, dir))
 
   if (!isAllowed) {
     throw new Error('Access denied: file path is outside allowed directories')

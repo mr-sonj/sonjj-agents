@@ -13,6 +13,8 @@ differently. Each feature is described in [FEATURES.md](FEATURES.md).
 - **Deleting many chats at once**: right-click a day, a status or a project in the chat list to delete all chats under it, or
   pick *Delete chats…* in the filter menu or on a status in the sidebar to choose by status and age. You see which chats go
   before anything is deleted. Running chats are kept, and flagged ones unless you say so.
+- Fixed: Files could not open a folder at the top of a Windows drive, such as `D:\Notes`, or a whole drive, and said "Access
+  denied: file path is outside allowed directories".
 
 ## 1.6.0
 
