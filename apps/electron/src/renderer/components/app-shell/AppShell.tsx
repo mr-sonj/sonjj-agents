@@ -145,6 +145,7 @@ import { NewProjectDialog, newSessionParams, shownProject, watchSkills } from "@
 import { FilePane, FilesNavigator, FilesTabs, filesShownAtom } from "@/sonjj/files"
 import { useFilesRequested } from "@/sonjj/files"
 import { DeleteChatsDialog } from "@/sonjj/delete-chats"
+import { TasksNavigator } from "@/sonjj/note-tasks"
 import { chatOfProject, withNewChat, withoutFilters, withOnlyProject } from "@/sonjj/session-lists"
 import { MessagingDialogHost } from "@/components/messaging/MessagingDialogHost"
 import { EditPopover, getEditConfig, type EditContextKey } from "@/components/ui/EditPopover"
@@ -2536,6 +2537,7 @@ function AppShellContent({
             >
             <FilesTabs />
             <FilesNavigator compensateForStoplight={!isSidebarVisible} />
+            <TasksNavigator compensateForStoplight={!isSidebarVisible} />
             <PanelHeader
               title={isSidebarVisible ? listTitle : undefined}
               compensateForStoplight={!isSidebarVisible}

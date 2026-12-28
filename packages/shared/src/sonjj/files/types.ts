@@ -1,6 +1,7 @@
 /** The file explorer's requests to the server that holds the workspace's folder. Paths are absolute. */
 
 import type { GitOperations } from '../git/types'
+import type { NoteTasksOperations } from '../note-tasks/types'
 
 export type * from '../git/types'
 
@@ -73,7 +74,7 @@ export interface NoteGraph {
 interface Shown { shown?: string[] }
 
 /** Each operation: what it is asked with, and what it answers. */
-export interface FileOperations extends GitOperations {
+export interface FileOperations extends GitOperations, NoteTasksOperations {
   /** The workspace's working directory; null when it has none */
   root: { request: object; result: FileEntry | null }
   list: { request: { path: string }; result: FileEntry[] }

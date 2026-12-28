@@ -34,6 +34,7 @@ import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import { SourceAvatar } from '@/components/ui/source-avatar'
 import { toast } from 'sonner'
 import { ExtraSkillFolders } from './ExtraSkillFolders'
+import { NoteTasksSettings } from '@/sonjj/note-tasks'
 import { ChevronRight } from 'lucide-react'
 
 import {
@@ -672,6 +673,8 @@ export default function WorkspaceSettingsPage() {
 
       {/* Auto working directory, right below Advanced where the working directory is set */}
       <AutoWorkingDirectoryFolders key={activeWorkspaceId} workspaceId={activeWorkspaceId} />
+
+      <NoteTasksSettings key={`tasks-${activeWorkspaceId}`} workspaceId={activeWorkspaceId} />
 
       <ServerDirectoryBrowser
         open={showWdBrowser}

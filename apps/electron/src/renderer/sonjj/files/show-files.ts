@@ -4,7 +4,7 @@ import * as React from 'react'
 import { atom, useAtomValue, useSetAtom } from 'jotai'
 import { isSessionsNavigation, useNavigationState } from '@/contexts/NavigationContext'
 import { navigate, routes } from '@/lib/navigate'
-import { filesShownAtom } from './FilesTabs'
+import { filesShownAtom } from './list-tab'
 
 /** Goes up with each request, for the app to bring its list column back */
 const requestsAtom = atom(0)

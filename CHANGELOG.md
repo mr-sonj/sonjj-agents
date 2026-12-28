@@ -5,6 +5,18 @@ the app shows these sections in What's New. Patch versions hold fixes and smalle
 large new feature, major versions a change you have to act on. Versions up to 0.16.5-mod.3 were numbered
 differently. Each feature is described in [FEATURES.md](FEATURES.md).
 
+## 1.7.0
+
+- **A checklist from your notes.** Turn on *Checklist from Notes* in the workspace settings, and the new **Checklist** tab
+  lists the open check boxes (`- [ ]`, or `- [/]` in progress) in your notes: those of the last two weeks by day, then
+  the notes you follow. Check boxes in other notes are often just steps of a guide, so those notes are folded away and not
+  counted; right-click one to follow it, or add whole folders in the settings.
+  It looks everywhere in the working directory, or only in the folders you choose. Click an item to start a session from
+  it, or start one for all items under a heading: choose the steps, edit the message, which says where the item is from,
+  and check the project and folder it suggests. Nothing is sent until you send it. When the session is done, by its status
+  or on the board, its boxes are ticked in the note. Hide what you do not need, or skip a whole note, without changing the
+  note. On a remote server, update the server too.
+
 ## 1.6.1
 
 - **New chats have no status.** They used to count as Todo and fill the board. Now a chat is a todo only when you make it

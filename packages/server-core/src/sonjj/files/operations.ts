@@ -8,6 +8,7 @@ import { validateFilePath } from '@craft-agent/server-core/handlers'
 import { getWorkspaces } from '@craft-agent/shared/config'
 import { CONFIG_DIR } from '@craft-agent/shared/config/paths'
 import type { FileContent, FileEntry, FileOperations, FilesRequest, FilesResult, FileVersion, GitRequest, TextSearchResult, WriteResult } from '@craft-agent/shared/sonjj/files/types'
+import type { NoteTasksRequest } from '@craft-agent/shared/sonjj/note-tasks/types'
 import { realPath } from '@craft-agent/shared/sonjj/project-folders'
 import { loadWorkspaceConfig } from '@craft-agent/shared/workspaces'
 import { foldersInUse } from '../project-folders'
@@ -66,7 +67,7 @@ export function textOf(bytes: Uint8Array): string | null {
 /** What a file or folder is to be called, and where it goes when that is another folder */
 interface Destination { path: string; name: string; folder?: string }
 
-export type ExplorerRequest = Exclude<FilesRequest, { op: 'root' } | GitRequest>
+export type ExplorerRequest = Exclude<FilesRequest, { op: 'root' } | GitRequest | NoteTasksRequest>
 
 export class Explorer {
   constructor(

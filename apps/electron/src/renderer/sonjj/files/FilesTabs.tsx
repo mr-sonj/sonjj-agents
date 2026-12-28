@@ -1,25 +1,40 @@
-/** Chats and Files, the two tabs on top of the list column. What is below belongs to the tab. */
+/** Chats, Files and Tasks, the tabs on top of the list column. What is below belongs to the tab. */
 
-import { atom, useAtom } from 'jotai'
-import { FolderTree, MessagesSquare } from 'lucide-react'
+import * as React from 'react'
+import { useAtom } from 'jotai'
+import { FolderTree, ListTodo, MessagesSquare } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { useAppShellContext } from '@/context/AppShellContext'
 import { isSessionsNavigation, useNavigationState } from '@/contexts/NavigationContext'
+import { openTasks, useFollowNoteTasks, useNoteTasks } from '../note-tasks/store'
 import { hasFileExplorer } from './api'
-
-export const filesShownAtom = atom(false)
+import { listTabAtom } from './list-tab'
+import { localNow } from './local-now'
 
 export function FilesTabs() {
   const { t } = useTranslation()
-  const [shown, setShown] = useAtom(filesShownAtom)
+  const [tab, setTab] = useAtom(listTabAtom)
+  const { activeWorkspaceId } = useAppShellContext()
+  useFollowNoteTasks(activeWorkspaceId)
+  const { settings, list } = useNoteTasks(activeWorkspaceId)
+  const hasTasks = !!settings?.enabled
+  // Drawn again with every change to any chat
+  const today = localNow().slice(0, 10)
+  const count = React.useMemo(() => openTasks(list, today), [list, today])
   const inSessions = isSessionsNavigation(useNavigationState())
   if (!inSessions || !hasFileExplorer()) return null
 
   return (
-    <Tabs value={shown ? 'files' : 'chats'} onValueChange={value => setShown(value === 'files')} className="shrink-0 px-2.5 pt-2.5">
+    <Tabs value={tab === 'tasks' && !hasTasks ? 'chats' : tab} onValueChange={value => setTab(value as typeof tab)} className="shrink-0 px-2.5 pt-2.5">
       <TabsList className="titlebar-no-drag flex w-full">
         <TabsTrigger value="chats" className="min-w-0 flex-1"><MessagesSquare />{t('sonjjFiles.chats')}</TabsTrigger>
         <TabsTrigger value="files" className="min-w-0 flex-1"><FolderTree />{t('sonjjFiles.files')}</TabsTrigger>
+        {hasTasks && (
+          <TabsTrigger value="tasks" className="min-w-0 flex-1">
+            <ListTodo />{t('sonjjNoteTasks.tasks')}{count > 0 && <span className="text-tertiary tabular-nums">{count}</span>}
+          </TabsTrigger>
+        )}
       </TabsList>
     </Tabs>
   )

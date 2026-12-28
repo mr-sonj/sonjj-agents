@@ -7,6 +7,7 @@ import type { FilesRequest, FilesResult } from '@craft-agent/shared/sonjj/files/
 import type { HandlerDeps } from '../../handlers/handler-deps'
 import { isGitRequest, runGit } from '../git'
 import { inTime, wait } from '../git/jobs'
+import { isNoteTasksRequest, runNoteTasks } from '../note-tasks'
 import { trashFromShell } from '../shared/trash'
 import { Explorer, workspaceFolder } from './operations'
 
@@ -17,9 +18,11 @@ export function registerFileExplorerHandlers(server: RpcServer, deps: HandlerDep
     if (request.op === 'root') return root
     if (!root) throw new Error('The workspace has no working directory')
     const explorer = new Explorer(root.path, rootPath, deps.platform.trashItem ?? trashFromShell)
+    const complete = (prompt: string) => deps.sessionManager.runUtilityCompletion(workspaceId, prompt)
+    if (isNoteTasksRequest(request)) return inTime(runNoteTasks(root.path, rootPath, explorer, request, complete))
     // Reading every note, or changing the links in many, can take longer than one request may
     if (!isGitRequest(request)) return inTime(explorer.run(request))
     if (request.op === 'gitWait') return wait(request.id)
-    return inTime(runGit(root.path, explorer, request, prompt => deps.sessionManager.runUtilityCompletion(workspaceId, prompt)))
+    return inTime(runGit(root.path, explorer, request, complete))
   })
 }

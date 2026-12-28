@@ -122,6 +122,7 @@ import { checkAutomationCondition } from '../decisions/automation-condition'
 import { anchorRelativeMentions, describeRoute, folderOfMentionedSkills, isAutoWorkingDirectoryOn, isSameRealDirectory, isPlainChatRequest, isSameDirectory, pickLastWorkingDirectory, resolveHomePath, resolveWorkingDirectoryOrigin, routeWorkingDirectory, type CwdRoute, type CwdRouterInput } from '../decisions/cwd-router'
 import { appendFolderCorrection, folderCorrection, type RoutedFolder } from '../decisions/folder-corrections'
 import { DraftRoutes, draftKey, recentChats, recentFolders, type ChatRecord } from '../sonjj/auto-folder'
+import { sessionDone } from '../sonjj/note-tasks'
 import type { FolderDraft, FolderSuggestions } from '@craft-agent/shared/protocol'
 import type { WorkingDirectoryOrigin } from '@craft-agent/shared/sessions'
 import { listLabels, loadLabelConfig } from '@craft-agent/shared/labels/storage'
@@ -5749,6 +5750,7 @@ export class SessionManager implements ISessionManager {
       // https://github.com/oven-sh/bun/issues/15939
       const watcher = this.configWatchers.get(managed.workspace.rootPath)
       watcher?.notifyFileChange(`sessions/${sessionId}/session.jsonl`)
+      if (sessionStatus === 'done') void sessionDone(managed.workspace.rootPath, sessionId, (message, error) => sessionLog.warn(message, error))
     }
   }
 
@@ -9211,6 +9213,7 @@ export class SessionManager implements ISessionManager {
       this.sendEvent({ type: 'session_metadata_changed', sessionId, changes: { kanbanColumn: column } }, managed.workspace.id)
       const watcher = this.configWatchers.get(managed.workspace.rootPath)
       watcher?.notifyFileChange(`sessions/${sessionId}/session.jsonl`)
+      if (column === 'done') void sessionDone(managed.workspace.rootPath, sessionId, (message, error) => sessionLog.warn(message, error))
     }
   }
 

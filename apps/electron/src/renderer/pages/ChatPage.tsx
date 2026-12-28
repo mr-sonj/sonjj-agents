@@ -22,6 +22,7 @@ import { deriveSessionMessagesLoadState, formatSessionLoadFailure } from '@/lib/
 import { ensureSessionMessagesLoadedAtom, forceSessionMessagesReloadAtom, loadedSessionsAtom, sessionMetaMapAtom } from '@/atoms/sessions'
 import { getSessionTitle } from '@/utils/session'
 import { usePrWatch } from '@/hooks/usePrWatch'
+import { useMissedDraft } from '@/sonjj/note-tasks'
 // Model resolution: connection.defaultModel (no hardcoded defaults)
 import { resolveEffectiveConnectionSlug, isSessionConnectionUnavailable } from '@config/llm-connections'
 
@@ -247,6 +248,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
     inputValueRef.current = nextText
     onInputChange(sessionId, nextText)
   }, [sessionId, onInputChange])
+  useMissedDraft(sessionId, getDraft, handleInputChange)
 
   // Attachments draft state — hydrated async from persisted refs on session switch.
   // `[]` is the safe default while hydration is in flight; FreeFormInput seeds its

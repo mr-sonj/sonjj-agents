@@ -22,12 +22,14 @@ interface ExtraSkillFoldersProps {
   dirs: string[]
   /** Save the whole list; resolves to the list the server saved, or null when it was rejected */
   onSave: SaveFolders
+  placeholder?: string
+  addLabel?: string
 }
 
 const iconButton =
   'shrink-0 p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-foreground/[0.05] transition-colors'
 
-export function ExtraSkillFolders({ dirs, onSave }: ExtraSkillFoldersProps) {
+export function ExtraSkillFolders({ dirs, onSave, placeholder = '~/Projects/my-app/.agents/skills', addLabel }: ExtraSkillFoldersProps) {
   const { t } = useTranslation()
   const [rows, setRows] = useState<FolderRow[]>([])
   const onSaveRef = useRef(onSave)
@@ -75,7 +77,7 @@ export function ExtraSkillFolders({ dirs, onSave }: ExtraSkillFoldersProps) {
             <Input
               value={value}
               autoFocus={id === addedId}
-              placeholder="~/Projects/my-app/.agents/skills"
+              placeholder={placeholder}
               spellCheck={false}
               className="h-8 font-mono text-xs"
               onChange={(e) => list.edit(id, e.target.value)}
@@ -105,7 +107,7 @@ export function ExtraSkillFolders({ dirs, onSave }: ExtraSkillFoldersProps) {
             className="inline-flex items-center gap-1.5 h-8 px-3 text-sm rounded-lg bg-background shadow-minimal hover:bg-foreground/[0.02] transition-colors"
           >
             <Plus className="h-3.5 w-3.5" />
-            {t('settings.workspace.addExtraSkillFolder')}
+            {addLabel ?? t('settings.workspace.addExtraSkillFolder')}
           </button>
         </div>
       </SettingsCard>
