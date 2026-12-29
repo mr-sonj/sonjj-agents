@@ -26,6 +26,8 @@ export interface FileLinkActionMenuProps {
   /** The open menu, or null when closed */
   menu: FileLinkMenuState | null
   onClose: () => void
+  /** The file is on another computer: only what works from here is offered */
+  isRemote?: boolean
   /** Open the file with its default handler (the browser for .html/.htm) */
   onOpenExternal: (path: string) => void
   /** Open the in-app preview */
@@ -34,7 +36,7 @@ export interface FileLinkActionMenuProps {
   onReveal: (path: string) => void
 }
 
-export function FileLinkActionMenu({ menu, onClose, onOpenExternal, onPreview, onReveal }: FileLinkActionMenuProps) {
+export function FileLinkActionMenu({ menu, onClose, isRemote = false, onOpenExternal, onPreview, onReveal }: FileLinkActionMenuProps) {
   const { t } = useTranslation()
 
   // Keep rendering the last menu while it animates out.
@@ -94,11 +96,13 @@ export function FileLinkActionMenu({ menu, onClose, onOpenExternal, onPreview, o
           {header.folder && <div className="truncate text-caption text-tertiary">{header.folder}</div>}
         </div>
         <StyledDropdownMenuSeparator />
-        <StyledDropdownMenuItem onSelect={() => onOpenExternal(path)}>
-          {browser ? <Globe /> : <AppWindow />}
-          {browser ? t('fileLinkMenu.openInBrowser') : t('fileLinkMenu.openInDefaultApp')}
-          <ArrowUpRight className="ml-auto size-3.5 text-tertiary" />
-        </StyledDropdownMenuItem>
+        {!isRemote && (
+          <StyledDropdownMenuItem onSelect={() => onOpenExternal(path)}>
+            {browser ? <Globe /> : <AppWindow />}
+            {browser ? t('fileLinkMenu.openInBrowser') : t('fileLinkMenu.openInDefaultApp')}
+            <ArrowUpRight className="ml-auto size-3.5 text-tertiary" />
+          </StyledDropdownMenuItem>
+        )}
         {canPreview && (
           <StyledDropdownMenuItem
             className="text-accent"
@@ -111,19 +115,25 @@ export function FileLinkActionMenu({ menu, onClose, onOpenExternal, onPreview, o
             {t('fileLinkMenu.previewHere')}
           </StyledDropdownMenuItem>
         )}
-        <StyledDropdownMenuItem onSelect={() => onReveal(path)}>
-          <FolderOpen />
-          {t('chat.showInFileManager', { fileManager: getFileManagerName() })}
-        </StyledDropdownMenuItem>
+        {!isRemote && (
+          <StyledDropdownMenuItem onSelect={() => onReveal(path)}>
+            <FolderOpen />
+            {t('chat.showInFileManager', { fileManager: getFileManagerName() })}
+          </StyledDropdownMenuItem>
+        )}
         <StyledDropdownMenuItem onSelect={copyPath}>
           <Copy />
           {t('common.copyPath')}
         </StyledDropdownMenuItem>
-        <StyledDropdownMenuSeparator />
-        <div className="flex items-center gap-1.5 px-2 py-1.5 text-caption text-tertiary">
-          <Kbd>{isMac ? '⌥' : 'Alt'}</Kbd>
-          <span>{t('fileLinkMenu.clickToSkip')}</span>
-        </div>
+        {!isRemote && (
+          <>
+            <StyledDropdownMenuSeparator />
+            <div className="flex items-center gap-1.5 px-2 py-1.5 text-caption text-tertiary">
+              <Kbd>{isMac ? '⌥' : 'Alt'}</Kbd>
+              <span>{t('fileLinkMenu.clickToSkip')}</span>
+            </div>
+          </>
+        )}
       </StyledDropdownMenuContent>
     </DropdownMenu>
   )

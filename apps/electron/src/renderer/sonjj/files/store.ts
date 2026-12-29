@@ -3,7 +3,7 @@
 import type { FileContent, FileEntry, FileOperations } from '@craft-agent/shared/sonjj/files/types'
 import { filesApi, type FilesApi } from './api'
 import { OpenFile } from './open-file'
-import { isIn, movedPath } from './paths'
+import { folderOf, isIn, movedPath } from './paths'
 import { tabMemory, type TabMemory } from './remembered-tabs'
 
 export interface FilesState {
@@ -24,6 +24,8 @@ export interface FilesState {
   expanded: ReadonlySet<string>
   /** What is looked for in the box over the tree */
   query: string
+  /** The folder a link led to. In the tree even when its name starts with a dot. `isMarked`: until a file is opened */
+  revealed: { path: string; isMarked: boolean } | null
 }
 
 /** `folder`: null for all of them. `around`: only what is near the active note, in any folder */
@@ -37,7 +39,7 @@ export class FilesStore {
   private wantsFocus = false
   private seen = new WeakSet<OpenFile>()
   private opening = new Map<string, Promise<boolean>>()
-  state: FilesState = { tabs: [], active: null, graph: null, graphShown: false, covering: false, refreshes: 0, saves: 0, focuses: 0, expanded: new Set(), query: '' }
+  state: FilesState = { tabs: [], active: null, graph: null, graphShown: false, covering: false, refreshes: 0, saves: 0, focuses: 0, expanded: new Set(), query: '', revealed: null }
 
   /** Until the tabs of last time are back, what is open says nothing about what to remember */
   private restored: boolean
@@ -132,7 +134,8 @@ export class FilesStore {
   show(tab: OpenFile) {
     if (this.state.active !== tab) void this.state.active?.save()
     this.wantsFocus = true
-    this.update({ active: tab, graphShown: false, covering: true, focuses: this.state.focuses + 1 })
+    const { revealed } = this.state
+    this.update({ active: tab, revealed: revealed && { ...revealed, isMarked: false }, graphShown: false, covering: true, focuses: this.state.focuses + 1 })
   }
 
   showGraph(graph: GraphScope | null = this.state.graph) {
@@ -205,6 +208,19 @@ export class FilesStore {
     this.update({ expanded })
   }
 
+  /** Open the tree down to this folder. */
+  reveal(path: string, root: string) {
+    this.uncover()
+    const expanded = new Set(this.state.expanded)
+    for (let folder = path; folder && folder !== root && isIn(folder, root); folder = folderOf(folder)) expanded.add(folder)
+    this.update({ expanded, query: '', revealed: { path, isMarked: true } })
+  }
+
+  /** The user picks which dot names are shown: no exception any more. */
+  unreveal() {
+    this.update({ revealed: null })
+  }
+
   async create(folder: string, name: string, kind: FileEntry['kind']): Promise<FileEntry> {
     const entry = await this.api('create', { folder, name, kind })
     this.toggleFolder(folder, true)
@@ -238,8 +254,9 @@ export class FilesStore {
     })
     const inside = this.tabsIn(path)
     inside.forEach(tab => tab.moveTo(movedPath(tab.state.path, path, entry.path)))
-    const { graph } = this.state
+    const { graph, revealed } = this.state
     this.update({
+      revealed: revealed && { ...revealed, path: movedPath(revealed.path, path, entry.path) },
       expanded: new Set([...this.state.expanded].map(folder => movedPath(folder, path, entry.path))),
       graph: graph?.folder ? { ...graph, folder: movedPath(graph.folder, path, entry.path) } : graph,
     })
@@ -310,10 +327,13 @@ export async function saveAllFiles(patience = 3000): Promise<boolean> {
 }
 
 let shownStore: FilesStore | null = null
+let showTree = () => {}
 
-/** The store whose tabs are on screen. */
-export function setShownStore(store: FilesStore | null) {
+/** The store whose tabs are on screen, and what brings its tree into view. */
+export function setShownStore(store: FilesStore | null, show = () => {}) {
   shownStore = store
+  showTree = show
 }
 
 export const getShownStore = () => shownStore
+export const showShownTree = () => showTree()

@@ -19,10 +19,11 @@ export type FileOpenRoute =
 /**
  * How a file open is handled: the menu for a file-link click, the default app (`external`) for a
  * ⌥-click, and `direct` (preview, else default app) for every other caller and when the menu is off.
+ * `isRemote`: the files are on another computer, where no app of this one can open them.
  */
-export function routeFileOpen(click: FileLinkClick | undefined, menuEnabled: boolean): FileOpenRoute {
+export function routeFileOpen(click: FileLinkClick | undefined, menuEnabled: boolean, isRemote = false): FileOpenRoute {
   if (!click || !menuEnabled) return { kind: 'direct' }
-  return click.altKey ? { kind: 'external' } : { kind: 'menu', anchor: click.anchor }
+  return click.altKey && !isRemote ? { kind: 'external' } : { kind: 'menu', anchor: click.anchor }
 }
 
 /**

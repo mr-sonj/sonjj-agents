@@ -106,7 +106,7 @@ are the server's.
 - **Finding**: the box over the tree looks for names, then for text in the Markdown notes, with or without accents.
   ⌘O opens a file by name from anywhere, and ⌘F finds and replaces in the open file.
 - **With the chat**: add a file, or just the text you selected, to the message. Links to text files in the chat open in
-  a tab. When an agent changes a file you are typing in, the app shows the differences and asks before replacing
+  a tab, and links to folders in the tree, also when the path is written as code. When an agent changes a file you are typing in, the app shows the differences and asks before replacing
   either version.
 - **Notes** look formatted while you type; the Markdown marks show only on the line you are on. Properties are a table
   you can edit. Tables, callouts, highlights, formulas, Mermaid diagrams and notes shown in other notes

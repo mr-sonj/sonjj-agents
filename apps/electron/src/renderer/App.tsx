@@ -1772,6 +1772,7 @@ export default function App() {
     readFileBinary: (path) => window.electronAPI.readFileBinary(path),
     // The Web UI can't open or reveal local files, so its file links keep the direct preview.
     fileLinkMenu: !isWebUI,
+    isRemote: windowRemoteWorkspaceId !== null,
   })
 
   const connectionState = useTransportConnectionState()
@@ -2188,6 +2189,7 @@ export default function App() {
           <FileLinkActionMenu
             menu={linkInterceptor.fileLinkMenu}
             onClose={linkInterceptor.closeFileLinkMenu}
+            isRemote={windowRemoteWorkspaceId !== null}
             onOpenExternal={linkInterceptor.openFileExternal}
             onPreview={linkInterceptor.previewFile}
             onReveal={linkInterceptor.showInFolder}

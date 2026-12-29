@@ -13,6 +13,7 @@ import type { OpenFile } from './open-file'
 import { GraphTab } from './graph/GraphTab'
 import { isMarkdown, nameOf } from './paths'
 import { QuickOpen } from './QuickOpen'
+import { useShowFiles } from './show-files'
 import { setShownStore, type FilesStore } from './store'
 import { useAddToChat } from './use-add-to-chat'
 import { useDiskChanges, useFilesState, useFilesStore, useSelected } from './use-files'
@@ -25,16 +26,17 @@ export const filePaneBetweenAtom = atom(false)
 
 export function FilePane({ isCompact }: { isCompact: boolean }) {
   const store = useFilesStore()
-  return store && <><DiskChanges store={store} /><QuickOpen store={store} /><Pane store={store} isCompact={isCompact} /></>
+  return store && <><DiskChanges store={store} isCompact={isCompact} /><QuickOpen store={store} /><Pane store={store} isCompact={isCompact} /></>
 }
 
 /** On its own: it is drawn again with every change of any chat. */
-function DiskChanges({ store }: { store: FilesStore }) {
+function DiskChanges({ store, isCompact }: { store: FilesStore; isCompact: boolean }) {
   useDiskChanges(store)
+  const showFiles = useShowFiles(isCompact)
   React.useEffect(() => {
-    setShownStore(store)
+    setShownStore(store, showFiles)
     return () => setShownStore(null)
-  }, [store])
+  }, [store, showFiles])
   return null
 }
 

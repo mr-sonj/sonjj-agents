@@ -1,5 +1,6 @@
 import LinkifyIt from 'linkify-it'
 import { FILE_EXTENSIONS_PATTERN } from '../../lib/file-classification'
+import { codeRanges, findFolders, isCodeName, isFileName, LINE_IN_TEXT, WORD } from '../../sonjj/file-links/paths'
 
 /**
  * Linkify - URL and file path detection for markdown preprocessing
@@ -14,9 +15,9 @@ const linkify = new LinkifyIt()
 // File path regex - detects absolute/home/explicit-relative/bare-relative paths with common extensions
 // Examples: /Users/foo.ts, ~/src/app.tsx, ./README.md, ../guide.md, apps/electron/src/main.ts
 // Extensions derived from file-classification.ts to stay in sync with preview support
-const FILE_PATH_REGEX_SOURCE = `(?:^|[\\s([\\{<])((?:/|~/|\\./|\\.\\./|[A-Za-z0-9_][\\w\\-./@%]*)[\\w\\-./@%]*\\.(?:${FILE_EXTENSIONS_PATTERN}))(?=[\\s)\\]}\\.,:;!?>]|$)`
-const FILE_PATH_REGEX = new RegExp(FILE_PATH_REGEX_SOURCE, 'gi')
-const FILE_PATH_PRETEST_REGEX = new RegExp(FILE_PATH_REGEX_SOURCE, 'i')
+const FILE_PATH_REGEX_SOURCE = `(?:^|[\\s([\\{<])((?:/|~/|\\./|\\.\\./|\\.?[${WORD}])[${WORD}\\-./@%]*\\.(?:${FILE_EXTENSIONS_PATTERN})${LINE_IN_TEXT}?)(?=[\\s)\\]}\\.,:;!?>]|$)`
+const FILE_PATH_REGEX = new RegExp(FILE_PATH_REGEX_SOURCE, 'giu')
+const FILE_PATH_PRETEST_REGEX = new RegExp(FILE_PATH_REGEX_SOURCE, 'iu')
 
 // File-path regex for markdown anchor targets (entire href/text value)
 // Used by Markdown.tsx click handler to route file links to onFileClick.
@@ -42,30 +43,7 @@ interface CodeRange {
  * Find all code block and inline code ranges in text
  * These ranges should be excluded from link detection
  */
-function findCodeRanges(text: string): CodeRange[] {
-  const ranges: CodeRange[] = []
-
-  // Find fenced code blocks (```...```)
-  const fencedRegex = /```[\s\S]*?```/g
-  let match
-  while ((match = fencedRegex.exec(text)) !== null) {
-    ranges.push({ start: match.index, end: match.index + match[0].length })
-  }
-
-  // Find inline code (`...`)
-  // But skip escaped backticks and code inside fenced blocks
-  const inlineRegex = /(?<!`)`(?!`)([^`\n]+)`(?!`)/g
-  while ((match = inlineRegex.exec(text)) !== null) {
-    const pos = match.index
-    // Check if this is inside a fenced block
-    const insideFenced = ranges.some(r => pos >= r.start && pos < r.end)
-    if (!insideFenced) {
-      ranges.push({ start: pos, end: pos + match[0].length })
-    }
-  }
-
-  return ranges
-}
+const findCodeRanges: (text: string) => CodeRange[] = codeRanges
 
 /**
  * Check if a position is inside any code range
@@ -120,8 +98,9 @@ function rangesOverlap(a: { start: number; end: number }, b: { start: number; en
 /**
  * Detect all links (URLs, emails, file paths) in text
  */
-export function detectLinks(text: string): DetectedLink[] {
+export function detectLinks(text: string, withFolders = true): DetectedLink[] {
   const links: DetectedLink[] = []
+  const folders = withFolders ? findFolders(text) : []
 
   // 1. Detect URLs and emails with linkify-it
   const urlMatches = linkify.match(text) || []
@@ -130,6 +109,8 @@ export function detectLinks(text: string): DetectedLink[] {
   // Note: _ and ~ are valid URL chars so we only strip *
   const trailingMarkdownRe = /\*+$/
   for (const match of urlMatches) {
+    // "README.md" is no web site in Moldova
+    if (!match.schema && isFileName(match.text)) continue
     let matchText = match.text
     let matchUrl = match.url
     let matchEnd = match.lastIndex
@@ -157,7 +138,7 @@ export function detectLinks(text: string): DetectedLink[] {
   let fileMatch
   while ((fileMatch = FILE_PATH_REGEX.exec(text)) !== null) {
     const path = fileMatch[1]
-    if (!path) continue // Skip if no capture group
+    if (!path || isCodeName(path)) continue // Skip if no capture group
 
     // Calculate actual start position (after any leading whitespace/punctuation)
     const fullMatch = fileMatch[0]
@@ -167,7 +148,7 @@ export function detectLinks(text: string): DetectedLink[] {
     // Check for overlaps with URL matches (URLs take precedence)
     const pathRange = { start, end: start + path.length }
     const overlapsUrl = links.some(link => rangesOverlap(pathRange, link))
-    if (overlapsUrl) continue
+    if (overlapsUrl || folders.some(folder => folder.isCut && rangesOverlap(pathRange, folder))) continue
 
     links.push({
       type: 'file',
@@ -176,6 +157,11 @@ export function detectLinks(text: string): DetectedLink[] {
       start,
       end: start + path.length
     })
+  }
+
+  for (const { path, start, end, isCut } of folders) {
+    if (isCut || links.some(link => rangesOverlap({ start, end }, link))) continue
+    links.push({ type: 'file', text: path, url: path, start, end })
   }
 
   // Sort by position
@@ -225,19 +211,19 @@ function stripPlaceholderLinks(text: string): string {
  * Preprocess text to convert raw URLs and file paths into markdown links
  * Skips code blocks and already-linked content
  */
-export function preprocessLinks(text: string): string {
+export function preprocessLinks(text: string, withFolders = true): string {
   // First pass: strip markdown links with placeholder/fabricated URLs
   // (e.g., AI-generated `[commit](https://github.com/...)` → `\`commit\``)
   text = stripPlaceholderLinks(text)
 
   // Quick check - if no potential links, return early
-  if (!linkify.pretest(text) && !FILE_PATH_PRETEST_REGEX.test(text)) {
+  if (!hasLinks(text)) {
     return text
   }
 
   const codeRanges = findCodeRanges(text)
   const markdownLinkRanges = findMarkdownLinkRanges(text)
-  const links = detectLinks(text)
+  const links = detectLinks(text, withFolders)
 
   if (links.length === 0) return text
 
@@ -272,7 +258,7 @@ export function preprocessLinks(text: string): string {
  * Useful for optimization - skip preprocessing if no links present
  */
 export function hasLinks(text: string): boolean {
-  return linkify.pretest(text) || FILE_PATH_PRETEST_REGEX.test(text)
+  return linkify.pretest(text) || FILE_PATH_PRETEST_REGEX.test(text) || findFolders(text).length > 0
 }
 
 /**

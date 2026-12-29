@@ -7,6 +7,7 @@
  *
  * Architecture:
  *   Markdown click → PlatformContext → App.tsx → useLinkInterceptor
+ *     ├── link to something in the workspace's file tree? → openLink (Files)
  *     ├── file-link click (menu on)? → fileLinkMenu (FileLinkActionMenu in App.tsx);
  *     │                                with ⌥ held → electronAPI.openFile
  *     ├── canPreview? → set previewState (renders overlay in App.tsx)
@@ -16,7 +17,7 @@
  * preventing unnecessary re-renders of consumers (AppShellContext, PlatformProvider).
  */
 
-import { openInTab } from '@/sonjj/files'
+import { openInTab, openLink } from '@/sonjj/files'
 import { useState, useCallback, useRef, useEffect } from 'react'
 import { classifyFile, type FileLinkClick, type FilePreviewType } from '@craft-agent/ui'
 import { getLanguageFromPath } from '@/lib/file-utils'
@@ -95,12 +96,14 @@ interface LinkInterceptorOptions {
    * Off in the Web UI, which can't open or reveal local files, so links keep the direct behavior.
    */
   fileLinkMenu: boolean
+  /** The workspace is on another computer: its files cannot be opened in the apps of this one */
+  isRemote: boolean
 }
 
 // ── Hook return type ───────────────────────────────────────────────────────────
 
 interface LinkInterceptorResult {
-  /** Replacement for App.tsx handleOpenFile — a file-link click opens the menu, anything else classifies and routes */
+  /** Replacement for App.tsx handleOpenFile — a file-link click opens the file in a tab or else the menu, anything else classifies and routes */
   handleOpenFile: (path: string, click?: FileLinkClick) => void
   /** Replacement for App.tsx handleOpenUrl — always opens externally */
   handleOpenUrl: (url: string) => void
@@ -192,8 +195,10 @@ export function useLinkInterceptor(options: LinkInterceptorOptions): LinkInterce
    * menu next to the link, or with ⌥ held opens the file in its default app. Every other caller
    * (session files, attachments, folders) and the Web UI get the direct open.
    */
-  const handleOpenFile = useCallback((path: string, click?: FileLinkClick) => {
-    const route = routeFileOpen(click, optionsRef.current.fileLinkMenu)
+  const handleOpenFile = useCallback(async (path: string, click?: FileLinkClick) => {
+    const route = routeFileOpen(click, optionsRef.current.fileLinkMenu, optionsRef.current.isRemote)
+    // In the workspace's file tree there is nothing to choose
+    if (click && route.kind !== 'external' && await openLink(path, click.line, picture => setPreviewState(picture))) return
     if (route.kind === 'menu') {
       setFileLinkMenu({ path, anchor: route.anchor })
     } else if (route.kind === 'external') {

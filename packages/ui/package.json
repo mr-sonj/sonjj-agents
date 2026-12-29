@@ -17,6 +17,7 @@
     "./ui/drawer": "./src/components/ui/drawer.tsx",
     "./context": "./src/context/index.ts",
     "./motion": "./src/motion/index.ts",
+    "./file-classification": "./src/lib/file-classification.ts",
     "./utils": "./src/lib/utils.ts",
     "./styles": "./src/styles/index.css"
   },

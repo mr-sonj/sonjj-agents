@@ -3,7 +3,7 @@
 import * as React from 'react'
 import { FileText, Pencil } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { Markdown, PlatformProvider, type PlatformActions } from '@craft-agent/ui'
+import { Markdown, NoFileCode, PlatformProvider, type PlatformActions } from '@craft-agent/ui'
 import { calloutsToHtml } from './callouts'
 import './callouts.css'
 import { partOf, partsOf } from './embeds'
@@ -51,7 +51,9 @@ export function NoteText({ text, pictures, onFollowLink }: { text: string; pictu
   const unboxed = React.useMemo(() => calloutsToHtml(text), [text])
   const withPictures = useWithPictures(unboxed, pictures)
   const body = React.useMemo(() => asMarkdown(withPictures), [withPictures])
-  return <Markdown mode="minimal" onUrlClick={onFollowLink} onFileClick={onFollowLink} hideFirstMermaidExpand={false}>{body}</Markdown>
+  // Without the click that comes along for a file
+  const follow = React.useCallback((url: string) => onFollowLink(url), [onFollowLink])
+  return <NoFileCode><Markdown mode="minimal" onUrlClick={follow} onFileClick={follow} hideFirstMermaidExpand={false}>{body}</Markdown></NoFileCode>
 }
 
 /** A whole note, and the notes it shows. */

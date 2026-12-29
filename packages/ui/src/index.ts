@@ -94,6 +94,7 @@ export {
   type RunCommandHandler,
   shellCommandFromBlock,
   consoleSnippetCommand,
+  NoFileCode,
   describeFileLinkClick,
   type FileLinkClick,
   type FileOpenHandler,

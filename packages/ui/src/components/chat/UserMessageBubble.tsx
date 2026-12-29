@@ -17,7 +17,7 @@ import type { StoredAttachment, ContentBadge } from '@craft-agent/core'
 import { normalizePath } from '@craft-agent/core/utils'
 import { cn } from '../../lib/utils'
 import { useCopyToClipboard } from '../../lib/use-copy-to-clipboard'
-import { Markdown, type FileOpenHandler } from '../markdown'
+import { describeFileLinkClick, Markdown, type FileOpenHandler } from '../markdown'
 import { FileTypeIcon, getFileTypeLabel } from './attachment-helpers'
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '../tooltip'
 import { TurnIconButton } from './turn/TurnIconButton'
@@ -185,7 +185,7 @@ function InlineFileBadge({
   const badgeContent = (
     <span
       role={isClickable ? 'button' : undefined}
-      onClick={() => isClickable && onFileClick!(badge.filePath!)}
+      onClick={(e) => isClickable && onFileClick!(badge.filePath!, badge.type === 'folder' ? describeFileLinkClick(e) : undefined)}
       className={cn(
         "inline-flex items-center gap-1 h-[22px] px-1.5 mx-0.5 rounded-sm bg-raised shadow-elev-1 text-label-sm align-middle",
         isClickable && "state-overlay cursor-pointer"

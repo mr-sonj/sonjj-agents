@@ -20,3 +20,27 @@ export const movedPath = (path: string, from: string, to: string) => isIn(path, 
 export const isAbsolutePath = (path: string) => /^([\\/]|[a-z]:[\\/])/i.test(path)
 
 export const isMarkdown = (path: string) => /\.(md|mdx|markdown)$/i.test(path)
+
+/** macOS may keep "é" as two characters, and does not mind case. */
+export const isSamePath = (a: string, b: string) => a.normalize('NFC').toLowerCase() === b.normalize('NFC').toLowerCase()
+
+/** The names from `folder` down to `path`; null when it is not in there. */
+export function namesBelow(path: string, folder: string): string[] | null {
+  const split = (whole: string) => whole.split(/[\\/]/).filter(Boolean)
+  const [names, above] = [split(path), split(folder)]
+  return isAbsolutePath(path) && above.every((name, i) => names[i] !== undefined && isSamePath(names[i], name)) ? names.slice(above.length) : null
+}
+
+/** Without a name like `a.ts` at the end. */
+export const mayBeFolder = (path: string) => !/[^\\/]\.[^\\/.]+$/.test(path)
+
+/** Without `.`, `..` and separators at the end, for a folder to have one path. */
+export function tidyPath(path: string): string {
+  let tidy = path.replace(/[\\/]\.(?=[\\/]|$)/g, '')
+  for (let before = ''; before !== tidy;) {
+    before = tidy
+    tidy = tidy.replace(/[\\/](?!\.\.[\\/])[^\\/]+[\\/]\.\.(?=[\\/]|$)/, '')
+  }
+  const trimmed = tidy.replace(/[\\/]+$/, '')
+  return /^(?:[a-z]:)?$/i.test(trimmed) ? `${trimmed}${/[\\/]$/.exec(path)?.[0] ?? '/'}` : trimmed
+}

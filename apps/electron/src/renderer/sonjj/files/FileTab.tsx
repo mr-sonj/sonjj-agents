@@ -89,7 +89,7 @@ export const FileTab = React.memo(function FileTab({ file, store, isActive, isCo
       const found = await store.api('resolveLink', { from, target, byPath: named === null })
       if (found) void openFile(found, heading ? { heading } : undefined)
       // Outside the folder: as a link in the chat
-      else if (named === null && isAbsolutePath(target)) onOpenFile(target)
+      else if (named === null && (isAbsolutePath(target) || target.startsWith('~/'))) onOpenFile(target)
       // A name alone would be found next to this file once it is there
       else if (/[\\/]/.test(target)) toast.error(t('sonjjFiles.linkNotFound', { name: target }))
       else setMissing(/\.[a-z\d]{1,5}$/i.test(target) ? target : `${target}.md`)

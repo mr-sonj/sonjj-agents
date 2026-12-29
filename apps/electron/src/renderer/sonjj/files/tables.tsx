@@ -4,7 +4,7 @@ import * as React from 'react'
 import { syntaxTree } from '@codemirror/language'
 import { StateField, type EditorState, type Range } from '@codemirror/state'
 import { Decoration, EditorView, type DecorationSet } from '@codemirror/view'
-import { Markdown } from '@craft-agent/ui'
+import { Markdown, NoFileCode } from '@craft-agent/ui'
 import { asMarkdown } from './NoteBody'
 import { ReactWidget, reactWidgetTheme } from './react-widget'
 import { cellStart, shownTables } from './table-places'
@@ -31,7 +31,7 @@ class Table extends ReactWidget {
     }
     return (
       <div onClick={edit} className="cursor-text select-text font-sans text-sm">
-        <Markdown mode="minimal" onUrlClick={this.follow} onFileClick={this.follow}>{asMarkdown(this.source)}</Markdown>
+        <NoFileCode><Markdown mode="minimal" onUrlClick={this.follow} onFileClick={url => this.follow(url)}>{asMarkdown(this.source)}</Markdown></NoFileCode>
       </div>
     )
   }

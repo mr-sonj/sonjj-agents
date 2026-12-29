@@ -1,7 +1,8 @@
 import { isFilePathTarget } from './linkify'
+import { linkedFile } from '../../sonjj/file-links/paths'
 
 export type ResolvedMarkdownLinkTarget =
-  | { kind: 'file'; path: string }
+  | { kind: 'file'; path: string; line?: number }
   | { kind: 'url'; url: string }
 
 function normalizeFileUrlPath(path: string): string {
@@ -63,6 +64,9 @@ export function resolveMarkdownLinkTarget(target: string): ResolvedMarkdownLinkT
     return { kind: 'file', path: decodeFilePath(trimmed) }
   }
 
+  const linked = linkedFile(decodeFilePath(trimmed))
+  if (linked) return { kind: 'file', ...linked }
+
   return { kind: 'url', url: trimmed }
 }
 
@@ -79,6 +83,8 @@ export interface FileLinkClick {
   anchor: { x: number; y: number; width: number; height: number }
   /** ⌥/Alt held: open the file right away instead of offering choices. */
   altKey: boolean
+  /** The line the link points at, from 1. */
+  line?: number
 }
 
 /**

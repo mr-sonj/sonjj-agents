@@ -14,6 +14,11 @@ describe('routeFileOpen', () => {
     expect(routeFileOpen(click(true), true)).toEqual({ kind: 'external' })
   })
 
+  it('never opens a file of another computer in an app of this one', () => {
+    expect(routeFileOpen(click(true), true, true)).toEqual({ kind: 'menu', anchor })
+    expect(routeFileOpen(click(), true, true)).toEqual({ kind: 'menu', anchor })
+  })
+
   it('keeps the direct open for callers that are not a link click', () => {
     expect(routeFileOpen(undefined, true)).toEqual({ kind: 'direct' })
   })

@@ -22,6 +22,7 @@ import { deriveSessionMessagesLoadState, formatSessionLoadFailure } from '@/lib/
 import { ensureSessionMessagesLoadedAtom, forceSessionMessagesReloadAtom, loadedSessionsAtom, sessionMetaMapAtom } from '@/atoms/sessions'
 import { getSessionTitle } from '@/utils/session'
 import { usePrWatch } from '@/hooks/usePrWatch'
+import { findInTree, mayBeFolder } from '@/sonjj/files'
 import { useMissedDraft } from '@/sonjj/note-tasks'
 // Model resolution: connection.defaultModel (no hardcoded defaults)
 import { resolveEffectiveConnectionSlug, isSessionConnectionUnavailable } from '@config/llm-connections'
@@ -328,6 +329,12 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
   // Keeps the link click (`click`) on every path, so the file-link menu opens next to the link.
   const handleOpenFile = React.useCallback(
     async (path: string, click?: FileLinkClick) => {
+      const inTree = click && await findInTree(path, workingDirectory)
+      if (inTree) {
+        onOpenFile(inTree, click)
+        return
+      }
+
       // Resolve bare relative paths against session working directory,
       // or workspace root as a fallback when workingDirectory is not set.
       const resolved = (() => {
@@ -337,7 +344,8 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
         // workspace root, producing a doubled, non-existent path (#922/#875).
         if (isAbsolutePath(path) || path.startsWith('~/')) return path
 
-        const baseDir = workingDirectory || activeWorkspace?.rootPath
+        // The workspace root of a remote workspace is a folder of this computer
+        const baseDir = workingDirectory || (activeWorkspace?.remoteServer ? undefined : activeWorkspace?.rootPath)
         if (!baseDir) return path
 
         const cleanedBase = baseDir.replace(/\/+$/, '')
@@ -348,7 +356,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
       // Smart fallback for missing files in AI output:
       // if the exact path doesn't exist, search nearby for same basename
       // (e.g. markdown/linkify.test.ts -> markdown/__tests__/linkify.test.ts).
-      if (isAbsolutePath(resolved)) {
+      if (isAbsolutePath(resolved) && !(click && mayBeFolder(resolved))) {
         // Backslash-aware so the fallback also runs for `C:\…` paths (#922)
         const lastSlash = Math.max(resolved.lastIndexOf('/'), resolved.lastIndexOf('\\'))
         if (lastSlash > 0 && lastSlash < resolved.length - 1) {
@@ -376,7 +384,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
 
       onOpenFile(resolved, click)
     },
-    [onOpenFile, workingDirectory, activeWorkspace?.rootPath, t]
+    [onOpenFile, workingDirectory, activeWorkspace?.rootPath, activeWorkspace?.remoteServer, t]
   )
 
   const handleOpenUrl = React.useCallback(

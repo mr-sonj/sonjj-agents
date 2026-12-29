@@ -208,7 +208,7 @@ function Files({ store, workspaceId, isRemote, compensateForStoplight }: {
                         <DropdownMenuCheckboxItem
                           key={item}
                           checked={shownDots.has(item)}
-                          onCheckedChange={() => toggleDot(item)}
+                          onCheckedChange={() => { store.unreveal(); toggleDot(item) }}
                           // Several can be picked in one go
                           onSelect={event => event.preventDefault()}
                         >
@@ -319,6 +319,7 @@ const Folder = React.memo(function Folder({ path, tree }: { path: string; tree: 
   const refreshes = useSelected(store, state => state.refreshes)
   const [entries, setEntries] = React.useState<FileEntry[] | null>(null)
   const [error, setError] = React.useState<string | null>(null)
+  const revealed = useSelected(store, state => state.revealed?.path ?? null)
 
   React.useEffect(() => {
     let stale = false
@@ -340,7 +341,7 @@ const Folder = React.memo(function Folder({ path, tree }: { path: string; tree: 
 
   if (error) return <p className="px-2 py-1 text-label-sm text-tertiary [overflow-wrap:anywhere]">{error}</p>
   if (!entries) return null
-  const visible = entries.filter(entry => !entry.name.startsWith('.') || shownDots.has(entry.name))
+  const visible = entries.filter(entry => !entry.name.startsWith('.') || shownDots.has(entry.name) || (revealed !== null && isIn(revealed, entry.path)))
   if (visible.length === 0) return <p className="px-2 py-1 text-label-sm text-tertiary">{t('sonjjFiles.emptyFolder')}</p>
   return visible.map(entry => <Item key={entry.path} entry={entry} tree={tree} />)
 })
@@ -351,6 +352,9 @@ const Item = React.memo(function Item({ entry, tree }: { entry: FileEntry; tree:
   const isFolder = entry.kind === 'folder'
   const isOpen = useSelected(store, state => isFolder && state.expanded.has(entry.path))
   const holdsActive = useSelected(store, ({ active }) => !!active && (isFolder ? !isOpen && isIn(active.state.path, entry.path) : active.state.path === entry.path))
+  const revealed = useSelected(store, state => isFolder && state.revealed?.isMarked && state.revealed.path === entry.path ? state.revealed : null)
+  const button = React.useRef<HTMLButtonElement>(null)
+  React.useEffect(() => { if (revealed) button.current?.scrollIntoView({ block: 'nearest' }) }, [revealed])
   const mark = useMark(store, entry.path)
   const { isOver, handlers } = useDropFolder(isFolder ? entry.path : null, tree.move, isOpen ? undefined : () => store.toggleFolder(entry.path, true))
 
@@ -359,6 +363,7 @@ const Item = React.memo(function Item({ entry, tree }: { entry: FileEntry; tree:
       <ContextMenu>
         <ContextMenuTrigger asChild>
           <button
+            ref={button}
             type="button"
             {...dragSource(entry)}
             title={entry.path}
@@ -367,7 +372,7 @@ const Item = React.memo(function Item({ entry, tree }: { entry: FileEntry; tree:
             className={cn(
               'flex h-7 w-full min-w-0 items-center gap-1 rounded-md px-1.5 text-left text-label outline-none',
               'hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring data-[state=open]:bg-fill-hover',
-              holdsActive ? 'bg-fill-selected text-foreground' : 'text-secondary',
+              holdsActive || revealed ? 'bg-fill-selected text-foreground' : 'text-secondary',
             )}
           >
             <ChevronRight className={cn('size-3.5 shrink-0 text-tertiary transition-transform duration-micro', isOpen && 'rotate-90', !isFolder && 'invisible')} />

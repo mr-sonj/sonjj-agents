@@ -6,7 +6,7 @@ import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
 import 'katex/dist/katex.min.css'
 import { cn } from '../../lib/utils'
-import { CodeBlock, InlineCode } from './CodeBlock'
+import { CodeBlock } from './CodeBlock'
 import { MarkdownDiffBlock } from './MarkdownDiffBlock'
 import { MarkdownJsonBlock } from './MarkdownJsonBlock'
 import { MarkdownMermaidBlock } from './MarkdownMermaidBlock'
@@ -25,6 +25,7 @@ import { useCollapsibleMarkdown } from './CollapsibleMarkdownContext'
 import { wrapWithSafeProxy } from './safe-components'
 import { MARKDOWN_MATH_OPTIONS } from './math-options'
 import { markdownUrlTransform } from './url-transform'
+import { FileCode, NoFileCode, useIsPlain } from '../../sonjj/file-links'
 
 /**
  * Names of preview-block code-fence types that recursive `Markdown` callers
@@ -218,7 +219,7 @@ function createComponents(
 
         const resolvedTarget = resolveMarkdownLinkTarget(target)
         if (resolvedTarget.kind === 'file' && onFileClick) {
-          onFileClick(resolvedTarget.path, describeFileLinkClick(e))
+          onFileClick(resolvedTarget.path, { ...describeFileLinkClick(e), line: resolvedTarget.line })
         } else if (resolvedTarget.kind === 'url' && onUrlClick) {
           onUrlClick(resolvedTarget.url)
         }
@@ -230,7 +231,7 @@ function createComponents(
           onClick={handleClick}
           className="cursor-pointer text-accent underline decoration-accent/40 underline-offset-2 hover:decoration-current"
         >
-          {children}
+          <NoFileCode>{children}</NoFileCode>
         </a>
       )
     },
@@ -336,7 +337,7 @@ function createComponents(
         }
 
         // Inline code
-        return <InlineCode>{children}</InlineCode>
+        return <FileCode onFileClick={onFileClick}>{children}</FileCode>
       },
       pre: ({ children }) => <>{children}</>,
       // Comfortable paragraph spacing
@@ -469,7 +470,7 @@ function createComponents(
         return wrapBlock('code', code, <CodeBlock code={code} language={match?.[1]} mode="full" className="my-2" />, props.node?.position)
       }
 
-      return <InlineCode>{children}</InlineCode>
+      return <FileCode onFileClick={onFileClick}>{children}</FileCode>
     },
     pre: ({ children }) => <>{children}</>,
     // Rich paragraph spacing
@@ -596,9 +597,10 @@ export function Markdown({
   )
 
   // Preprocess to convert raw URLs and file paths to markdown links
+  const isPlain = useIsPlain()
   const processedContent = React.useMemo(
-    () => preprocessLinks(children),
-    [children]
+    () => preprocessLinks(children, !isPlain),
+    [children, isPlain]
   )
 
   // Conditionally include the collapsible sections plugin.
