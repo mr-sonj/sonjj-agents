@@ -235,10 +235,15 @@ if [ "${CRAFT_DMG_STAGING:-}" = "1" ]; then
     # extraResources: the SDK, its native binary alias and ripgrep staged above
     cp -R "$ELECTRON_DIR/node_modules/@anthropic-ai" "$ELECTRON_DIR/node_modules/@vscode" \
         "$BUILDER_DIR/node_modules/"
-    WA_WORKER="packages/messaging-whatsapp-worker/dist/worker.cjs"
-    require_path "$ROOT_DIR/$WA_WORKER" "WhatsApp worker bundle" "Run 'bun run electron:build' first."
-    mkdir -p "$STAGING_ROOT/$(dirname "$WA_WORKER")"
-    cp "$ROOT_DIR/$WA_WORKER" "$STAGING_ROOT/$WA_WORKER"
+    # Sources outside apps/electron (from: ../../...): the WhatsApp worker and Crafty's native
+    # modules. Read from electron-builder.yml, because electron-builder only warns when a source is
+    # missing and the app then ships without it.
+    ROOT_RESOURCES="$(sed -nE 's|^ *- from: \.\./\.\./([^ ]+) *$|\1|p' "$ELECTRON_DIR/electron-builder.yml" | sort -u)"
+    for resource in $ROOT_RESOURCES; do
+        require_path "$ROOT_DIR/$resource" "extraResources entry $resource" "Run 'bun install' and 'bun run electron:build' first."
+        mkdir -p "$STAGING_ROOT/$(dirname "$resource")"
+        cp -R "$ROOT_DIR/$resource" "$STAGING_ROOT/$resource"
+    done
 fi
 
 echo "Packaging app with electron-builder..."

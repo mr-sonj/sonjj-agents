@@ -18,6 +18,7 @@ differently. Each feature is described in [FEATURES.md](FEATURES.md).
 - Fixed: in the reading view of a note, links to files did not open.
 - Fixed: names such as `README.md` in the chat opened a web site, and paths in a block of code still being written showed up
   as link markup.
+- Fixed: on macOS, Crafty could not read the text you selected in other apps, because a part of it was missing from the app.
 
 ## 1.7.0
 
