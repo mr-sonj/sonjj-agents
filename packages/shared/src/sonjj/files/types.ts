@@ -2,6 +2,7 @@
 
 import type { GitOperations } from '../git/types'
 import type { NoteTasksOperations } from '../note-tasks/types'
+import type { OpenInBrowserOperations } from '../open-in-browser/types'
 
 export type * from '../git/types'
 
@@ -74,7 +75,7 @@ export interface NoteGraph {
 interface Shown { shown?: string[] }
 
 /** Each operation: what it is asked with, and what it answers. */
-export interface FileOperations extends GitOperations, NoteTasksOperations {
+export interface FileOperations extends GitOperations, NoteTasksOperations, OpenInBrowserOperations {
   /** The workspace's working directory; null when it has none */
   root: { request: object; result: FileEntry | null }
   list: { request: { path: string }; result: FileEntry[] }

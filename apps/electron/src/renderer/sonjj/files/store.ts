@@ -312,6 +312,9 @@ export class FilesStore {
 
 const stores = new Map<string, FilesStore>()
 
+/** The workspace whose files these are */
+export const workspaceOf = (store: FilesStore) => [...stores].find(([, item]) => item === store)?.[0] ?? ''
+
 export function filesStore(workspaceId: string): FilesStore {
   let store = stores.get(workspaceId)
   if (!store) stores.set(workspaceId, store = new FilesStore(filesApi(workspaceId), tabMemory(workspaceId)))

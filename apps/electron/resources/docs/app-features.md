@@ -67,7 +67,11 @@ The **Files** tab beside **Chats**, above the session list, shows the workspace'
 (UTF-8, up to 2 MB) open in tabs next to the chat and save as the user types; pictures, PDFs and others open in a
 preview.
 
-- Link to files in your answers: a click opens a text file of the tree in a tab.
+- Link to files in your answers: a click opens a text file of the tree in a tab, and a web page (`.html`) in the built-in
+  browser.
+- **Web pages and mockups** run in the built-in browser, also when the files are on a server: a click on `.html` in the tree, or
+  **Open in browser** on a right-click, also for pictures, PDFs and videos. **Edit code** opens the text instead. Open one
+  yourself with `browser_tool`: [browser-tools.md](./browser-tools.md#showing-files).
 - You can edit a file the user has open. If they have unsaved typing in it, the app shows both versions and asks.
 - A selection the user adds to the message arrives as the file with its lines (`L3-L7`).
 - Notes work as in Obsidian: `[[note]]`, `[[note#heading]]`, `![[note]]`, properties, callouts, tags, backlinks, graph,

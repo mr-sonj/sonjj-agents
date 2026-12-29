@@ -8,12 +8,15 @@ import type { HandlerDeps } from '../../handlers/handler-deps'
 import { isGitRequest, runGit } from '../git'
 import { inTime, wait } from '../git/jobs'
 import { isNoteTasksRequest, runNoteTasks } from '../note-tasks'
+import { isOpenInBrowserRequest, runOpenInBrowser } from '../open-in-browser'
 import { trashFromShell } from '../shared/trash'
 import { Explorer, workspaceFolder } from './operations'
 
 export function registerFileExplorerHandlers(server: RpcServer, deps: HandlerDeps): void {
   server.handle(RPC_CHANNELS.sonjj.FILES, async (_ctx, workspaceId: string, request: FilesRequest): Promise<FilesResult> => {
     const { rootPath } = getWorkspaceOrThrow(workspaceId)
+    // A chat may have a folder where the workspace has none
+    if (isOpenInBrowserRequest(request)) return runOpenInBrowser({ id: workspaceId, rootPath }, deps.sessionManager, request)
     const root = workspaceFolder(rootPath)
     if (request.op === 'root') return root
     if (!root) throw new Error('The workspace has no working directory')

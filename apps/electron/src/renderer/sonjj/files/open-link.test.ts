@@ -156,8 +156,40 @@ describe.each([['here', false], ['on a server', true]] as const)('a workspace %s
     expect(previews).toEqual([`${root}/pic.png`])
   })
 
+  test('a web page is shown in the browser, else left to the menu', async () => {
+    const pages: string[] = []
+    let runtime = 'electron'
+    Object.assign(window.electronAPI, {
+      getRuntimeEnvironment: () => runtime,
+      isChannelAvailable: () => true,
+      browserPane: {
+        list: async () => [], create: async () => 'b1', focus: async () => {}, destroy: async () => {},
+        navigate: async (_id: string, path: string) => {
+          if (path.includes('secret')) throw new Error('refused')
+          pages.push(path)
+          return { url: path, title: '' }
+        },
+      },
+    })
+    expect(await follow('page.html')).toBe(true)
+    expect(await follow('/sessions/one/made.html')).toBe(true)
+    expect(pages).toEqual([`${root}/page.html`, '/sessions/one/made.html'])
+    expect(await follow(`${root}/secret.html`)).toBe(false)
+    // As an address it would be looked up on the internet
+    expect(await follow('docs/gone.html')).toBe(false)
+    expect(pages.length).toBe(2)
+    // Another workspace is shown before the file is found
+    const going = follow('page.html')
+    setShownStore(null)
+    expect(await going).toBe(true)
+    expect(pages.length).toBe(2)
+    setShownStore(store)
+    runtime = 'web'
+    expect(await follow('page.html')).toBe(false)
+  })
+
   test('the rest is left to the menu', async () => {
-    for (const path of [`${files.home}/outside.md`, `${root}/gone.ts`, `${root}/page.html`, `${root}/sheet.xlsx`, `${root}/../outside.md`]) expect(await follow(path)).toBe(false)
+    for (const path of [`${files.home}/outside.md`, `${root}/gone.ts`, `${root}/sheet.xlsx`, `${root}/../outside.md`]) expect(await follow(path)).toBe(false)
     dialog = {}
     expect(await follow(`${root}/a.ts`)).toBe(false)
     expect(await findInTree(`${root}/a.ts`)).toBeNull()

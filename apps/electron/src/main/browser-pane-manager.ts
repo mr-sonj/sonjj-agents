@@ -10,6 +10,7 @@ import { join, parse as parsePath } from 'path'
 import { existsSync, mkdirSync } from 'fs'
 import { validateFilePath, getWorkspaceAllowedDirs } from '@craft-agent/server-core/handlers'
 import { BrowserView, BrowserWindow, app, ipcMain, nativeTheme, screen, session, shell, type Session as ElectronSession } from 'electron'
+import { isSameSite, siteOrigin, type FilePages } from './sonjj/open-in-browser'
 import { mainLog } from './logger'
 import type { WindowManager } from './window-manager'
 import { BrowserCDP, type AccessibilitySnapshot, type ElementGeometry } from './browser-cdp'
@@ -70,7 +71,7 @@ const CRAFT_DEEPLINK_SCHEME_PREFIX = `${process.env.CRAFT_DEEPLINK_SCHEME || 'cr
 /** A URL's origin ("null" for opaque ones such as about:blank and file:). */
 function originOf(url: string): string {
   try {
-    return new URL(url).origin
+    return siteOrigin(url) ?? new URL(url).origin
   } catch {
     return 'null'
   }
@@ -83,6 +84,7 @@ const SIGN_IN_PATH = /(^|\/)(__\/auth|oauth2?|auth|authorize|login|signin|sign-i
 export function isSignInPopupUrl(url: string): boolean {
   try {
     const parsed = new URL(url)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false
     return SIGN_IN_HOSTS.test(parsed.hostname) || SIGN_IN_PATH.test(parsed.pathname)
   } catch {
     return false
@@ -424,10 +426,19 @@ export class BrowserPaneManager implements IBrowserPaneManager {
   // getter throws, so cleanup must never read it (OSS #1059).
   private popupWebContentsIdByWindow = new WeakMap<BrowserWindow, number>()
   private windowManager: WindowManager | null = null
+  private filePages: FilePages | null = null
+  /** Start pages still loading. Interrupted, one is replaced by about:blank, which would interrupt the next page in turn. */
+  private readonly startPages = new Map<string, Promise<void>>()
+  /** The last address each window was sent to: finding a file may take longer than going elsewhere meanwhile. */
+  private readonly lastNavigation = new WeakMap<BrowserInstance, object>()
   private sessionPathResolver: ((sessionId: string) => string | null) | null = null
 
   setWindowManager(windowManager: WindowManager): void {
     this.windowManager = windowManager
+  }
+
+  setFilePages(filePages: FilePages): void {
+    this.filePages = filePages
   }
 
   setSessionPathResolver(fn: (sessionId: string) => string | null): void {
@@ -607,10 +618,11 @@ export class BrowserPaneManager implements IBrowserPaneManager {
           this.markToolbarReady(instance, 'toolbar-load-finalized')
         }
       })
-    void this.loadEmptyStatePage(instance).catch((error) => {
+    const startPage = this.loadEmptyStatePage(instance).catch((error) => {
       mainLog.warn(`[browser-pane] empty-state load failed id=${instance.id}: ${error instanceof Error ? error.message : String(error)}`)
       void pageView.webContents.loadURL('about:blank')
     })
+    this.startPages.set(instance.id, startPage.finally(() => this.startPages.delete(instance.id)))
 
     return instanceId
   }
@@ -819,6 +831,17 @@ export class BrowserPaneManager implements IBrowserPaneManager {
     const instance = this.requireAliveInstance(id)
 
     let normalizedUrl = url.trim()
+    const navigation = {}
+    this.lastNavigation.set(instance, navigation)
+    const checkStillWanted = () => {
+      this.requireAliveInstance(id)
+      if (this.lastNavigation.get(instance) !== navigation) throw new Error(`ERR_ABORTED (-3) loading '${normalizedUrl}'`)
+    }
+    try {
+      if (this.filePages) normalizedUrl = await this.filePages.address(normalizedUrl, instance.workspaceId)
+    } finally {
+      checkStillWanted()
+    }
     const hasScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(normalizedUrl)
     const isAbout = normalizedUrl.startsWith('about:')
     if (!hasScheme && !isAbout) {
@@ -830,6 +853,8 @@ export class BrowserPaneManager implements IBrowserPaneManager {
       }
     }
 
+    await this.startPages.get(id)
+    checkStillWanted()
     const timeoutMs = 30_000
     let timeoutHandle: ReturnType<typeof setTimeout> | null = null
 
@@ -2525,7 +2550,10 @@ export class BrowserPaneManager implements IBrowserPaneManager {
 
     ipcMain.handle(TOOLBAR_CHANNELS.NAVIGATE, async (_event, instanceId: string, url: string) => {
       const inst = findInstance(instanceId)
-      if (inst) await this.navigate(inst.id, url)
+      if (!inst) return
+      await this.navigate(inst.id, url).catch((error: unknown) => {
+        if (!this.filePages?.tell(inst.window, error)) throw error
+      })
     })
 
     ipcMain.handle(TOOLBAR_CHANNELS.GO_BACK, async (_event, instanceId: string) => {
@@ -3410,6 +3438,7 @@ export class BrowserPaneManager implements IBrowserPaneManager {
   private setupSessionObservers(ses: ElectronSession): void {
     if (this.partitionObserversInitialized) return
     this.partitionObserversInitialized = true
+    this.filePages?.serve(ses)
 
     ses.webRequest.onBeforeRequest((details, callback) => {
       const wcId = details.webContentsId
@@ -3421,6 +3450,7 @@ export class BrowserPaneManager implements IBrowserPaneManager {
         if (instance?.onInternalPage) this.internalRequestIds.add(details.id)
         else if (instance) this.requestStartedAt.set(details.id, Date.now())
       }
+      if (this.filePages && !this.filePages.mayLoad(details)) return callback({ cancel: true })
       callback({})
     })
 
@@ -3814,7 +3844,7 @@ export class BrowserPaneManager implements IBrowserPaneManager {
         return { action: 'deny' }
       }
 
-      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:' && !isSameSite(details.url, pageWc.getURL())) {
         mainLog.warn(`[browser-pane] window-open denied id=${instance.id} reason=unsupported_protocol protocol=${parsed.protocol} url=${details.url}`)
         return { action: 'deny' }
       }

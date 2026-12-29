@@ -2,7 +2,7 @@
 
 import * as React from 'react'
 import { useAtom } from 'jotai'
-import { CalendarDays, ChevronRight, Copy, Eye, FilePlus, FolderOpen, FolderPlus, MessageSquarePlus, Pencil, Plus, RefreshCw, Trash2, Waypoints } from 'lucide-react'
+import { CalendarDays, ChevronRight, Copy, Code, Eye, FilePlus, FolderOpen, FolderPlus, Globe, MessageSquarePlus, Pencil, Plus, RefreshCw, Trash2, Waypoints } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import type { FileEntry } from '@craft-agent/shared/sonjj/files/types'
@@ -21,6 +21,7 @@ import { navigate, routes } from '@/lib/navigate'
 import { getFileManagerName } from '@/lib/platform'
 import { cn } from '@/lib/utils'
 import { GitPanel, HistoryMenuItem, useMark } from '@/sonjj/git'
+import { canOpenInBrowser, hasBrowser, isWebPage, openInBrowser } from '@/sonjj/open-in-browser'
 import { ConfirmDialog } from './ConfirmDialog'
 import { dragSource, useDropFolder } from './dragging'
 import { filesShownAtom } from './list-tab'
@@ -45,6 +46,8 @@ interface Tree {
   /** Names starting with a dot, for the menu that shows them */
   onDotNames: (names: string[]) => void
   open: (path: string, place?: Place) => void
+  /** A web page is shown there on a click, and edited from the menu */
+  show: (path: string) => void
   startNaming: (naming: Naming) => void
   startTrash: (entry: FileEntry) => void
   addToChat: (entry: FileEntry) => void
@@ -166,12 +169,13 @@ function Files({ store, workspaceId, isRemote, compensateForStoplight }: {
     shownDots,
     onDotNames: names => setDotNames(known => names.every(item => known.has(item)) ? known : new Set([...known, ...names])),
     open: (path, place) => void latest.current.openFile(path, place),
+    show: path => void openInBrowser(path, workspaceId).catch(err => toast.error(t('sonjjFiles.openFailed'), { description: errorText(err) })),
     startNaming: setNaming,
     startTrash: setTrashing,
     addToChat: entry => void latest.current.addToChat(entry),
     move: (entry, folder) => void latest.current.move(entry, { name: entry.name, folder }).catch(err => toast.error(errorText(err))),
     reveal: isRemote || window.electronAPI.getRuntimeEnvironment() === 'web' ? null : path => void window.electronAPI.showInFolder(path),
-  }), [store, shownDots, isRemote])
+  }), [store, shownDots, isRemote, workspaceId, t])
   const query = useSelected(store, state => state.query)
   const dotList = [...new Set([...dotNames, ...shownDots])].sort()
 
@@ -350,6 +354,7 @@ const Item = React.memo(function Item({ entry, tree }: { entry: FileEntry; tree:
   const { t } = useTranslation()
   const { store, reveal } = tree
   const isFolder = entry.kind === 'folder'
+  const isPage = !isFolder && isWebPage(entry.path) && hasBrowser()
   const isOpen = useSelected(store, state => isFolder && state.expanded.has(entry.path))
   const holdsActive = useSelected(store, ({ active }) => !!active && (isFolder ? !isOpen && isIn(active.state.path, entry.path) : active.state.path === entry.path))
   const revealed = useSelected(store, state => isFolder && state.revealed?.isMarked && state.revealed.path === entry.path ? state.revealed : null)
@@ -368,7 +373,7 @@ const Item = React.memo(function Item({ entry, tree }: { entry: FileEntry; tree:
             {...dragSource(entry)}
             title={entry.path}
             aria-expanded={isFolder ? isOpen : undefined}
-            onClick={() => isFolder ? store.toggleFolder(entry.path) : tree.open(entry.path)}
+            onClick={() => isFolder ? store.toggleFolder(entry.path) : isPage ? tree.show(entry.path) : tree.open(entry.path)}
             className={cn(
               'flex h-7 w-full min-w-0 items-center gap-1 rounded-md px-1.5 text-left text-label outline-none',
               'hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring data-[state=open]:bg-fill-hover',
@@ -387,6 +392,16 @@ const Item = React.memo(function Item({ entry, tree }: { entry: FileEntry; tree:
         <StyledContextMenuContent>
           <NewItems folder={isFolder ? entry.path : folderOf(entry.path)} tree={tree} />
           <StyledContextMenuSeparator />
+          {!isFolder && canOpenInBrowser(entry.path) && (
+            <StyledContextMenuItem onSelect={() => tree.show(entry.path)}>
+              <Globe className="h-3.5 w-3.5" />{t('sonjjFiles.openInBrowser')}
+            </StyledContextMenuItem>
+          )}
+          {isPage && (
+            <StyledContextMenuItem onSelect={() => tree.open(entry.path)}>
+              <Code className="h-3.5 w-3.5" />{t('sonjjFiles.editCode')}
+            </StyledContextMenuItem>
+          )}
           <StyledContextMenuItem onSelect={() => tree.addToChat(entry)}>
             <MessageSquarePlus className="h-3.5 w-3.5" />{t('sonjjFiles.addToChat')}
           </StyledContextMenuItem>

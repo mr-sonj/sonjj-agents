@@ -571,6 +571,7 @@ Templates use Mustache syntax — the tool handles rendering and writes the outp
   browser_tool: `Run browser actions using a CLI-like command (string or array input).
 
 All browser interactions use this single tool with strict validation and actionable feedback.
+Opens files as well as URLs: \`navigate /absolute/path/page.html\` shows a page, mockup, SVG, PDF, picture or video of the workspace. Use it whenever the user wants to see such a file, and to look at a page you wrote.
 String mode supports batching with semicolons: \`fill @e1 value; fill @e2 value; click @e3\`
 Batch stops after navigation commands (click, navigate, back, forward) since page state may change.
 
@@ -582,6 +583,7 @@ Examples:
 - \`--help\`
 - \`open\`
 - \`navigate https://example.com\`
+- \`navigate /path/to/mockup/index.html\` — show a file of the workspace, also of one on a remote server
 - \`snapshot\`
 - \`find login button\` — search elements by keyword
 - \`click @e12\`

@@ -59,6 +59,7 @@ export function getBrowserToolHelp(): string {
     '  --help',
     '  open [--foreground|-f]                         open browser (background by default)',
     '  navigate <url>',
+    '  navigate <absolute file path>                  show a file: HTML page, mockup, SVG, PDF, picture, video',
     '  snapshot',
     '  find <query>                                   search elements by keyword (matches role, name, value)',
     '  click <ref> [none|navigation|network-idle] [timeoutMs]',
@@ -100,6 +101,7 @@ export function getBrowserToolHelp(): string {
     '',
     'Examples:',
     '  navigate https://example.com',
+    '  navigate /path/to/mockup/index.html',
     '  click @e12',
     '  click-at 350 200',
     '  drag 100 200 300 400',
@@ -874,7 +876,7 @@ async function executeSingleCommand(args: {
 
   if (cmd === 'navigate') {
     const url = parts.slice(1).join(' ').trim();
-    if (!url) throw new Error('navigate requires a URL. Example: navigate https://example.com');
+    if (!url) throw new Error('navigate requires a URL or an absolute file path. Examples: navigate https://example.com, navigate /path/to/mockup/index.html');
 
     const before = await getPageMetrics(fns);
     const started = Date.now();

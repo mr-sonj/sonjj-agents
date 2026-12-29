@@ -7,12 +7,16 @@ differently. Each feature is described in [FEATURES.md](FEATURES.md).
 
 ## 1.7.1
 
+- **Web pages and mockups open in the built-in browser**, with their scripts, styles and pictures, also when the workspace is on a
+  server. Click an `.html` file in Files or in the chat; right-click for *Open in browser*, which also works for pictures, PDFs
+  and videos, or *Edit code*. Agents open files there by themselves when you ask to see one. Nothing to set up and no
+  extra port; for a workspace on a server, update the server too.
 - **The agent knows this app better.** Its built-in guides now cover projects in your own folders, Files, Git, the checklist,
   chats without a status and what is turned off here. They no longer tell it to run a command the app does not have, or to
   offer public links and sign-ins that do not work.
 - **File and folder names in the chat open in Files.** One click opens a file of the workspace's folder in a tab, at its line for
-  `app.ts:40`, and a folder in the tree. This also works for names written as code, starting with a dot, or with accents. Web
-  pages, files elsewhere and those for other apps still show the menu; ⌥-click opens any file in its default app. For a
+  `app.ts:40`, and a folder in the tree. This also works for names written as code, starting with a dot, or with accents. Files
+  elsewhere and those for other apps still show the menu; ⌥-click opens any file in its default app. For a
   workspace on a server, whose files the apps here cannot open, ⌥-click does the same as a click and the menu offers only
   what works.
 - Fixed: in the reading view of a note, links to files did not open.

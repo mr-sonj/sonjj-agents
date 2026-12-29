@@ -44,6 +44,37 @@ Recommended flow:
 
 ---
 
+## Showing files
+
+`navigate` takes the absolute path of a file as well as a URL:
+
+```text
+browser_tool({ command: "navigate /path/to/mockup/index.html" })
+```
+
+Use it when the user wants to see an HTML page, a mockup, an SVG or a PDF that is on disk, and to check a page you wrote. This
+works the same when the workspace is on a server: give the path as it is there. **Do not start an HTTP server to show
+static files**, and do not build an address yourself: the app turns the path into one (`sonjj-file://…`), which works only in
+its browser.
+
+- **To let the user look**, run `focus` after `navigate`, then `release`. Also write the path of the file in your answer: a
+  click on it opens the page again.
+- **What a page can use**: scripts, modules, styles, pictures, fonts and `fetch` of files beside it. A path from the top, such as
+  `/assets/app.js`, is looked for in the working directory first, then in the folder of the page and those above it, so a
+  build (`dist/index.html`) runs as it is. Files on the internet load as usual.
+  An `<iframe sandbox>` shows such a file only with `allow-same-origin`.
+- **Kinds**: HTML, SVG, pictures, PDF, video, audio, JSON and text. A folder opens its `index.html`. Word and Excel files do
+  not show.
+- **Where the file may be**: the working directory of the workspace, the folder of a project or of a chat, and the folder of
+  this session. Elsewhere, write it to one of these. Files that may hold secrets (`.env`, keys) are refused.
+- After you change a file, run `navigate` again. Nothing reloads by itself.
+- A page that needs a dev server (`npm run dev`) is not a file: build it, then open the result. In a workspace on this
+  computer you can also open the URL of the server.
+
+For something the user keeps in the app and comes back to, a Page fits better: see [pages.md](./pages.md).
+
+---
+
 ## `browser_tool` command examples
 
 ```text
@@ -51,6 +82,7 @@ browser_tool({ command: "--help" })
 browser_tool({ command: "open" })
 browser_tool({ command: "open --foreground" })
 browser_tool({ command: "navigate https://example.com" })
+browser_tool({ command: "navigate /path/to/mockup/index.html" })
 browser_tool({ command: "snapshot" })
 browser_tool({ command: "find login button" })
 browser_tool({ command: "click @e12" })

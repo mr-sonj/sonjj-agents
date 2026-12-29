@@ -22,6 +22,7 @@ import { protocol, nativeImage } from 'electron'
 import { stat } from 'fs/promises'
 import { isAbsolute } from 'path'
 import { mainLog } from './logger'
+import { PAGE_SCHEME } from './sonjj/open-in-browser'
 
 /** Thumbnail output size in pixels (width and height) */
 const THUMBNAIL_SIZE = 64
@@ -118,6 +119,7 @@ export function registerThumbnailScheme(): void {
         stream: true,
       },
     },
+    PAGE_SCHEME,
   ])
 }
 

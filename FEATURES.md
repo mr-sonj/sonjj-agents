@@ -118,6 +118,9 @@ are the server's.
   that do not exist yet, and a timelapse. It shows every folder, or one that you pick with those below it. The local graph
   follows the open note, up to five links away. Searches know `path:`, `file:`, `tag:`, `-`, `OR` and quotes; other words are
   looked for in names, not in the text.
+- **Web pages and mockups**: an `.html` file opens in the built-in browser and runs as on a web server, also when it is on a
+  remote server. *Open in browser* does the same for SVG, pictures, PDFs, video and audio. Agents use it with
+  `browser_tool navigate <path>`. Pages can read the files of their own folder tree, other web sites cannot; files that hold secrets are refused.
 - **Obsidian**: daily notes, templates, the graph and the folder for pictures follow the settings in `.obsidian`, when there are any.
 - **Git**: when the folder is in a repository, the tab shows how many files changed, they are colored in the tree, and a panel below it shows the
   differences, commits, pulls, pushes, resolves conflicts and brings back earlier versions of a file. It uses the Git and

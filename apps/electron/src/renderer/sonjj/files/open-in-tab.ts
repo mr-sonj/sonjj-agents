@@ -1,7 +1,8 @@
 import { classifyFile } from '@craft-agent/ui/file-classification'
 import type { FileEntry } from '@craft-agent/shared/sonjj/files/types'
+import { hasBrowser, isWebPage, openInBrowser } from '@/sonjj/open-in-browser'
 import { isAbsolutePath, isSamePath, namesBelow, tidyPath } from './paths'
-import { getShownStore, showShownTree, type FilesStore } from './store'
+import { getShownStore, showShownTree, workspaceOf, type FilesStore } from './store'
 
 /** Null when a dialog, such as a full-screen preview, covers the tabs. */
 const uncoveredStore = () => document.querySelector('[role="dialog"]') ? null : getShownStore()
@@ -70,12 +71,24 @@ export async function openInTab(path: string): Promise<boolean> {
 
 /**
  * Follow a link in the chat to a file or folder in the tree. False when it leads elsewhere, or to a file that
- * other apps are for. Pages too: they are to be seen in the browser more often than edited.
+ * other apps are for. A web page opens in the built-in browser, also one an agent made in the folder of its chat.
  */
 export async function openLink(path: string, line: number | undefined, preview: (picture: { type: 'image' | 'pdf'; filePath: string }) => void): Promise<boolean> {
   const store = uncoveredStore()
   if (!store) return false
   try {
+    if (isWebPage(path)) {
+      if (!hasBrowser()) return false
+      const inTree = await find(store, path).catch(() => null)
+      // The browser would open for the workspace shown by now
+      if (getShownStore() !== store) return true
+      if (inTree?.place.kind !== 'folder') {
+        // The browser would look for "docs/page.html" on the internet
+        if (!inTree && !isAbsolutePath(path) && !path.startsWith('~')) return false
+        await openInBrowser(inTree?.place.path ?? path, workspaceOf(store))
+        return true
+      }
+    }
     const found = await find(store, path)
     // Another workspace by now, which this link says nothing about
     if (getShownStore() !== store) return true
@@ -86,7 +99,6 @@ export async function openLink(path: string, line: number | undefined, preview: 
       showShownTree()
       return true
     }
-    if (/\.html?$/i.test(place.path)) return false
     const { type } = classifyFile(place.path)
     if (type === 'image' || type === 'pdf') {
       preview({ type, filePath: place.path })

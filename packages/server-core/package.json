@@ -19,6 +19,7 @@
     "./handlers/rpc": "./src/handlers/rpc/index.ts",
     "./handlers/rpc/*": "./src/handlers/rpc/*.ts",
     "./sessions": "./src/sessions/index.ts",
+    "./sonjj/open-in-browser": "./src/sonjj/open-in-browser/index.ts",
     "./tasks": "./src/tasks/index.ts",
     "./webui": "./src/webui/index.ts"
   },

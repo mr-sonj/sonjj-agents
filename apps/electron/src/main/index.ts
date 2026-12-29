@@ -104,6 +104,7 @@ import { setPowerShellValidatorRoot } from '@craft-agent/shared/agent'
 import { handleDeepLink } from './deep-link'
 import { initCrafty, type CraftyController } from './crafty'
 import { BrowserPaneManager } from './browser-pane-manager'
+import { createFilePages } from './sonjj/open-in-browser'
 import { OAuthFlowStore } from '@craft-agent/shared/auth'
 import { registerThumbnailScheme, registerThumbnailHandler } from './thumbnail-protocol'
 import log, { isDebugMode, mainLog, getLogFilePath, getMessagingGatewayLogFilePath, messagingGatewayLog, autoUpdateLog } from './logger'
@@ -473,6 +474,10 @@ app.whenReady().then(async () => {
     // Initialize browser pane manager (always — even in headless, for deps wiring)
     browserPaneManager = new BrowserPaneManager()
     browserPaneManager.setWindowManager(windowManager)
+    browserPaneManager.setFilePages(createFilePages(
+      () => sessionManager,
+      (window, message) => void dialog.showMessageBox(window, { type: 'warning', message }),
+    ))
     browserPaneManager.registerToolbarIpc()
     browserPaneManager.registerCapabilityIpc()
 
