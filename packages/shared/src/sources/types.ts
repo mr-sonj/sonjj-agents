@@ -271,8 +271,8 @@ export interface McpSourceConfig {
   clientId?: string;
 
   /**
-   * Route the OAuth redirect through Craft's hosted relay. Defaults to true.
-   * Set false for servers that only accept loopback redirect URIs.
+   * Ignored: sign-ins always return straight to the app. Still accepted because
+   * existing sources may have it in their config.
    */
   oauthRelay?: boolean;
 

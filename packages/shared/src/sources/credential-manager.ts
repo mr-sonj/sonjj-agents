@@ -30,7 +30,6 @@ import type { CredentialId, StoredCredential } from '../credentials/types.ts';
 import { getCredentialManager } from '../credentials/index.ts';
 import { CraftOAuth, getMcpBaseUrl, prepareMcpOAuth, exchangeMcpOAuth, type OAuthCallbacks, type OAuthTokens } from '../auth/oauth.ts';
 import { type OAuthSessionContext } from '../auth/types.ts';
-import { OAUTH_RELAY_CALLBACK_URL, wrapPreparedOAuthFlowForRelay } from '../auth/oauth-relay.ts';
 import type { PreparedOAuthFlow, OAuthExchangeParams, OAuthExchangeResult, OAuthProvider } from '../auth/oauth-flow-types.ts';
 import {
   startGoogleOAuth,
@@ -46,7 +45,7 @@ import {
   exchangeSlackOAuth,
   refreshSlackToken,
   type SlackOAuthResult,
-  type SlackOAuthOptions, slackLegacyRelayPortForReturnTo } from '../auth/slack-oauth.ts';
+  type SlackOAuthOptions } from '../auth/slack-oauth.ts';
 import {
   startMicrosoftOAuth,
   prepareMicrosoftOAuth,
@@ -418,16 +417,9 @@ export class SourceCredentialManager {
     options: { callbackPort?: number; callbackUrl?: string },
   ): Promise<PreparedOAuthFlow> {
     const { callbackPort } = options;
-    // MCP servers that only accept loopback redirect URIs can opt out of the
-    // relay (`mcp.oauthRelay: false`); the callback URL is then used directly.
-    const directCallbackUrl = source.config.mcp?.oauthRelay === false ? options.callbackUrl : undefined;
-    const relayReturnTo = directCallbackUrl ? undefined : options.callbackUrl;
-    // When callbackUrl is provided (WebUI), keep the provider-facing redirect_uri
-    // stable so providers like Google only need a single registered callback.
-    // The relay unwraps the real server callback target from the outer state.
-    const providerCallbackUrl = relayReturnTo
-      ? OAUTH_RELAY_CALLBACK_URL
-      : undefined;
+    // Sign-ins return straight to the app (http://localhost:<port>/callback) or to
+    // the WebUI's own address, never through a hosted relay.
+    const providerCallbackUrl = options.callbackUrl;
     const provider = this.detectProvider(source);
 
     let prepared: PreparedOAuthFlow;
@@ -476,16 +468,6 @@ export class SourceCredentialManager {
           service = inferSlackServiceFromUrl(api?.baseUrl) || 'full';
         }
 
-        // The Slack app only has the legacy relay registered as a redirect URI
-        // (OSS #1068). Desktop flows hand us a localhost return target, which that
-        // relay serves directly (it redirects to http://localhost:<port>/callback),
-        // so use it and skip the generic relay envelope. WebUI (HTTPS) targets
-        // still need the generic relay, which requires
-        // https://thecraftagents.com/auth/callback to be registered in the Slack app.
-        const legacyRelayPort = slackLegacyRelayPortForReturnTo(relayReturnTo);
-        if (legacyRelayPort !== undefined) {
-          return prepareSlackOAuth({ service, userScopes, callbackPort: legacyRelayPort });
-        }
         prepared = prepareSlackOAuth({ service, userScopes, callbackPort, callbackUrl: providerCallbackUrl });
         break;
       }
@@ -528,14 +510,12 @@ export class SourceCredentialManager {
         if (!source.config.mcp?.url) {
           throw new Error('MCP URL not configured');
         }
-        prepared = await prepareMcpOAuth(source.config.mcp.url, { callbackPort, callbackUrl: providerCallbackUrl ?? directCallbackUrl, scopes: source.config.mcp.scopes });
+        prepared = await prepareMcpOAuth(source.config.mcp.url, { callbackPort, callbackUrl: providerCallbackUrl, scopes: source.config.mcp.scopes });
         break;
       }
     }
 
-    return relayReturnTo
-      ? wrapPreparedOAuthFlowForRelay(prepared, relayReturnTo)
-      : prepared;
+    return prepared;
   }
 
   /**

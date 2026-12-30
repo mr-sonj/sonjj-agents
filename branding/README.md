@@ -46,9 +46,6 @@ upstream file no longer matches what it expects, so a release cannot silently sh
 - Craft's version number in the root and the other packages. Nothing compares it with the app's version.
 - `CRAFT_*` environment variables and internal package names. `CRAFT_CONFIG_DIR` still picks another data
   folder; nothing is copied then.
-- Signing in to a source (Google, Microsoft, Slack, MCP) returns through Craft's relay at
-  thecraftagents.com, the redirect address those apps are registered with. For an MCP source,
-  `mcp.oauthRelay: false` skips it.
 - Links to the official Craft Agents documentation at thecraftagents.com, and mentions of Craft
   (the documents app) as a source you can connect.
 

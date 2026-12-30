@@ -332,7 +332,7 @@ Model Context Protocol servers provide tools via HTTP/SSE.
 
 After creating, use `source_oauth_trigger` to authenticate.
 
-If the server only accepts loopback redirect URIs (client registration fails with an error like "only HTTP loopback callbacks"), add `"oauthRelay": false` to the `mcp` block. This skips the hosted OAuth relay and uses the local callback URL directly. Default (unset) uses the relay.
+The sign-in returns straight to the app at `http://localhost:<port>/callback` (in a browser: to `<address of the web app>/api/oauth/callback`), and the app registers that address with the server by itself. A server that refuses `localhost` addresses cannot be signed in to this way: use a token (`"authType": "bearer"`) if it offers one. `mcp.oauthRelay` in an older config no longer does anything.
 
 If the server grants narrower default scopes than you need (e.g. read-only), list them in the `mcp` block: `"scopes": ["app:read", "app:write"]`. They are sent as the `scope` parameter on authorization; re-authenticate after adding them. Default (unset) sends no `scope`.
 
@@ -591,7 +591,7 @@ For API sources that use OAuth 2.0 but aren't Google, Slack, or Microsoft. Two m
 The `oauth` block fields (only needed for explicit config):
 - `authorizationUrl` (required): The OAuth authorization endpoint
 - `tokenUrl` (required): The OAuth token exchange endpoint
-- `clientId` (required): Your OAuth app's client ID
+- `clientId` (required): Your OAuth app's client ID. Register `http://localhost:6477/callback` as the app's callback URL
 - `clientSecret` (optional): Client secret — not required for public PKCE clients
 - `scopes` (optional): Requested OAuth scopes
 - `audience` (optional): Auth0-style audience parameter
@@ -861,7 +861,8 @@ Requires user-provided OAuth credentials in the source config:
 - `googleOAuthClientId`: Your Google OAuth Client ID
 - `googleOAuthClientSecret`: Your Google OAuth Client Secret
 
-Create credentials at [Google Cloud Console](https://console.cloud.google.com/apis/credentials) as a **Web application** client (not "Desktop app"), and add `https://thecraftagents.com/auth/callback` as an authorized redirect URI. A client secret is required.
+Create credentials at [Google Cloud Console](https://console.cloud.google.com/apis/credentials) as a **Desktop app** client; it needs no redirect URI. A client secret is required.
+An existing **Web application** client also works after adding `http://localhost:6477/callback` as an authorized redirect URI, but fails with `redirect_uri_mismatch` when another program uses port 6477 and the app moves to the next one. To sign in from the web app in a browser, use a Web application client with `https://<its address>/api/oauth/callback`. Older guides name a different redirect address: ignore it.
 Uses OAuth via `source_google_oauth_trigger`.
 
 ### Outlook, Calendar, OneDrive, Teams, SharePoint (Microsoft)
@@ -871,7 +872,7 @@ Uses OAuth via `source_microsoft_oauth_trigger`. This app's releases have no bui
 - `microsoftOAuthClientId`: the app's Application (client) ID
 - `microsoftTenantId`: the Directory (tenant) ID or a domain. Needed for a single-tenant app; otherwise leave it out (the sign-in uses `common`).
 
-The app must have the redirect URIs `https://thecraftagents.com/auth/callback` and `http://localhost/callback` under **Mobile and desktop applications** (not Web), and no client secret. Changing `microsoftOAuthClientId` signs the source out; trigger the sign-in again. Setup guide: https://thecraftagents.com/docs/source-guides/microsoft-oauth-setup
+The app must have the redirect URI `http://localhost/callback` under **Mobile and desktop applications** (not Web), and no client secret; to sign in from the web app in a browser, also `https://<its address>/api/oauth/callback`. Changing `microsoftOAuthClientId` signs the source out; trigger the sign-in again. Setup guide (skip the redirect address it names, use the one here): https://thecraftagents.com/docs/source-guides/microsoft-oauth-setup
 
 ### Slack
 Provider: `slack-api`, Type: `api`, base URL `https://slack.com/api/`.

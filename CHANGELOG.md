@@ -19,6 +19,11 @@ differently. Each feature is described in [FEATURES.md](FEATURES.md).
   did, choose their folder under *Where to look* in the workspace settings.
 - **The agent can help with more of the app**: Files, notes and Git in detail, links to files that open with a click, finding chats, and a
   lost connection to a server. It also knows which older data folder to keep when you ask it to free up space.
+- **Signing in to a source returns straight to the app**, no longer through a web site in between. Sources that are signed in
+  stay so. Before you sign in to Google again, create a *Desktop app* client in the Google Cloud Console and put its ID and
+  secret in the source, or add `http://localhost:6477/callback` to the client you have. For Microsoft, and for services where you
+  registered an app yourself, check that it allows `http://localhost/callback` or `http://localhost:6477/callback`. In the web app, the address to register is
+  its own, ending in `/api/oauth/callback`. A few services that refuse `localhost` can no longer be signed in to. For a workspace on a server, update the server too.
 
 ## 1.7.1
 

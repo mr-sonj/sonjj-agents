@@ -403,7 +403,7 @@ SLACK_OAUTH_CLIENT_SECRET=your-slack-client-secret
 
 **Note:** Google OAuth credentials are NOT baked into the build. Users provide their own credentials via source configuration. See the [Google OAuth Setup](#google-oauth-setup-gmail-calendar-drive) section below.
 
-**Microsoft without `MICROSOFT_OAUTH_CLIENT_ID`:** a Microsoft source can bring its own app registration instead. Register an app in the Microsoft Entra admin center with the redirect URIs `https://thecraftagents.com/auth/callback` and `http://localhost/callback` under **Mobile and desktop applications** (no client secret), then add its IDs to the source's `config.json`:
+**Microsoft without `MICROSOFT_OAUTH_CLIENT_ID`:** a Microsoft source can bring its own app registration instead. Register an app in the Microsoft Entra admin center with the redirect URI `http://localhost/callback` under **Mobile and desktop applications** (no client secret), then add its IDs to the source's `config.json`:
 
 ```json
 {
@@ -450,11 +450,10 @@ Go to **APIs & Services → Library** and enable the APIs you need:
 
 1. Go to **APIs & Services → Credentials**
 2. Click **Create Credentials → OAuth Client ID**
-3. Application type: **Web application** (not "Desktop app" — Craft Agent routes every OAuth flow through a hosted callback, which a Desktop-app client rejects with `redirect_uri_mismatch`)
+3. Application type: **Desktop app** (the sign-in returns straight to the app on your computer)
 4. Name: e.g., "Craft Agent"
-5. Under **Authorized redirect URIs**, add: `https://thecraftagents.com/auth/callback`
-6. Click **Create**
-7. Note the **Client ID** and **Client Secret**
+5. Click **Create**
+6. Note the **Client ID** and **Client Secret**
 
 #### 5. Configure in Craft Agent
 

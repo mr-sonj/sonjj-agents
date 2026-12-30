@@ -237,8 +237,8 @@ does not check, and "Check for updates" opens the releases page.
 
 Release builds do not upload chats or pages to thecraftagents.com: Share is hidden and the server refuses
 it. A chat or page shared before can still be opened, revoked and unpublished. To publish pages to a
-server of your own, set `CRAFT_PAGES_SHARE_API_URL` and `CRAFT_FEATURE_PAGES_SHARING=1`. Two things still
-use Craft's site: signing in to a source returns through its relay, and Help links to its documentation.
+server of your own, set `CRAFT_PAGES_SHARE_API_URL` and `CRAFT_FEATURE_PAGES_SHARING=1`. Signing in
+to a source returns straight to the app, not through Craft's relay; Help still links to Craft's documentation.
 
 The app has its own version number, set in `CHANGELOG.md`.
 

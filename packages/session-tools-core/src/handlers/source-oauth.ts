@@ -333,7 +333,7 @@ export async function handleMicrosoftOAuthTrigger(
       `Microsoft OAuth is not configured for source '${sourceSlug}': this build has no built-in Microsoft app.
 
 Register your own app in the Microsoft Entra admin center (App registrations → New registration):
-- Platform "Mobile and desktop applications" with the redirect URIs https://thecraftagents.com/auth/callback and http://localhost/callback
+- Platform "Mobile and desktop applications" with the redirect URI http://localhost/callback (to sign in from the web app in a browser, also https://<its address>/api/oauth/callback)
 - No client secret
 
 Then add its IDs to the source's config.json:

@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from 'bun:test';
 
-import { OAUTH_RELAY_CALLBACK_URL, decodeOAuthRelayState, isOAuthRelayState } from '../../auth/oauth-relay.ts';
 import { SourceCredentialManager } from '../credential-manager.ts';
 import type { LoadedSource, FolderSourceConfig } from '../types.ts';
 
@@ -50,7 +49,7 @@ function createMcpSource(overrides: Partial<FolderSourceConfig> = {}): LoadedSou
   };
 }
 
-describe('SourceCredentialManager.prepareOAuth relay wrapping', () => {
+describe('SourceCredentialManager.prepareOAuth redirects without a relay', () => {
   const credManager = new SourceCredentialManager();
 
   beforeEach(() => {
@@ -70,67 +69,49 @@ describe('SourceCredentialManager.prepareOAuth relay wrapping', () => {
     }) as unknown as typeof fetch;
   });
 
-  it('uses the stable relay redirect URI for WebUI Google flows', async () => {
+  it('returns WebUI Google flows to the WebUI', async () => {
     const result = await credManager.prepareOAuth(createApiSource(), {
       callbackUrl: 'https://ghalmos.craftdocs-cf-t1.com/api/oauth/callback',
     });
 
-    expect(result.redirectUri).toBe(OAUTH_RELAY_CALLBACK_URL);
+    expect(result.redirectUri).toBe('https://ghalmos.craftdocs-cf-t1.com/api/oauth/callback');
     expect(result.state).toBeTruthy();
 
     const authUrl = new URL(result.authUrl);
-    expect(authUrl.searchParams.get('redirect_uri')).toBe(OAUTH_RELAY_CALLBACK_URL);
+    expect(authUrl.searchParams.get('redirect_uri')).toBe('https://ghalmos.craftdocs-cf-t1.com/api/oauth/callback');
 
-    const outerState = authUrl.searchParams.get('state');
-    expect(outerState).toBeTruthy();
-    expect(isOAuthRelayState(outerState!)).toBe(true);
-    expect(decodeOAuthRelayState(outerState!)).toEqual({
-      returnTo: 'https://ghalmos.craftdocs-cf-t1.com/api/oauth/callback',
-      innerState: result.state,
-    });
+    expect(authUrl.searchParams.get('state')).toBe(result.state);
   });
 
-  it('uses the relay for desktop Google flows (callbackUrl)', async () => {
+  it('returns desktop Google flows to the app', async () => {
     const result = await credManager.prepareOAuth(createApiSource(), {
       callbackUrl: 'http://localhost:6477/callback',
     });
 
-    expect(result.redirectUri).toBe(OAUTH_RELAY_CALLBACK_URL);
+    expect(result.redirectUri).toBe('http://localhost:6477/callback');
     expect(result.state).toBeTruthy();
 
     const authUrl = new URL(result.authUrl);
-    expect(authUrl.searchParams.get('redirect_uri')).toBe(OAUTH_RELAY_CALLBACK_URL);
+    expect(authUrl.searchParams.get('redirect_uri')).toBe('http://localhost:6477/callback');
 
-    const outerState = authUrl.searchParams.get('state');
-    expect(outerState).toBeTruthy();
-    expect(isOAuthRelayState(outerState!)).toBe(true);
-    expect(decodeOAuthRelayState(outerState!)).toEqual({
-      returnTo: 'http://localhost:6477/callback',
-      innerState: result.state,
-    });
+    expect(authUrl.searchParams.get('state')).toBe(result.state);
   });
 
-  it('passes the stable relay redirect URI into MCP prepare-time metadata flow', async () => {
+  it('returns MCP flows to the WebUI', async () => {
     const result = await credManager.prepareOAuth(createMcpSource(), {
       callbackUrl: 'https://ghalmos.craftdocs-cf-t1.com/api/oauth/callback',
     });
 
-    expect(result.redirectUri).toBe(OAUTH_RELAY_CALLBACK_URL);
+    expect(result.redirectUri).toBe('https://ghalmos.craftdocs-cf-t1.com/api/oauth/callback');
 
     const authUrl = new URL(result.authUrl);
     expect(authUrl.origin + authUrl.pathname).toBe('https://example.com/oauth/authorize');
-    expect(authUrl.searchParams.get('redirect_uri')).toBe(OAUTH_RELAY_CALLBACK_URL);
+    expect(authUrl.searchParams.get('redirect_uri')).toBe('https://ghalmos.craftdocs-cf-t1.com/api/oauth/callback');
 
-    const outerState = authUrl.searchParams.get('state');
-    expect(outerState).toBeTruthy();
-    expect(isOAuthRelayState(outerState!)).toBe(true);
-    expect(decodeOAuthRelayState(outerState!)).toEqual({
-      returnTo: 'https://ghalmos.craftdocs-cf-t1.com/api/oauth/callback',
-      innerState: result.state,
-    });
+    expect(authUrl.searchParams.get('state')).toBe(result.state);
   });
 
-  it('skips the relay for MCP sources with oauthRelay: false', async () => {
+  it('treats MCP sources with oauthRelay: false like any other', async () => {
     const result = await credManager.prepareOAuth(
       createMcpSource({ mcp: { transport: 'http', url: 'https://example.com/mcp', oauthRelay: false } }),
       { callbackUrl: 'http://localhost:6477/callback' },
@@ -143,7 +124,7 @@ describe('SourceCredentialManager.prepareOAuth relay wrapping', () => {
     expect(authUrl.searchParams.get('state')).toBe(result.state);
   });
 
-  it('signs Microsoft sources in with their own app registration through the relay', async () => {
+  it('signs Microsoft sources in with their own app registration', async () => {
     const clientId = '11111111-2222-4333-8444-555555555555';
     const source = createApiSource({
       slug: 'outlook-test',
@@ -165,18 +146,15 @@ describe('SourceCredentialManager.prepareOAuth relay wrapping', () => {
       provider: 'microsoft',
       clientId,
       tokenEndpoint: 'https://login.microsoftonline.com/contoso.onmicrosoft.com/oauth2/v2.0/token',
-      redirectUri: OAUTH_RELAY_CALLBACK_URL,
+      redirectUri: 'https://webui.example.com/api/oauth/callback',
     });
 
     const authUrl = new URL(result.authUrl);
     expect(authUrl.origin + authUrl.pathname)
       .toBe('https://login.microsoftonline.com/contoso.onmicrosoft.com/oauth2/v2.0/authorize');
     expect(authUrl.searchParams.get('client_id')).toBe(clientId);
-    expect(authUrl.searchParams.get('redirect_uri')).toBe(OAUTH_RELAY_CALLBACK_URL);
-    expect(decodeOAuthRelayState(authUrl.searchParams.get('state')!)).toEqual({
-      returnTo: 'https://webui.example.com/api/oauth/callback',
-      innerState: result.state,
-    });
+    expect(authUrl.searchParams.get('redirect_uri')).toBe('https://webui.example.com/api/oauth/callback');
+    expect(authUrl.searchParams.get('state')).toBe(result.state);
   });
 
   it('passes mcp.scopes through to the authorization URL', async () => {
