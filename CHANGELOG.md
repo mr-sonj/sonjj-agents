@@ -17,6 +17,8 @@ differently. Each feature is described in [FEATURES.md](FEATURES.md).
 - **Simpler choice of notes for the checklist**: all folders, or the folders you choose. In chosen folders every open box counts,
   however old its note. With more than one, there is a tab for each folder with its own items, *Done* and *Hidden*, and *All* shows everything together, newest first, with the folder next to it. Following single notes is gone; if you
   did, choose their folder under *Where to look* in the workspace settings.
+- **The agent can help with more of the app**: Files, notes and Git in detail, links to files that open with a click, finding chats, and a
+  lost connection to a server. It also knows which older data folder to keep when you ask it to free up space.
 
 ## 1.7.1
 

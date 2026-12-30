@@ -1,7 +1,7 @@
 # What This App Has Beyond Sources and Skills
 
-Read this when the user asks what the app can do, or about projects, the Files tab, Git, the Checklist tab, deleting chats, where data
-is kept, sharing or updates. Things with a guide of their own are only linked.
+Read this when the user asks what the app can do, or about projects, the Files tab, Git, the Checklist tab, finding or deleting chats, a
+workspace on a server and its connection, where data is kept, sharing or updates. Things with a guide of their own are only linked.
 
 | Topic | Guide |
 |---|---|
@@ -22,6 +22,10 @@ is kept, sharing or updates. Things with a guide of their own are only linked.
 Everything the app keeps is in `~/.craft-agent/`, or in the folder `CRAFT_CONFIG_DIR` names (common on servers; Docker
 images set it). These guides write the default path: with `CRAFT_CONFIG_DIR` set, use that folder in shell commands.
 With a remote workspace, all of these folders are on the server, not on the computer the user sits at.
+
+**Cleaning up a disk:** the home folder may also hold an older hidden folder whose name ends in `-agent`, without an `s`. The first
+start copied the data from there. Do not delete it or advise that: chats begun before the copy can still run in it, and could
+not be continued without it. The app this data came from uses it too, when it is still installed.
 
 `AGENTS.md` and `CLAUDE.md` files are listed in `<project_context_files>` for three folders: the workspace's working
 directory, the parent of the chat's folder, and the chat's folder. The project's own folder is added when the chat
@@ -48,6 +52,14 @@ by hand.
 - Two projects cannot share a folder. Changing a project's folder in its settings moves no files.
 - Removing a project leaves its folder, unless the user ticks the box that moves it to the trash.
 
+## Finding Chats
+
+- A click on a list in the sidebar (**All Sessions**, a status, a label, …) shows all of its chats: filters and search left from
+  before are cleared. A click on a project shows all of that project's chats.
+- When a chat seems to be missing, have the user click **All Sessions**; archived chats are under **Archived**.
+- The project of a chat is shown next to its title: a click changes or opens it. A new chat without one says *No project*. It is
+  not there on a narrow, phone-like window.
+
 ## Deleting Many Chats
 
 You have no tool that deletes chats, and must not delete session files yourself. Point the user to one of these; the app
@@ -67,27 +79,70 @@ The **Files** tab beside **Chats**, above the session list, shows the workspace'
 (UTF-8, up to 2 MB) open in tabs next to the chat and save as the user types; pictures, PDFs and others open in a
 preview.
 
-- Link to files in your answers: a click opens a text file of the tree in a tab, and a web page (`.html`) in the built-in
-  browser.
+- **Links to files and folders in your answers** open with one click: see [below](#links-to-files-in-the-chat).
+- **Finding**: the box over the tree looks for file names, then for text in the Markdown notes, with or without accents. ⌘O opens a
+  file by name from anywhere, and ⌘F finds and replaces in the open file (Ctrl on Windows and Linux).
 - **Web pages and mockups** run in the built-in browser, also when the files are on a server: a click on `.html` in the tree, or
   **Open in browser** on a right-click, also for pictures, PDFs and videos. **Edit code** opens the text instead. Open one
   yourself with `browser_tool`: [browser-tools.md](./browser-tools.md#showing-files).
+- **In the tree**: buttons and a right-click make, rename and move files and folders to the trash of the computer they are on;
+  dragging moves them. It looks again when the window gets the focus and when you start or stop, not at every change on disk.
 - You can edit a file the user has open. If they have unsaved typing in it, the app shows both versions and asks.
-- A selection the user adds to the message arrives as the file with its lines (`L3-L7`).
-- Notes work as in Obsidian: `[[note]]`, `[[note#heading]]`, `![[note]]`, properties, callouts, tags, backlinks, graph,
-  daily notes and templates. The folders set in `.obsidian` are used.
+- **Add to chat** in the tab bar or on a right-click puts a file in the message; selected text gets the same button and arrives as the
+  file with its lines (`L3-L7`).
+- Notes work as in Obsidian: `[[note]]`, `[[note#heading]]`, `![[note]]`, properties, callouts, tags, backlinks, an outline and folding.
+  Tables, `==highlights==`, `$formulas$` and Mermaid blocks are drawn while typing. ⌘B, ⌘I and ⌘K make bold, italic and a link.
+- **Daily note and templates**: the calendar button opens today's note, or makes it; a button in a note inserts a template. The folders and
+  formats in `.obsidian` are used, else `YYYY-MM-DD.md` at the top of the tree and a folder `templates`.
+- **Pictures** pasted or dropped into a note (up to 10 MB) are saved in the folder set in `.obsidian`, else in the nearest `assets`.
+- **Graph view** of the notes and their links: a button over the tree for all, a right-click on a folder for that folder, a button in the
+  tab bar for the open note. It has filters, color groups, forces and a timelapse.
 - Renaming or moving a note **in the app** offers to update the links to it. When you do it with a command, update the
   links yourself.
 - Names starting with a dot are hidden until the user picks them with the eye button. Files that hold secrets, such as
   `.env`, are not opened.
+- **Limits**: only the first 5000 folders are looked in. When the working directory is the home folder, there is no search in the text of
+  notes, no backlinks, no graph and no updating of links: suggest a folder of notes as the working directory.
+
+### Links to Files in the Chat
+
+Write the path of every file you made, changed or talk about: as a Markdown link, between backticks, or as plain text.
+
+| What the path leads to | A click |
+|---|---|
+| Text file in the tree | opens it in a tab, at its line for `src/app.ts:40` or `src/app.ts#L40` |
+| Folder in the tree | shows it in the tree, also one that starts with a dot |
+| Picture or PDF | opens a preview |
+| Web page (`.html`) | opens it in the built-in browser |
+| A file outside the tree, or for another app (`.xlsx`, `.docx`, …) | shows a menu of ways to open it |
+
+- A relative path starts from the working directory of the chat. For a file elsewhere, write the whole path.
+- A path with spaces is no link in plain text: put it between backticks, or in a link as `[My note](</path/My note.md>)`.
+- With a workspace on a server, write the path as it is there. Do not give `file://` addresses.
+- ⌥-click (Alt) opens a file in its default app, except when it is on a server.
 
 ## Git
 
-When the working directory is in a repository, a panel below the tree shows the changes since the last commit: diffs,
-discard, commit, pull (always a merge), push, conflicts, history, and earlier versions of a file. A folder without Git
-can be set up there.
+When the working directory is in a repository, a panel below the tree in the **Files** tab shows the changes since the last commit.
+The tab shows how many files changed, and the tree colors them: `M` changed, `U` new, `D` deleted, `!` in conflict. There is no
+panel when Git is not installed there, or when the working directory is the home folder or holds it.
 
-- The panel has no branches and no choice of single files for a commit: it commits every change in the folder.
+| To | The user |
+|---|---|
+| See changes | clicks a file in the list, or the button over the list for all of them at once |
+| Undo changes | uses the arrow on a file, or the one for all. It asks first; new files go to the trash |
+| Commit | types a message and presses **Commit** (⌘Enter). Empty means `vault backup:` and the time; the list of files is added below it |
+| Have the message written | presses the sparkles button: AI writes it from the changes, to edit before the commit |
+| Keep a new file out | presses the crossed-out eye on it, which adds it to `.gitignore` |
+| Get and send commits | presses `↓` (pull, always a merge) and `↑` (push), with the number of commits waiting. A click on the branch name looks for new ones |
+| Resolve a conflict | edits the files marked `!`, marks each as resolved, then commits; or undoes the merge |
+| See earlier versions | presses the clock for the folder, or **History** on a right-click on a file or folder; a file can be put back as it was in a commit |
+| Start with Git | presses **Set up Git** in a folder without it. The first push asks for the address of an empty repository |
+
+- It commits every change in the folder: there is no choice of single files, and there are no branches. In a larger repository
+  it shows and commits only what is in this folder. For the rest, use `git` in your shell.
+- New files that may hold secrets are asked about before a commit. For the AI message the start of the changed files goes to the
+  small model of the workspace's connection, but never the text of files such as `.env`.
 - It uses the Git and the sign-in of the computer the files are on. When a push is refused there, the user signs in on
   that computer, for example with `gh auth login`.
 - An unfinished rebase blocks its commit and pull: do not leave one behind.
@@ -108,11 +163,31 @@ check boxes (`- [ ]`, `- [/]` in progress) in the Markdown notes of the working 
   or on the board, the app ticks its boxes, and when all its boxes are ticked, it becomes `done`. A box opened again puts it back to `todo`.
 - In such a session leave the box alone, text included: ticking it finishes the session, which is up to the user, and the
   app finds it by its text.
+- When the session is cancelled or deleted, or the user picks **Unlink from the session** on a right-click, another one can be started.
+  **Hide here** and **Skip this note** take items off the list without changing the note.
 - The settings are in `note-tasks/settings.json` of the workspace folder: `enabled`, `everywhere`, `folders`, `skip`,
   with paths from the working directory. Do not edit the other files there (`links.json`, `hidden.json`,
   `ticked.json`).
 
 This is not the Tasks board: `create_task` makes a board task and writes nothing to a note.
+
+## Workspaces on a Server
+
+A workspace can live on another computer that runs the server, connected with **Connect to remote server** when adding a
+workspace. The address may be `wss://`, or plain `ws://` in a network the user trusts, where the token is sent unencrypted.
+
+- **Connection lost**: the app connects again by itself, also right after the computer wakes, is unlocked or is back on the
+  network. To do it at once, click the workspace in the workspace menu.
+- **A crossed-out cloud** next to the workspace's name means no connection: resting the mouse on it in the menu shows why, and a click
+  on it opens the screen to enter the address and token again.
+- Still nothing: check that the server runs, that its address and port are the same, and that it listens on the network. From a
+  release package it listens on its own computer only, unless started with `CRAFT_RPC_HOST=0.0.0.0` and either TLS or
+  `--allow-insecure-bind`.
+
+## Default Sources
+
+The sources that are on in new chats are under **Settings > Workspace > Default Sources**: one line with their names, and a click
+on it shows the switches.
 
 ## Sharing, Sign-In, Updates
 
