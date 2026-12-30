@@ -11,6 +11,14 @@ export interface BoxRef {
   key?: string
 }
 
+/** The chat a box had, when that is over: it was cancelled, or deleted (`gone`). Another one may be started */
+export interface LastChat {
+  sessionId: string
+  name?: string
+  status?: string
+  gone?: true
+}
+
 export interface NoteTask {
   ref: BoxRef
   /** For reading: no Markdown marks */
@@ -24,6 +32,7 @@ export interface NoteTask {
   headings: string[]
   children: NoteTask[]
   sessionId?: string
+  lastChat?: LastChat
   /** The user does not want to see it */
   hidden?: true
 }
@@ -35,8 +44,15 @@ export interface NoteTasksSettings {
   everywhere: boolean
   folders: string[]
   skip: string[]
-  /** Without a date in their name, yet with tasks in them. In others a check box mostly is a step of some guide */
-  follow: string[]
+  /** Always empty, and only from the server: apps up to 1.7.1 need it */
+  follow?: string[]
+}
+
+/** A note that is one task as a whole, with its boxes as the steps */
+export interface BigTask {
+  title: string
+  /** When the note was written to */
+  changed: number
 }
 
 export interface TaskNote {
@@ -45,8 +61,12 @@ export interface TaskNote {
   path: string
   /** Of its text, to tell whether `line` still holds */
   version: string
-  /** The user wants its tasks among those of these days */
-  followed?: true
+  /** From a folder the user chose, where every note counts */
+  chosen?: true
+  /** When a note without a date was written to. Not from a server that did not tell yet */
+  changed?: number
+  /** Then `tasks` has the finished steps too. Not from a server that did not tell these apart yet */
+  big?: BigTask
   tasks: NoteTask[]
 }
 
@@ -58,10 +78,16 @@ export interface TickedTask {
   /** Of the whole note */
   version: string
   path: string
+  sessionId?: string
+  lastChat?: LastChat
+  /** Its note is */
+  big?: BigTask
   /** In the list, by the user */
   byHand?: true
-  /** Its note is */
-  followed?: true
+  /** From a folder the user chose, where every note counts */
+  chosen?: true
+  /** As in `TaskNote` */
+  changed?: number
 }
 
 export interface NoteTaskList {
@@ -74,7 +100,7 @@ export interface NoteTaskList {
   missingFolders: string[]
   /** Sessions that are done while their boxes could not be ticked */
   notTicked: { linkId: string; sessionId: string; texts: string[] }[]
-  /** Those ticked by hand first, the latest on top; then others in notes with a date or that are followed. Not from a server that did not give them yet */
+  /** Those ticked by hand first, the latest on top; then others in notes with a date or in chosen folders. Not from a server that did not give them yet */
   ticked?: TickedTask[]
 }
 
@@ -94,8 +120,10 @@ export interface NoteTasksOperations {
   noteTasksUntick: { request: { box: BoxRef; line: number; version?: string }; result: boolean }
   /** Where to work on a task of the note `file`, from what is written in it */
   noteTasksSuggest: { request: { file: string; message: string }; result: PlaceSuggestion }
-  /** From now on these boxes are ticked when the session is done */
+  /** From now on these boxes are ticked when the session is done, and it is done when they are */
   noteTasksLink: { request: { sessionId: string; boxes: BoxRef[] }; result: null }
+  /** This box and those below it are free for another chat, or all of the session's without a `box`; the session stays as it is */
+  noteTasksUnlink: { request: { sessionId: string; box?: BoxRef }; result: null }
   /** Kept beside the notes, which stay as they are */
   noteTasksHide: { request: { boxes: BoxRef[]; hidden: boolean }; result: null }
   /** Stop waiting for boxes that could not be ticked */

@@ -397,14 +397,13 @@ export function KanbanBoardContainer() {
       // Optimistic: the column derives from `kanbanColumn` first, so writing it
       // immediately reflows the tile before the RPC lands.
       updateSessionMeta(taskId, { kanbanColumn: toColumn })
-      void window.electronAPI.sessionCommand(taskId, { type: 'setKanbanColumn', column: toColumn })
       // Optionally fold the status to the column's configured target. Project
       // columns carry their own `dropStatusId`; the default view reads the global
       // atom. Guarded on a known status so a stale mapping is a no-op.
       const autoStatus = activeColumns.find(c => c.id === toColumn)?.dropStatusId ?? columnStatus[toColumn]
-      if (autoStatus && statusesById.has(autoStatus)) {
-        handleChangeStatus(taskId, autoStatus)
-      }
+      const keepStatus = !!autoStatus && statusesById.has(autoStatus)
+      void window.electronAPI.sessionCommand(taskId, { type: 'setKanbanColumn', column: toColumn, keepStatus })
+      if (autoStatus && keepStatus) handleChangeStatus(taskId, autoStatus)
     },
     [updateSessionMeta, activeColumns, columnStatus, statusesById, handleChangeStatus]
   )
@@ -460,7 +459,7 @@ export function KanbanBoardContainer() {
         for (const task of visibleTasks) {
           if (task.column !== columnId) continue
           updateSessionMeta(task.id, { kanbanColumn: fallbackId })
-          void window.electronAPI.sessionCommand(task.id, { type: 'setKanbanColumn', column: fallbackId })
+          void window.electronAPI.sessionCommand(task.id, { type: 'setKanbanColumn', column: fallbackId, keepStatus: true })
         }
       }
       persistProjectColumns(remaining)

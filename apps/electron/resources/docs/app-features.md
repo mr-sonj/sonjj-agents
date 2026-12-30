@@ -97,14 +97,19 @@ can be set up there.
 Off until the user turns on **Settings > Workspace > Checklist from Notes**. The **Checklist** tab then lists the open
 check boxes (`- [ ]`, `- [/]` in progress) in the Markdown notes of the working directory.
 
-- Notes with a day (`2026-12-28`) or week (`2026-W52`) in their name come first, those of the last 14 days, then notes
-  and folders the user follows. Boxes of other notes are folded under *Other notes* and not counted.
-- So to put a task on the user's list, write `- [ ] …` in the note of the day or in a followed note. Boxes indented below
+- Notes with a day (`2026-12-28`) or week (`2026-W52`) in their name come first. In folders the user chose, every note with an open box
+  is listed, however old; with more than one, there is a tab for each folder (its own items, *Done* and *Hidden*) and one for all, newest first. When the app looks everywhere, days and weeks go to *Older* after 14 days, and notes without a date are folded under *Other notes* and not counted.
+- A note with a day and a name (`2026-12-21-new-shop.md`; a weekday is no name) is one big task: its boxes are the steps, it counts once. When
+  the app looks everywhere, it goes to *Older* 14 days after its last change.
+- So to put a task on the user's list, write `- [ ] …` in the note of the day, or in any note of a chosen folder. Boxes indented below
   it are its steps.
-- A click on a box makes a session (`todo`, message filled in, not sent). When that session becomes `done`, by status or on
-  the board, the app ticks its boxes. In such a session leave the box alone, text included: the app finds it by its text.
+- A click on a box makes a session (`todo`, message filled in, not sent). The box only says whether the task is done; how far
+  the session is shows next to it. When the agent stops, also to wait for a plan or a sign-in, the session goes to `needs-review`. When it becomes `done`, by status
+  or on the board, the app ticks its boxes, and when all its boxes are ticked, it becomes `done`. A box opened again puts it back to `todo`.
+- In such a session leave the box alone, text included: ticking it finishes the session, which is up to the user, and the
+  app finds it by its text.
 - The settings are in `note-tasks/settings.json` of the workspace folder: `enabled`, `everywhere`, `folders`, `skip`,
-  `follow`, with paths from the working directory. Do not edit the other files there (`links.json`, `hidden.json`,
+  with paths from the working directory. Do not edit the other files there (`links.json`, `hidden.json`,
   `ticked.json`).
 
 This is not the Tasks board: `create_task` makes a board task and writes nothing to a note.

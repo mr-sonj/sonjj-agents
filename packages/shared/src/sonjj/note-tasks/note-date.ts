@@ -25,6 +25,25 @@ export function noteDate(fileName: string): NoteDate | null {
 
 export const noteDateOf = (file: string) => noteDate(file.slice(file.lastIndexOf('/') + 1))
 
+/** Without accents and marks: `Thứ-Hai` and `thu hai` are the same */
+const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+
+/** The languages of the app, and Vietnamese */
+const LOCALES = ['en', 'de', 'es', 'hu', 'ja', 'pl', 'zh-Hans', 'vi']
+const WEEKDAYS = new Set(LOCALES.flatMap(locale => (['long', 'short'] as const).flatMap(weekday => {
+  const format = new Intl.DateTimeFormat(locale, { weekday, timeZone: 'UTC' })
+  return Array.from({ length: 7 }, (_, day) => plain(format.format(day * DAY)))
+})))
+
+/** Other ways to write them: `T2` and `Th 2` in Vietnamese, `Tues` */
+const isWeekday = (name: string) => WEEKDAYS.has(name) || /^(?:th? ?[2-7]|tues|weds|thur|thurs)$/.test(name)
+
+/** `2026-12-21-new-shop.md` is about one big task, that was written down on this day. Its boxes are the steps. Not so for a week, or a day with its weekday. */
+export function isBigTask(file: string): boolean {
+  const date = noteDateOf(file)
+  return !!date && 'day' in date && !!date.rest && !isWeekday(plain(date.rest))
+}
+
 /** As `2026-12-28`; empty for a note without a date. */
 export const lastDay = (file: string): string => {
   const date = noteDateOf(file)

@@ -11,10 +11,16 @@ import type { OpenMark } from './boxes'
 export interface NoteTaskLink {
   id: string
   sessionId: string
-  /** Those still to be ticked */
   boxes: BoxRef[]
+  /** How the boxes were when last looked at: all ticked */
+  ticked?: true
   /** The session is done, but these boxes could not be ticked */
   notTicked?: true
+  /** Other notes in which its boxes were seen open, once they were gone from their own */
+  movedTo?: string[]
+  /** Of the chat when last looked at, to tell which one it was after it is deleted */
+  name?: string
+  status?: string
 }
 
 /** A box the user ticked in the list, to find it again when that was a mistake */
@@ -44,7 +50,7 @@ const strings = (value: unknown): string[] => Array.isArray(value) ? value.filte
 
 export function readSettings(workspaceRoot: string): NoteTasksSettings {
   const saved = readJson(workspaceRoot, 'settings') as Partial<NoteTasksSettings> | null
-  return { enabled: saved?.enabled === true, everywhere: saved?.everywhere !== false, folders: strings(saved?.folders), skip: strings(saved?.skip), follow: strings(saved?.follow) }
+  return { enabled: saved?.enabled === true, everywhere: saved?.everywhere !== false, folders: strings(saved?.folders), skip: strings(saved?.skip) }
 }
 
 /** From the root, with `/` between folders. */
@@ -60,7 +66,7 @@ function clean(root: string, paths: unknown): string[] {
 export function saveSettings(workspaceRoot: string, root: string, value: NoteTasksSettings, home = homedir()): NoteTasksSettings {
   const settings = {
     enabled: value.enabled, everywhere: value.everywhere,
-    folders: clean(root, value.folders), skip: clean(root, value.skip), follow: clean(root, value.follow),
+    folders: clean(root, value.folders), skip: clean(root, value.skip),
   }
   const whole = settings.folders.find(folder => isWithin(home, resolve(root, folder)))
   if (whole) throw new Error('The home folder is too large to look for tasks in')
@@ -104,13 +110,11 @@ const changes = new Map<string, Promise<unknown>>()
 /** One at a time in a workspace: the next change starts from what this one saved. */
 export function changeLinks<T>(workspaceRoot: string, change: (links: NoteTaskLink[]) => Promise<{ links: NoteTaskLink[]; result: T }>): Promise<T> {
   const turn = (changes.get(workspaceRoot) ?? Promise.resolve()).then(async () => {
-    const { links, result } = await change(readLinks(workspaceRoot))
-    writeJson(workspaceRoot, 'links', links)
+    const saved = readLinks(workspaceRoot)
+    const { links, result } = await change(saved)
+    if (links !== saved) writeJson(workspaceRoot, 'links', links)
     return result
   })
   changes.set(workspaceRoot, turn.catch(() => {}))
   return turn
 }
-
-/** Once the changes asked for so far are saved. */
-export const changesSaved = async (workspaceRoot: string): Promise<void> => { await changes.get(workspaceRoot) }

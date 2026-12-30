@@ -2,13 +2,14 @@
 
 import * as React from 'react'
 import { atom, useAtomValue, useSetAtom } from 'jotai'
-import type { NoteTask, NoteTaskList, NoteTasksSettings } from '@craft-agent/shared/sonjj/note-tasks/types'
+import type { NoteTaskList, NoteTasksSettings } from '@craft-agent/shared/sonjj/note-tasks/types'
 import { sessionMetaMapAtom } from '@/atoms/sessions'
 import { WORKSPACE_SETTINGS_CHANGED_EVENT } from '@/context/AppShellContext'
 import { filesApi, hasFileExplorer } from '../files/api'
 import { filesStore } from '../files/store'
 import { afterError } from './after-error'
 import { arrange, countToDo } from './arrange'
+import { chatsOf } from './message'
 
 export interface NoteTasks {
   /** Null on a server that knows nothing of them, or without a working directory */
@@ -48,8 +49,6 @@ export function useReadNoteTasks(workspaceId: string | null): () => Promise<void
   }, [workspaceId, set])
 }
 
-const sessionsIn = (tasks: NoteTask[]): string[] => tasks.flatMap(task => [...(task.sessionId ? [task.sessionId] : []), ...sessionsIn(task.children)])
-
 /** The server says that a session is done just before it starts to tick the note. The list then waits for that */
 const TICK_MS = 300
 
@@ -83,7 +82,7 @@ export function useFollowNoteTasks(workspaceId: string | null) {
   const sessions = useAtomValue(sessionMetaMapAtom)
   const last = React.useRef(new Map<string, string>())
   React.useEffect(() => {
-    const statuses = new Map(list?.notes.flatMap(note => sessionsIn(note.tasks)).map(id => {
+    const statuses = new Map((list ? chatsOf(list) : []).map(id => {
       const session = sessions.get(id)
       return [id, session ? `${session.sessionStatus}/${session.kanbanColumn}` : 'gone']
     }))

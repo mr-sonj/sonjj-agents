@@ -141,7 +141,7 @@ export interface ISessionManager {
   setSessionProjectId(sessionId: string, projectId: string | null, additionalSessionIds?: readonly string[]): Promise<ProjectMoveResult>
   /** Put chats back as a project move found them (Undo). */
   restoreSessionProjects(sessionId: string, states: readonly SessionProjectState[]): Promise<ProjectMoveResult>
-  setKanbanColumn(sessionId: string, column: string | null): Promise<void>
+  setKanbanColumn(sessionId: string, column: string | null, keepStatus?: boolean): Promise<void>
   setTaskNodeCount(sessionId: string, count: number): Promise<void>
   adoptGeneratedTaskOrchestrator(
     sessionId: string,

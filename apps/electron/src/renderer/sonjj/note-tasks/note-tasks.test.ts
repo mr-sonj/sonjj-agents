@@ -2,10 +2,10 @@ import { expect, test } from 'bun:test'
 import { createStore } from 'jotai'
 import type { NoteTask } from '@craft-agent/shared/sonjj/note-tasks/types'
 import { filesShownAtom, listTabAtom } from '../files/list-tab'
-import { arrange, countToDo, groupsOf, groupTicked } from './arrange'
+import { arrange, byFolder, byTime, countToDo, currentSteps, folderNameOf, groupsOf } from './arrange'
 import { noteHeading } from './headings'
 import { afterError } from './after-error'
-import { chosenRefs, defaultChoice, messageFor, progressOf, toggled } from './message'
+import { chatsIn, chatsOf, chosenRefs, defaultChoice, messageFor, progressOf, toggled } from './message'
 
 const words: Record<string, string> = { today: 'Today', yesterday: 'Yesterday' }
 const t = (key: string, values: Record<string, unknown> = {}) => {
@@ -66,7 +66,7 @@ test('leaving a box out leaves out those below; taking one takes those above', (
 })
 
 test('a failed request keeps the tasks on screen, an old server has none', () => {
-  const known = { settings: { enabled: true, everywhere: true, folders: [], skip: [], follow: [] }, list: null, error: null }
+  const known = { settings: { enabled: true, everywhere: true, folders: [], skip: [] }, list: null, error: null }
   expect(afterError(known, new Error('Not connected'))).toEqual({ ...known, error: 'Not connected' })
   expect(afterError(known, new Error('Unknown file operation: noteTasksSettings'))).toEqual({ settings: null, list: null, error: null })
 })
@@ -109,21 +109,72 @@ test('recent days first, then other notes, older ones and what is hidden', () =>
   expect(countToDo(seen.recent)).toBe(3)
 })
 
-test('a followed note is among those of these days, whatever its name', () => {
-  const note = (file: string, followed?: true) => ({ file, path: file, version: '', tasks: [box('A', [])], ...(followed && { followed }) })
-  const seen = arrange([note('/todo.md', true), note('/cases/b.md', true), note('/2026-01-01.md', true), note('/2026-12-28.md'), note('/guide.md')], '2026-12-28')
+test('in a chosen folder whatever is open is to do, without a date or from long ago', () => {
+  const note = (file: string, chosen?: true) => ({ file, path: file, version: '', tasks: [box('A', [])], ...(chosen && { chosen }) })
+  const seen = arrange([note('/todo.md', true), note('/cases/b.md', true), note('/2026-01-01.md', true), note('/2026-12-28.md', true), note('/guide.md')], '2026-12-28')
   expect(seen.recent.map(({ file }) => file)).toEqual(['/2026-12-28.md', '/2026-01-01.md', '/todo.md', '/cases/b.md'])
   expect([seen.others.map(({ file }) => file), seen.older]).toEqual([['/guide.md'], []])
   expect(countToDo(seen.recent)).toBe(4)
 })
 
-test('what is ticked: the last five by hand, then the rest by note, newest first', () => {
-  const ticked = (file: string, line: number, byHand?: true) => ({ box: { file, text: `${line}`, parents: [] }, title: `${line}`, line, version: '', path: file, ...(byHand && { byHand }) })
-  const all = [
-    ...[9, 3, 5, 1, 7, 2].map(line => ticked('/2026-12-27.md', line, true)),
-    ticked('/todo.md', 1), ticked('/2026-12-28.md', 4), ticked('/2026-12-27.md', 8),
-  ]
-  const { latest, notes } = groupTicked(all)
-  expect(latest.map(task => task.line)).toEqual([9, 3, 5, 1, 7])
-  expect(notes.map(note => [note.file, note.tasks.map(task => task.line)])).toEqual([['/2026-12-28.md', [4]], ['/2026-12-27.md', [2, 8]], ['/todo.md', [1]]])
+test('a big task counts once, stays as long as its note is written to, and shows its next step', () => {
+  const steps = [box('One', [], { done: true }), box('Two', []), box('Three', [], { sessionId: 's' }), box('Four', [])]
+  const big = (file: string, day: string, tasks = steps) => ({ file, path: file, version: '', big: { title: file, changed: Date.parse(day) }, tasks })
+  const fresh = big('/2026-10-01-shop.md', '2026-12-20')
+  const seen = arrange([fresh, big('/2026-12-20-idea.md', '2026-12-01'), big('/2026-11-01-site.md', '2026-12-27'), { file: '/2026-12-20.md', path: '', version: '', tasks: [box('A', [])] }], '2026-12-28')
+  expect(seen.recent.map(note => note.file)).toEqual(['/2026-12-20.md', '/2026-11-01-site.md', '/2026-10-01-shop.md'])
+  expect(seen.older.map(note => note.file)).toEqual(['/2026-12-20-idea.md'])
+  expect(currentSteps(fresh).map(task => task.title)).toEqual(['Two', 'Three'])
+  // One of its steps is being worked on
+  expect(countToDo([fresh])).toBe(0)
+  const waiting = big('/2026-10-01-shop.md', '2026-12-20', [steps[0]!, steps[1]!, steps[3]!])
+  expect(countToDo([waiting])).toBe(1)
+  // All of it at once takes choosing: at first it is the next step
+  const [job] = groupsOf(waiting)
+  expect(chosenRefs(job!, defaultChoice(job!)).map(ref => ref.text)).toEqual(['Two'])
+  expect(chosenRefs(job!, { boxes: new Set(waiting.tasks), details: false }).map(ref => ref.text)).toEqual(['Two', 'Four'])
+})
+
+test('each chosen folder has a list of its own, also when nothing is to do in it', () => {
+  const note = (file: string) => ({ file, path: file, version: '', tasks: [box('A', [])] })
+  const of = (files: string[], folders: string[]) => {
+    const lists = byFolder({ recent: files.map(note), ticked: [], hidden: [] }, folders)
+    return [lists.map(({ name, recent }) => [name, recent.map(({ file }) => file)]), files.filter(file => !folderNameOf(folders)(file))]
+  }
+  expect(of(['/daily/a.md', '/daily/weekly/b.md', '/inbox/c.md', '/inbox-2/d.md'], ['inbox', 'daily', 'empty', 'daily/weekly']))
+    .toEqual([[['inbox', ['/inbox/c.md']], ['daily', ['/daily/a.md']], ['empty', []], ['weekly', ['/daily/weekly/b.md']]], ['/inbox-2/d.md']])
+  // The same name twice says little
+  expect(of(['/a/notes/x.md', '/y.md'], ['a/notes', 'b/notes', '.'])).toEqual([[['a/notes', ['/a/notes/x.md']], ['b/notes', []], ['.', ['/y.md']]], []])
+  expect(of(['/daily/a.md'], [])).toEqual([[], ['/daily/a.md']])
+})
+
+test('what is done or hidden is with its folder too', () => {
+  const ticked = ['/daily/a.md', '/inbox/b.md', '/gone/c.md'].map(file => ({ box: { file, text: 'A', parents: [] }, title: file, line: 1, version: '', path: file }))
+  const hidden = [{ file: '/inbox/d.md', path: '', version: '', tasks: [box('A', [], { hidden: true })] }]
+  const folders = byFolder({ recent: [], ticked, hidden }, ['daily', 'inbox'])
+  expect(folders.map(({ ticked, hidden }) => [ticked.map(({ title }) => title), hidden.length])).toEqual([[['/daily/a.md'], 0], [['/inbox/b.md'], 1]])
+})
+
+test('a cancelled chat is watched too: opened again, it takes its box back', () => {
+  const over = box('Bốn', [], { lastChat: { sessionId: 'over', status: 'cancelled' }, children: [taken] })
+  expect(chatsIn([over, finished])).toEqual(['over', 's'])
+})
+
+test('all folders together: newest first, whatever kind of note, and what was ticked in the list on top', () => {
+  const at = (day: string) => Date.parse(`${day}T12:00:00Z`)
+  const more = (file: string) => file.includes('plan') ? { big: { title: 'Plan', changed: at('2026-12-26') } } : file.includes('ideas') ? { changed: at('2026-12-29') } : {}
+  const files = ['/daily/2026-12-28.md', '/daily/2026-12-24.md', '/inbox/2026-11-01-plan.md', '/inbox/ideas.md']
+  const notes = files.map(file => ({ file, path: file, version: '', tasks: [], ...more(file) }))
+  const ticked = ['/daily/2026-12-01.md', ...files].map((file, i) => ({ box: { file, text: 'A', parents: [] }, title: file, line: 1, version: '', path: file, ...more(file), ...(i === 0 && { byHand: true as const }) }))
+  const sorted = ['/inbox/ideas.md', '/daily/2026-12-28.md', '/inbox/2026-11-01-plan.md', '/daily/2026-12-24.md']
+  const all = byTime({ recent: notes, ticked, hidden: notes })
+  expect([all.recent, all.hidden].map(of => of.map(({ file }) => file))).toEqual([sorted, sorted])
+  expect(all.ticked.map(({ title }) => title)).toEqual(['/daily/2026-12-01.md', ...sorted])
+})
+
+test('the chats of what is listed as done are watched too, for one that is deleted', () => {
+  const ticked = { box: finished.ref, title: 'Hai', line: 1, version: '', path: '' }
+  const list = { more: false, missingFolders: [], notTicked: [], notes: [{ file: '/a.md', path: '', version: '', tasks: [taken] }] }
+  expect(chatsOf({ ...list, ticked: [{ ...ticked, sessionId: 'done' }, { ...ticked, lastChat: { sessionId: 'over' } }, ticked] })).toEqual(['s', 'done', 'over'])
+  expect(chatsOf(list)).toEqual(['s'])
 })

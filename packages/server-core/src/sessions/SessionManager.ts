@@ -122,7 +122,7 @@ import { checkAutomationCondition } from '../decisions/automation-condition'
 import { anchorRelativeMentions, describeRoute, folderOfMentionedSkills, isAutoWorkingDirectoryOn, isSameRealDirectory, isPlainChatRequest, isSameDirectory, pickLastWorkingDirectory, resolveHomePath, resolveWorkingDirectoryOrigin, routeWorkingDirectory, type CwdRoute, type CwdRouterInput } from '../decisions/cwd-router'
 import { appendFolderCorrection, folderCorrection, type RoutedFolder } from '../decisions/folder-corrections'
 import { DraftRoutes, draftKey, recentChats, recentFolders, type ChatRecord } from '../sonjj/auto-folder'
-import { sessionDone } from '../sonjj/note-tasks'
+import { cardMoved, sessionDone, sessionStopped, statusSetter } from '../sonjj/note-tasks'
 import type { FolderDraft, FolderSuggestions } from '@craft-agent/shared/protocol'
 import type { WorkingDirectoryOrigin } from '@craft-agent/shared/sessions'
 import { listLabels, loadLabelConfig } from '@craft-agent/shared/labels/storage'
@@ -1506,6 +1506,12 @@ export class SessionManager implements ISessionManager {
     } catch (e) {
       sessionLog.warn(`Semantic auto-label evaluation failed for session ${managed.id}:`, e)
     }
+  }
+
+  /** The agent stopped, or handed over to the user: a chat from the checklist goes to Needs Review. Task sessions are the Conductor's. */
+  private tellNoteTasksStopped(managed: ManagedSession): void {
+    if (managed.taskRunId || managed.taskSlug) return
+    void sessionStopped(managed.workspace.rootPath, managed.id, managed.sessionStatus, statusSetter(managed.workspace.rootPath, this), (message, error) => sessionLog.warn(message, error))
   }
 
   /**
@@ -5164,6 +5170,7 @@ export class SessionManager implements ISessionManager {
 
             // Persist session state
             this.persistSession(managed)
+            this.tellNoteTasksStopped(managed)
           }
         } catch (error) {
           sessionLog.error(`Failed to read plan file:`, error)
@@ -5220,6 +5227,7 @@ export class SessionManager implements ISessionManager {
 
           // Send complete event so renderer knows processing stopped (include tokenUsage for real-time updates)
           this.sendEvent({ type: 'complete', sessionId: managed.id, tokenUsage: managed.tokenUsage, backgroundTasksAlive: this.keepBackgroundTasksAlive }, managed.workspace.id)
+          this.tellNoteTasksStopped(managed)
         }
 
         // Emit auth_request event to renderer
@@ -8526,6 +8534,8 @@ export class SessionManager implements ISessionManager {
           tokenUsage: managed.tokenUsage,
         })
 
+        this.tellNoteTasksStopped(managed)
+
         // Hidden/mini sessions have no status worth changing; task sessions are the Conductor's.
         if (reason === 'complete' && didReceiveNewFinalMessage && currentFinalMessageId
             && !managed.hidden && managed.systemPromptPreset !== 'mini' && !managed.taskRunId && !managed.taskSlug) {
@@ -9199,9 +9209,10 @@ export class SessionManager implements ISessionManager {
    * Set the kanban board column for a session ('todo' | 'in-progress' | 'done').
    * Pass `null` to clear (board falls back to the default column). Independent of sessionStatus.
    */
-  async setKanbanColumn(sessionId: string, column: string | null): Promise<void> {
+  async setKanbanColumn(sessionId: string, column: string | null, keepStatus = false): Promise<void> {
     const managed = this.sessions.get(sessionId)
     if (managed) {
+      const before = { column: managed.kanbanColumn, status: managed.sessionStatus }
       managed.kanbanColumn = column ?? undefined
       this.setMetadataWriteGuard(managed)
 
@@ -9213,7 +9224,8 @@ export class SessionManager implements ISessionManager {
       this.sendEvent({ type: 'session_metadata_changed', sessionId, changes: { kanbanColumn: column } }, managed.workspace.id)
       const watcher = this.configWatchers.get(managed.workspace.rootPath)
       watcher?.notifyFileChange(`sessions/${sessionId}/session.jsonl`)
-      if (column === 'done') void sessionDone(managed.workspace.rootPath, sessionId, (message, error) => sessionLog.warn(message, error))
+      // The board may set a status of its own along with the column
+      if (column) void cardMoved(managed.workspace.rootPath, sessionId, before, { column, status: managed.sessionStatus }, keepStatus, (id, status) => this.setSessionStatus(id, status), (message, error) => sessionLog.warn(message, error))
     }
   }
 

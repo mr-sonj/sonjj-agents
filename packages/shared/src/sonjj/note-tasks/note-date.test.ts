@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { compareNotes, noteDate } from './note-date'
+import { compareNotes, isBigTask, noteDate } from './note-date'
 
 test('dates and ISO weeks from file names', () => {
   expect(noteDate('2026-12-24.md')).toEqual({ day: '2026-12-24', rest: '' })
@@ -14,4 +14,11 @@ test('newest first, a week by its last day, undated last by change', () => {
   const changed: Record<string, number> = { '/a/MAP.md': 9, '/a/OLD.md': 1 }
   expect(files.map(file => ({ file, changed: changed[file] ?? 0 })).sort(compareNotes).map(note => note.file))
     .toEqual(['/d/2026-12-28.md', '/w/2026-W52.md', '/d/2026-12-24.md', '/a/MAP.md', '/a/OLD.md'])
+})
+
+test('a day with a name is one big task, not a week or a day with its weekday', () => {
+  for (const name of ['2026-12-21-new-shop.md', '2026-12-28 Monday planning.md', '2026-12-28-t2-launch.md', '2026-12-28 T9.md']) expect([name, isBigTask(`/d/${name}`)]).toEqual([name, true])
+  for (const name of ['2026-12-28.md', '2026-12-28 Monday.md', '2026-12-28-mon.md', '2026-12-28 Thứ Hai.md', '2026-12-28-thu-hai.md', '2026-12-28 月曜日.md', '2026-12-28 T2.md', '2026-12-28-th-2.md', '2026-12-28 Thứ 2.md', '2026-12-27 CN.md', '2026-12-29 Tues.md', '2026-W52-review.md', 'MAP.md']) {
+    expect([name, isBigTask(`/d/${name}`)]).toEqual([name, false])
+  }
 })

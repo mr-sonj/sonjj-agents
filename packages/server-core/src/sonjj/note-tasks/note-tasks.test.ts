@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { getSessionFilePath } from '@craft-agent/shared/sessions'
 import type { BoxRef, NoteTasksOperations } from '@craft-agent/shared/sonjj/note-tasks/types'
 import { Explorer, type ExplorerRequest } from '../files/operations'
-import { allBoxes, boxesIn } from './boxes'
+import { allBoxes, boxesIn, findBoxes } from './boxes'
 import { runNoteTasks } from './index'
 import { foldersOf, tickBoxes } from './notes'
 import { readLinks } from './saved'
@@ -22,9 +22,9 @@ const put = (name: string, text: string) => {
 }
 const read = (name: string) => readFileSync(join(root, name), 'utf8')
 const ask = <Op extends keyof NoteTasksOperations>(op: Op, request: NoteTasksOperations[Op]['request'], by = explorer) =>
-  runNoteTasks(root, ws, by, { op, ...request } as never, async () => '') as Promise<NoteTasksOperations[Op]['result']>
+  runNoteTasks(root, ws, by, { op, ...request } as never, async () => '', async () => {}) as Promise<NoteTasksOperations[Op]['result']>
 const ON = { enabled: true, everywhere: false }
-const save = (folders: string[], skip: string[] = []) => ask('noteTasksSaveSettings', { ...ON, folders, skip, follow: [] })
+const save = (folders: string[], skip: string[] = []) => ask('noteTasksSaveSettings', { ...ON, folders, skip })
 const session = (id: string) => {
   const path = getSessionFilePath(ws, id)
   mkdirSync(dirname(path), { recursive: true })
@@ -33,7 +33,7 @@ const session = (id: string) => {
 }
 const refs = (file: string, ...texts: string[]): BoxRef[] =>
   [...allBoxes(boxesIn(`/${file}`, read(file)))].map(box => box.ref).filter(ref => texts.includes(ref.text))
-const tick = (boxes: BoxRef[], by = explorer) => tickBoxes(by, root, { ...ON, folders: ['d'], skip: [], follow: [] }, boxes)
+const tick = (boxes: BoxRef[], by = explorer) => tickBoxes(by, root, { ...ON, folders: ['d'], skip: [] }, boxes)
 
 beforeEach(() => {
   base = realpathSync(mkdtempSync(join(tmpdir(), 'note-tasks-')))
@@ -53,7 +53,7 @@ test('off until it is turned on, then everywhere', async () => {
   await ask('noteTasksSaveSettings', { ...settings, enabled: true })
   expect((await ask('noteTasksList', {})).notes.map(note => note.file)).toEqual(['/d/2026-12-28.md', '/other/b.md'])
   // The folders are kept for when they are wanted again
-  await ask('noteTasksSaveSettings', { enabled: true, everywhere: true, folders: ['d'], skip: ['other'], follow: [] })
+  await ask('noteTasksSaveSettings', { enabled: true, everywhere: true, folders: ['d'], skip: ['other'] })
   expect((await ask('noteTasksList', {})).notes.map(note => note.file)).toEqual(['/d/2026-12-28.md'])
   expect((await ask('noteTasksSettings', {})).folders).toEqual(['d'])
 })
@@ -184,12 +184,12 @@ test('done looks for a box elsewhere only when its own note was looked for', asy
   put('daily/2026-12-24.md', '- [ ] Check')
   put('weekly/2026-W52.md', '- [ ] Check')
   const box = refs('daily/2026-12-24.md', 'Check')
-  const settings = { ...ON, folders: ['daily', 'weekly'], skip: [] as string[], follow: [] }
+  const settings = { ...ON, folders: ['daily', 'weekly'], skip: [] as string[] }
   const weekly = () => readFileSync(join(root, 'weekly/2026-W52.md'), 'utf8')
   renameSync(join(root, 'daily'), join(root, 'away'))
   expect((await tickBoxes(explorer, root, settings, box)).missing).toEqual(box)
   renameSync(join(root, 'away'), join(root, 'daily'))
-  for (const changed of [{ ...ON, folders: ['weekly'], skip: [], follow: [] }, { ...settings, skip: ['daily'] }]) {
+  for (const changed of [{ ...ON, folders: ['weekly'], skip: [] }, { ...settings, skip: ['daily'] }]) {
     expect((await tickBoxes(explorer, root, changed, box)).missing).toEqual(box)
   }
   writeFileSync(join(root, 'daily/2026-12-24.md'), Buffer.from([0x2d, 0x20, 0xff, 0xfe, 0x00]))
@@ -245,14 +245,14 @@ test('what was ticked by hand can be found and opened again', async () => {
 test('lists what is ticked in any way, by hand first, without the steps of what is done', async () => {
   put('d/2026-12-28.md', '- [x] Done\n\t- [x] Its step\n- [ ] Open\n\t- [x] Step\n- [ ] By hand')
   put('d/2026-12-27.md', '- [x] All done')
-  put('d/todo.md', '- [x] Followed')
+  put('d/todo.md', '- [x] Undated')
   put('d/guide.md', '- [x] Guide')
-  await ask('noteTasksSaveSettings', { ...ON, folders: ['d'], skip: [], follow: ['d/todo.md'] })
+  await ask('noteTasksSaveSettings', { ...ON, folders: ['d'], skip: [] })
   const note = (await ask('noteTasksList', {})).notes[0]!
   await ask('noteTasksTick', { box: note.tasks[1]!.ref, line: 5, version: note.version })
   const ticked = (await ask('noteTasksList', {})).ticked!
-  expect(ticked.map(({ title, byHand, followed }) => [title, !!byHand, !!followed])).toEqual([
-    ['By hand', true, false], ['Done', false, false], ['Step', false, false], ['All done', false, false], ['Followed', false, true],
+  expect(ticked.map(({ title, byHand }) => [title, !!byHand])).toEqual([
+    ['By hand', true], ['Done', false], ['Step', false], ['All done', false], ['Guide', false], ['Undated', false],
   ])
   expect(await ask('noteTasksUntick', ticked[3]!)).toBe(true)
   expect(read('d/2026-12-27.md')).toBe('- [ ] All done')
@@ -273,7 +273,7 @@ test('a box ticked elsewhere can be opened from its line, and one opened elsewhe
 })
 
 test('everywhere is not the home folder', () => {
-  const all = { enabled: true, everywhere: true, folders: ['notes'], skip: [], follow: [] }
+  const all = { enabled: true, everywhere: true, folders: ['notes'], skip: [] }
   expect(foldersOf(all, '/home/me/notes', '/home/me')).toEqual(['.'])
   expect(() => foldersOf(all, '/home/me', '/home/me')).toThrow()
   expect(foldersOf({ ...all, everywhere: false }, '/home/me', '/home/me')).toEqual(['notes'])
@@ -295,14 +295,80 @@ test('hidden tasks are marked, also once they are in the note of the week, until
   expect(await hidden()).toEqual([])
 })
 
-test('notes and folders that are followed are marked, and never those left out when there are too many', async () => {
-  put('d/2026-12-28.md', '- [ ] A\n'.repeat(1999))
-  put('d/guide.md', '- [ ] Step')
-  put('d/todo.md', '- [ ] B')
-  put('d/cases/c.md', '- [ ] C')
-  await ask('noteTasksSaveSettings', { ...ON, folders: ['d'], skip: [], follow: ['d/todo.md', './d/cases/'] })
-  expect((await ask('noteTasksSettings', {})).follow).toEqual(['d/todo.md', 'd/cases'])
+test('in chosen folders every note counts, anywhere else only those of a day', async () => {
+  put('d/2026-12-28.md', '- [ ] A')
+  put('d/todo.md', '- [ ] B\n- [x] C')
+  await save(['d'])
+  const chosen = await ask('noteTasksList', {})
+  expect(chosen.notes.map(note => [note.file, note.chosen])).toEqual([['/d/2026-12-28.md', true], ['/d/todo.md', true]])
+  expect(chosen.ticked!.map(({ title, chosen }) => [title, chosen])).toEqual([['C', true]])
+  expect([...chosen.notes, ...chosen.ticked!].map(({ changed }) => typeof changed)).toEqual(['undefined', 'number', 'number'])
+  // What an earlier version saved does no harm
+  writeFileSync(join(ws, 'note-tasks/settings.json'), JSON.stringify({ enabled: true, everywhere: true, folders: ['d'], skip: [], follow: ['d'] }))
+  const everywhere = await ask('noteTasksList', {})
+  expect(everywhere.notes.map(note => note.chosen)).toEqual([undefined, undefined])
+  expect(everywhere.ticked).toEqual([])
+  expect(await ask('noteTasksSettings', {})).toEqual({ enabled: true, everywhere: true, folders: ['d'], skip: [], follow: [] })
+})
+
+test('an app of before 1.7.2 gets the list it cannot do without, and it is not saved', async () => {
+  expect((await save(['d'])).follow).toEqual([])
+  expect((await ask('noteTasksSettings', {})).follow).toEqual([])
+  expect(JSON.parse(readFileSync(join(ws, 'note-tasks/settings.json'), 'utf8'))).not.toHaveProperty('follow')
+})
+
+test('a note with a day and a name is one big task, with all its steps until they are done', async () => {
+  put('d/2026-12-21-new-shop.md', '---\ntitle: "Open: a shop"\n---\n# Other\n\n## Steps\n- [x] One\n- [ ] Two\n- [ ] Three')
+  put('d/2026-12-22-plain.md', '# A **heading** #\n- [ ] Step')
+  put('d/2026-12-23-nameless.md', '- [ ] Step')
+  put('d/2026-12-21.md', '- [x] Done\n- [ ] Task')
+  await save(['d'])
   const list = await ask('noteTasksList', {})
-  expect(list.notes.map(note => [note.file, !!note.followed]).sort()).toEqual([['/d/2026-12-28.md', false], ['/d/cases/c.md', true], ['/d/todo.md', true]])
-  expect(list.more).toBe(true)
+  const of = (name: string) => list.notes.find(note => note.file.endsWith(name))!
+  expect([of('shop.md').big!.title, of('plain.md').big!.title, of('nameless.md').big!.title]).toEqual(['Open: a shop', 'A heading', 'nameless'])
+  expect(of('shop.md').big!.changed).toBeGreaterThan(0)
+  expect(of('shop.md').tasks.map(task => [task.title, task.done])).toEqual([['One', true], ['Two', false], ['Three', false]])
+  expect([of('21.md').big, of('21.md').tasks.map(task => task.title)]).toEqual([undefined, ['Task']])
+  // Its finished steps are not listed twice
+  expect(list.ticked!.map(({ title }) => title)).toEqual(['Done'])
+  put('d/2026-12-21-new-shop.md', '# Shop\n- [x] One\n- [x] Two')
+  const after = await ask('noteTasksList', {})
+  expect(after.notes.some(note => note.file.endsWith('shop.md'))).toBe(false)
+  expect(after.ticked!.filter(task => task.big).map(({ title, big }) => [big!.title, title])).toEqual([['Shop', 'One'], ['Shop', 'Two']])
+})
+
+test('a chosen folder with very many ticked boxes does not leave out those of another', async () => {
+  put('daily/2026-12-28.md', Array.from({ length: 400 }, (_, i) => `- [x] ${i}`).join('\n'))
+  put('inbox/todo.md', '- [x] Undated')
+  await save(['daily', 'inbox'])
+  const { ticked } = await ask('noteTasksList', {})
+  expect([ticked!.length, ticked!.at(-1)!.title]).toEqual([301, 'Undated'])
+})
+
+test('many old ticks in notes of a day leave out neither a note without a date nor a plan', async () => {
+  for (let i = 10; i < 28; i++) put(`d/2026-01-${i}.md`, Array.from({ length: 20 }, (_, n) => `- [x] ${i}-${n}`).join('\n'))
+  put('d/todo.md', '- [x] Undated')
+  // From before those, but only now finished
+  put('d/2025-06-01-shop.md', '- [x] Plan')
+  await save(['d'])
+  const { ticked } = await ask('noteTasksList', {})
+  expect([ticked!.length, ...ticked!.slice(-2).map(({ title }) => title)]).toEqual([302, 'Plan', 'Undated'])
+})
+
+test('the plan worked on last comes first when there are too many ticks', async () => {
+  put('d/2025-06-01-now.md', '- [x] Now')
+  put('d/2026-01-01-long-ago.md', Array.from({ length: 400 }, (_, n) => `- [x] ${n}`).join('\n'))
+  utimesSync(join(root, 'd/2026-01-01-long-ago.md'), 1, 1)
+  await save(['d'])
+  expect((await ask('noteTasksList', {})).ticked![0]!.title).toBe('Now')
+})
+
+test('looking for boxes goes through the notes once, however many are looked for', () => {
+  let read = 0
+  const boxes = boxesIn('/a.md', Array.from({ length: 1000 }, (_, i) => `- [ ] ${i}`).join('\n'))
+  const notes = new Map([['/a.md', boxes]])
+  const values = notes.values.bind(notes)
+  notes.values = () => { read++; return values() }
+  expect(boxes.every(box => findBoxes(box.ref, notes)[0] === box)).toBe(true)
+  expect(read).toBe(1)
 })

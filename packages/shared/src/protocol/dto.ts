@@ -549,7 +549,8 @@ export type SessionCommand =
   | { type: 'setProjectId'; projectId: string | null; additionalSessionIds?: string[] }
   /** Put chats back as a `ProjectMoveResult` found them (Undo): exactly these, nothing follows. Returns a `ProjectMoveResult`. */
   | { type: 'restoreProjectIds'; sessions: SessionProjectState[] }
-  | { type: 'setKanbanColumn'; column: string | null }
+  /** `keepStatus`: the board sets the status itself, or nobody moved this card by hand */
+  | { type: 'setKanbanColumn'; column: string | null; keepStatus?: boolean }
   | { type: 'showInFinder' }
   | { type: 'copyPath' }
   | { type: 'shareToViewer' }

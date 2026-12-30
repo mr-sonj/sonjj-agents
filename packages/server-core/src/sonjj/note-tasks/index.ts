@@ -1,52 +1,63 @@
 /** Tasks from notes: the open check boxes in the folders the user picked, and the sessions started from them. */
 
 import { randomUUID } from 'node:crypto'
-import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { loadWorkspaceProjects } from '@craft-agent/shared/projects'
-import { getSessionFilePath, readSessionHeader } from '@craft-agent/shared/sessions'
-import { compareNotes, lastDay } from '@craft-agent/shared/sonjj/note-tasks/note-date'
-import type { BoxRef, NoteTask, NoteTaskList, NoteTasksOperations, NoteTasksRequest, NoteTasksResult, PlaceSuggestion, TickedTask } from '@craft-agent/shared/sonjj/note-tasks/types'
+import { chosenFolderOf } from '@craft-agent/shared/sonjj/note-tasks/folders'
+import { compareNotes, isBigTask, lastDay, noteDateOf } from '@craft-agent/shared/sonjj/note-tasks/note-date'
+import type { BigTask, BoxRef, NoteTask, NoteTaskList, NoteTasksOperations, NoteTasksRequest, NoteTasksResult, NoteTasksSettings, PlaceSuggestion, TickedTask } from '@craft-agent/shared/sonjj/note-tasks/types'
 import { loadWorkspaceConfig } from '@craft-agent/shared/workspaces'
 import { isAutoWorkingDirectoryOn, resolveHomePath, routeWorkingDirectory } from '../../decisions/cwd-router'
 import { Explorer, workspaceFolder } from '../files/operations'
 import { walk } from '../files/walk'
 import { isWithin, trashFromShell } from '../shared/trash'
-import { allBoxes } from './boxes'
+import { allBoxes, titleOf } from './boxes'
+import { type Chat, chatOf, isDone, isOver, isSameBox, keepBoxes, type SetStatus, settle, statusWhenMoved, statusWhenStopped, tickPending, type Warn } from './chats'
 import { type ChangedBox, changeSeen, findIn, locate, readTaskNotes, type TaskNotes, tickBoxes, versionOf } from './notes'
-import { changeLinks, changesSaved, type NoteTaskLink, readHidden, readLinks, readSettings, readTicked, sameBox, saveHidden, saveSettings, saveTicked, type TickedBox } from './saved'
+import { changeLinks, type NoteTaskLink, readHidden, readLinks, readSettings, readTicked, sameBox, saveHidden, saveSettings, saveTicked, type TickedBox } from './saved'
 import { suggestPlace } from './suggest'
 
 const MAX_TASKS = 2000
+/** Of each kind of note, in each folder the user chose, for one with many not to leave out the others; else in all */
 const MAX_TICKED_LISTED = 300
+/** Links whose chat is over, or whose boxes are ticked */
+const MAX_FINISHED = 500
+
+export { statusSetter } from './chats'
 
 export const isNoteTasksRequest = (request: { op: string }): request is NoteTasksRequest => request.op.startsWith('noteTasks')
 
 /** Asks the workspace's small model */
 type Complete = (prompt: string) => Promise<string>
 
-export async function runNoteTasks(root: string, workspaceRoot: string, explorer: Explorer, request: NoteTasksRequest, complete: Complete): Promise<NoteTasksResult> {
+export async function runNoteTasks(root: string, workspaceRoot: string, explorer: Explorer, request: NoteTasksRequest, complete: Complete, setStatus: SetStatus): Promise<NoteTasksResult> {
   switch (request.op) {
-    case 'noteTasksSettings': return readSettings(workspaceRoot)
-    case 'noteTasksSaveSettings': return saveSettings(workspaceRoot, root, request)
-    case 'noteTasksList': return list(root, workspaceRoot, explorer)
+    case 'noteTasksSettings': return forOldApps(readSettings(workspaceRoot))
+    case 'noteTasksSaveSettings': return forOldApps(saveSettings(workspaceRoot, root, request))
+    case 'noteTasksList': return list(root, workspaceRoot, explorer, setStatus)
     case 'noteTasksTick': return tick(root, workspaceRoot, explorer, request)
     case 'noteTasksUntick': return untick(root, workspaceRoot, explorer, request)
     case 'noteTasksSuggest': return suggest(root, workspaceRoot, request, complete)
     case 'noteTasksLink': return link(root, workspaceRoot, explorer, request.sessionId, request.boxes)
     case 'noteTasksHide': return hide(root, workspaceRoot, explorer, request.boxes, request.hidden)
     case 'noteTasksDismiss': return changeLinks(workspaceRoot, async links => ({ links: links.filter(link => link.id !== request.linkId), result: null }))
+    case 'noteTasksUnlink': return unlink(root, workspaceRoot, explorer, request)
     default: throw new Error(`Unknown note tasks operation: ${(request as { op: string }).op}`)
   }
 }
 
-/** Without those of sessions that were deleted. */
-const alive = (workspaceRoot: string, links: NoteTaskLink[]) =>
-  links.filter(link => existsSync(getSessionFilePath(workspaceRoot, link.sessionId)))
+/** Apps up to 1.7.1 cannot do without it. */
+const forOldApps = (settings: NoteTasksSettings): NoteTasksSettings => ({ ...settings, follow: [] })
 
-function markOwners(read: TaskNotes, links: NoteTaskLink[]) {
-  for (const { sessionId, boxes } of links) {
-    for (const box of boxes.flatMap(ref => findIn(ref, read))) box.sessionId = sessionId
+function markOwners(workspaceRoot: string, read: TaskNotes, links: NoteTaskLink[]) {
+  for (const { sessionId, boxes, name, status, ticked } of links) {
+    const chat = chatOf(workspaceRoot, sessionId)
+    // Once it is done, the same words in another note are a new task
+    const isIts = (ref: BoxRef, box: NoteTask) => !ticked || box.done || isSameBox(ref, box.ref)
+    for (const box of boxes.flatMap(ref => findIn(ref, read).filter(found => isIts(ref, found)))) {
+      if (isOver(chat)) box.lastChat = { sessionId, name, status, ...(!chat && { gone: true as const }) }
+      else box.sessionId = sessionId
+    }
   }
 }
 
@@ -90,50 +101,69 @@ async function untick(root: string, workspaceRoot: string, explorer: Explorer, {
   return true
 }
 
+const bigTaskOf = (file: string, read: TaskNotes): { big?: BigTask } =>
+  isBigTask(file) ? { big: { title: titleOf(read.texts.get(file)!) ?? noteDateOf(file)!.rest, changed: read.changed.get(file) ?? 0 } } : {}
+
+const changedOf = (file: string, { changed }: TaskNotes): { changed?: number } =>
+  !lastDay(file) && changed.has(file) ? { changed: changed.get(file)! } : {}
+
+const isOpen = (task: NoteTask) => [...allBoxes([task])].some(box => !box.done)
+
 /** Ticked boxes that are not just steps of another ticked one. */
 const doneIn = (tasks: NoteTask[]): NoteTask[] => tasks.flatMap(task => task.done ? [task] : doneIn(task.children))
 
 /** What is ticked: by the user in the list, then whatever else is in these `files`. */
-function tickedIn(root: string, workspaceRoot: string, read: TaskNotes, files: { file: string; changed: number; followed: boolean }[]): TickedTask[] {
+function tickedIn(root: string, workspaceRoot: string, read: TaskNotes, files: { file: string; changed: number }[]): TickedTask[] {
   const found = new Map<NoteTask, TickedTask>()
-  const followed = new Set(files.filter(note => note.followed).map(note => note.file))
+  const { everywhere, folders } = readSettings(workspaceRoot)
+  const isChosen = !everywhere
+  // The app leaves out old ones by the day for one kind and by the last change for another: each has its own newest
+  const kindOf = (file: string) => isBigTask(file) ? 1 : lastDay(file) ? 0 : 2
+  const counts = new Map<string, number>()
+  const placeOf = (file: string) => `${kindOf(file)}:${isChosen ? chosenFolderOf(file, folders) : ''}`
+  const isFull = (file: string) => (counts.get(placeOf(file)) ?? 0) >= MAX_TICKED_LISTED
   const add = (task: NoteTask, byHand: boolean) => {
-    if (!task.done || found.has(task)) return
-    const { ref, title, line } = task
+    if (!task.done || found.has(task) || isFull(task.ref.file)) return
+    const { ref, title, line, sessionId, lastChat } = task
+    counts.set(placeOf(ref.file), (counts.get(placeOf(ref.file)) ?? 0) + 1)
     found.set(task, {
       box: ref, title, line, version: versionOf(read.texts.get(ref.file)!), path: join(root, ref.file),
-      ...(byHand && { byHand }), ...(followed.has(ref.file) && { followed: true as const }),
+      ...(sessionId && { sessionId }), ...(lastChat && { lastChat }), ...bigTaskOf(ref.file, read), ...changedOf(ref.file, read), ...(byHand && { byHand }), ...(isChosen && { chosen: true as const }),
     })
   }
   for (const known of readTicked(workspaceRoot)) locate(known, read).forEach(task => add(task, true))
-  const newest = files.filter(note => note.followed || lastDay(note.file)).sort(compareNotes)
+  const newest = files.filter(note => isChosen || lastDay(note.file))
+    .sort((a, b) => kindOf(a.file) - kindOf(b.file) || (kindOf(a.file) === 1 ? b.changed - a.changed : 0) || compareNotes(a, b))
   for (const { file } of newest) {
-    if (found.size >= MAX_TICKED_LISTED) break
+    if (isFull(file)) continue
+    // The steps of a big task are listed with it until all are done
+    if (isBigTask(file) && read.notes.get(file)!.some(isOpen)) continue
     doneIn(read.notes.get(file)!).forEach(task => add(task, false))
   }
-  return [...found.values()].slice(0, MAX_TICKED_LISTED)
+  return [...found.values()]
 }
 
-/** Sessions that became done while nobody ticked: the tasks were turned off, or something else wrote the session's file. */
-async function tickMissed(workspaceRoot: string): Promise<void> {
-  if (!readSettings(workspaceRoot).enabled) return
-  const waiting = new Set(readLinks(workspaceRoot).filter(link => !link.notTicked).map(link => link.sessionId))
-  for (const sessionId of waiting) {
-    const path = getSessionFilePath(workspaceRoot, sessionId)
-    const header = existsSync(path) ? readSessionHeader(path) : null
-    if (header?.sessionStatus === 'done' || header?.kanbanColumn === 'done') await sessionDone(workspaceRoot, sessionId, console.warn)
-  }
-}
+/** The notes and the links, once what is done on one side is done on the other. */
+const readInStep = (root: string, workspaceRoot: string, explorer: Explorer, settings: NoteTasksSettings, setStatus: SetStatus) =>
+  // In turn: a session that is just done may be ticking its boxes
+  changeLinks(workspaceRoot, async saved => {
+    let links = saved
+    if (settings.enabled) {
+      // Done while nobody ticked: the tasks were turned off, or something else wrote the session's file
+      for (const sessionId of new Set(saved.filter(link => !link.ticked && !link.notTicked).map(link => link.sessionId))) {
+        if (isDone(chatOf(workspaceRoot, sessionId))) links = await tickSession(workspaceRoot, links, sessionId, console.warn)
+      }
+    }
+    const read = await readTaskNotes(explorer, root, settings)
+    if (settings.enabled) links = await settle(workspaceRoot, links, read, setStatus, console.warn)
+    return { links, result: { read, links } }
+  })
 
-async function list(root: string, workspaceRoot: string, explorer: Explorer): Promise<NoteTaskList> {
-  // A session that is just done may be ticking its boxes
-  await changesSaved(workspaceRoot)
-  await tickMissed(workspaceRoot)
+async function list(root: string, workspaceRoot: string, explorer: Explorer, setStatus: SetStatus): Promise<NoteTaskList> {
   const settings = readSettings(workspaceRoot)
-  const read = await readTaskNotes(explorer, root, settings)
+  const { read, links } = await readInStep(root, workspaceRoot, explorer, settings, setStatus)
   const { notes, texts, changed, partial, missingFolders } = read
-  const links = alive(workspaceRoot, readLinks(workspaceRoot))
-  markOwners(read, links)
+  markOwners(workspaceRoot, read, links)
   for (const ref of readHidden(workspaceRoot)) {
     for (const box of hiddenBy(ref, read)) box.hidden = true
   }
@@ -141,33 +171,49 @@ async function list(root: string, workspaceRoot: string, explorer: Explorer): Pr
   const listed: NoteTaskList['notes'] = []
   let room = MAX_TASKS
   let more = false
-  const isFollowed = (file: string) => settings.follow.some(followed => isWithin(join(root, file), join(root, followed)))
-  const files = [...notes.keys()].map(file => ({ file, changed: changed.get(file) ?? 0, followed: isFollowed(file) }))
+  const files = [...notes.keys()].map(file => ({ file, changed: changed.get(file) ?? 0 }))
     // When there are too many, those are not the ones to leave out
-    .sort((a, b) => Number(b.followed) - Number(a.followed) || compareNotes(a, b))
-  for (const { file, followed } of files) {
-    const open = notes.get(file)!.filter(task => [...allBoxes([task])].some(box => !box.done))
+    .sort(compareNotes)
+  for (const { file } of files) {
+    const open = notes.get(file)!.filter(isOpen)
     more ||= open.length > room
-    const tasks = open.slice(0, room)
-    room -= tasks.length
-    if (tasks.length > 0) listed.push({ file, path: join(root, file), version: versionOf(texts.get(file)!), ...(followed && { followed }), tasks })
+    const chosen = new Set(open.slice(0, room))
+    room -= chosen.size
+    const tasks = notes.get(file)!.filter(task => chosen.has(task) || (chosen.size > 0 && isBigTask(file) && !isOpen(task)))
+    if (tasks.length > 0) listed.push({ file, path: join(root, file), version: versionOf(texts.get(file)!), ...(!settings.everywhere && { chosen: true as const }), ...bigTaskOf(file, read), ...changedOf(file, read), tasks })
   }
-  const notTicked = links.filter(link => link.notTicked)
+  const notTicked = links.filter(link => link.notTicked && chatOf(workspaceRoot, link.sessionId))
     .map(({ id, sessionId, boxes }) => ({ linkId: id, sessionId, texts: boxes.map(box => box.text) }))
   return { notes: listed, more, ...(partial && { partial }), missingFolders, notTicked, ticked: tickedIn(root, workspaceRoot, read, files) }
 }
 
 const link = (root: string, workspaceRoot: string, explorer: Explorer, sessionId: string, refs: BoxRef[]): Promise<null> =>
-  changeLinks(workspaceRoot, async saved => {
-    const links = alive(workspaceRoot, saved)
+  changeLinks(workspaceRoot, async links => {
     const read = await readTaskNotes(explorer, root, readSettings(workspaceRoot))
-    markOwners(read, links)
+    markOwners(workspaceRoot, read, links)
+    const taken = new Set<NoteTask>()
     for (const ref of refs) {
       const boxes = findIn(ref, read)
       if (boxes.length === 0) throw new Error(`Not found in the notes, or there more than once: ${ref.text}`)
       if (boxes.some(box => box.sessionId)) throw new Error(`Already has a session: ${ref.text}`)
+      boxes.forEach(box => taken.add(box))
     }
-    return { links: [...links, { id: randomUUID(), sessionId, boxes: refs }], result: null }
+    // Chats that are over give up these boxes
+    const others = links.flatMap(known => keepBoxes(known, ref => !findIn(ref, read).some(box => taken.has(box)), read) ?? [])
+    const finished = others.filter(known => known.ticked || !chatOf(workspaceRoot, known.sessionId))
+    const oldest = new Set(finished.slice(0, Math.max(0, finished.length - MAX_FINISHED)))
+    const chat = chatOf(workspaceRoot, sessionId)
+    return { links: [...others.filter(known => !oldest.has(known)), { id: randomUUID(), sessionId, boxes: refs, name: chat?.name, status: chat?.status }], result: null }
+  })
+
+/** Frees `box` and those below it. The chat keeps its other boxes. */
+const unlink = (root: string, workspaceRoot: string, explorer: Explorer, { sessionId, box }: NoteTasksOperations['noteTasksUnlink']['request']): Promise<null> =>
+  changeLinks(workspaceRoot, async links => {
+    if (!box) return { links: links.filter(link => link.sessionId !== sessionId), result: null }
+    const read = await readTaskNotes(explorer, root, readSettings(workspaceRoot))
+    const freed = new Set(allBoxes(findIn(box, read)))
+    const isFreed = (ref: BoxRef) => sameBox(ref, box) || findIn(ref, read).some(found => freed.has(found))
+    return { links: links.flatMap(link => link.sessionId === sessionId ? keepBoxes(link, ref => !isFreed(ref), read) ?? [] : link), result: null }
   })
 
 async function suggest(root: string, workspaceRoot: string, request: { file: string; message: string }, complete: Complete): Promise<PlaceSuggestion> {
@@ -180,35 +226,62 @@ async function suggest(root: string, workspaceRoot: string, request: { file: str
   return suggestPlace(root, projects, request, await walk(root), isAutoWorkingDirectoryOn(loadWorkspaceConfig(workspaceRoot)) ? route : null)
 }
 
+/** Nearly no session is one: nothing else is read or written for the others. */
+const isLinked = (workspaceRoot: string, sessionId: string) =>
+  readLinks(workspaceRoot).some(link => link.sessionId === sessionId) && readSettings(workspaceRoot).enabled
+
 /** Tick the boxes a session was started from. Never throws: `warn` hears what went wrong. */
-export async function sessionDone(workspaceRoot: string, sessionId: string, warn: (message: string, error: unknown) => void): Promise<void> {
+export async function sessionDone(workspaceRoot: string, sessionId: string, warn: Warn): Promise<void> {
   try {
-    // Nearly every session: nothing else is read or written for it
-    if (!readLinks(workspaceRoot).some(link => link.sessionId === sessionId)) return
-    if (!readSettings(workspaceRoot).enabled) return
+    if (!isLinked(workspaceRoot, sessionId)) return
     await changeLinks(workspaceRoot, async links => {
-      const kept: NoteTaskLink[] = []
-      for (const link of links) {
-        const missing = link.sessionId === sessionId ? await tickLinked(workspaceRoot, link.boxes, warn) : null
-        if (!missing) kept.push(link)
-        else if (missing.length > 0) kept.push({ ...link, boxes: missing, notTicked: true })
-      }
-      return { links: kept, result: null }
+      const isWaiting = links.some(link => link.sessionId === sessionId && !link.ticked)
+      return { links: isWaiting ? await tickSession(workspaceRoot, links, sessionId, warn) : links, result: null }
     })
   } catch (error) {
     warn(`[note-tasks] Could not tick the boxes of session ${sessionId}:`, error)
   }
 }
 
-/** Gives back the boxes that could not be ticked. */
-async function tickLinked(workspaceRoot: string, boxes: BoxRef[], warn: (message: string, error: unknown) => void): Promise<BoxRef[]> {
-  const root = workspaceFolder(workspaceRoot)
-  if (!root) return boxes
+/**
+ * Its card was put in another column by hand. In Done the status says so too, for a session with boxes, and out of
+ * Done it no longer does. A status that was set along with the column stays, also when it is the one it had: then the
+ * board says `keepStatus`. Never throws.
+ */
+export async function cardMoved(workspaceRoot: string, sessionId: string, before: Chat, now: Chat, keepStatus: boolean, setStatus: SetStatus, warn: Warn): Promise<void> {
   try {
-    const explorer = new Explorer(root.path, workspaceRoot, trashFromShell)
-    return (await tickBoxes(explorer, root.path, readSettings(workspaceRoot), boxes)).missing
+    if (!isLinked(workspaceRoot, sessionId)) return
+    const next = !keepStatus && now.status === before.status ? statusWhenMoved(workspaceRoot, before, now.column) : null
+    if (next) await setStatus(sessionId, next)
+    if (now.column === 'done') await sessionDone(workspaceRoot, sessionId, warn)
   } catch (error) {
-    warn('[note-tasks] Could not write to a note:', error)
-    return boxes
+    warn(`[note-tasks] Could not change the status of session ${sessionId}:`, error)
   }
+}
+
+/** Its agent stopped, for whatever reason: now it is up to the user. `status`: what the session has. Never throws. */
+export async function sessionStopped(workspaceRoot: string, sessionId: string, status: string | undefined, setStatus: SetStatus, warn: Warn): Promise<void> {
+  try {
+    if (!isLinked(workspaceRoot, sessionId)) return
+    const next = statusWhenStopped(workspaceRoot, status)
+    if (next) await setStatus(sessionId, next)
+  } catch (error) {
+    warn(`[note-tasks] Could not change the status of session ${sessionId}:`, error)
+  }
+}
+
+async function tickSession(workspaceRoot: string, links: NoteTaskLink[], sessionId: string, warn: Warn): Promise<NoteTaskLink[]> {
+  const root = workspaceFolder(workspaceRoot)?.path
+  const explorer = root && new Explorer(root, workspaceRoot, trashFromShell)
+  const settings = readSettings(workspaceRoot)
+  const tick = async (boxes: BoxRef[]) => {
+    if (!explorer) return boxes
+    try {
+      return (await tickBoxes(explorer, root, settings, boxes)).missing
+    } catch (error) {
+      warn('[note-tasks] Could not write to a note:', error)
+      return boxes
+    }
+  }
+  return tickPending(chatOf(workspaceRoot, sessionId), links, sessionId, tick, () => readTaskNotes(explorer as Explorer, root!, settings))
 }

@@ -149,6 +149,14 @@ export function boxesIn(file: string, text: string): NoteTask[] {
   return top
 }
 
+/** What the note calls itself: in its properties, else its first heading. */
+export function titleOf(text: string): string | null {
+  const [, properties = ''] = /^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text) ?? []
+  const [, named = ''] = /^title:[ \t]*(.*?)[ \t]*\r?$/m.exec(properties) ?? []
+  const [, heading = ''] = /^\uFEFF?#[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*\r?$/m.exec(text.slice(properties.length)) ?? []
+  return named.replace(/^(["'])(.*)\1$/, '$2') || plainTitle(splitComments(heading).text) || null
+}
+
 export function* allBoxes(tasks: NoteTask[]): Generator<NoteTask> {
   for (const task of tasks) {
     yield task
@@ -157,21 +165,42 @@ export function* allBoxes(tasks: NoteTask[]): Generator<NoteTask> {
 }
 
 /** The same words in the note of another day are that day's task, but a week's note takes over from its days. */
-function mayHaveMoved(from: string, to: string): boolean {
+const mayHaveMoved = (from: string, to: string): boolean => !noteDateOf(from) || !noteDateOf(to) || takesOver(from, to)
+
+/** Whether `to` is about the day or week of `from`, or the week that day is in. */
+export function takesOver(from: string, to: string): boolean {
   const [a, b] = [noteDateOf(from), noteDateOf(to)]
-  if (!a || !b) return true
+  if (!a || !b) return false
   const [first, last] = 'day' in a ? [a.day, a.day] : [a.from, a.to]
   return 'day' in b ? first === b.day && last === b.day : b.from <= first && last <= b.to
 }
 
+interface Index { byWords: Map<string, NoteTask[]>; byKey: Map<string, NoteTask[]> }
+
+/** For each reading of the notes: many boxes are looked for in the same ones */
+const indexes = new WeakMap<Map<string, NoteTask[]>, Index>()
+const wordsOf = ({ text, parents }: BoxRef) => [text, ...parents].join('\n')
+
+function indexOf(notes: Map<string, NoteTask[]>): Index {
+  const known = indexes.get(notes)
+  if (known) return known
+  const boxes = [...notes.values()].flatMap(tasks => [...allBoxes(tasks)])
+  const index = {
+    byWords: Map.groupBy(boxes, box => wordsOf(box.ref)),
+    byKey: Map.groupBy(boxes.filter(box => box.ref.key), box => box.ref.key!),
+  }
+  indexes.set(notes, index)
+  return index
+}
+
 /** Where the box is now; one in each note when its mark was copied along. Empty when that is not certain. */
 export function findBoxes(ref: BoxRef, notes: Map<string, NoteTask[]>): NoteTask[] {
-  const boxes = [...notes.values()].flatMap(tasks => [...allBoxes(tasks)])
+  const { byWords, byKey } = indexOf(notes)
   // A block id is only good within its note
-  const marked = ref.key ? boxes.filter(box => box.ref.key === ref.key
-    && (box.ref.file === ref.file || (!ref.key!.startsWith('^') && mayHaveMoved(ref.file, box.ref.file)))) : []
+  const marked = ref.key ? (byKey.get(ref.key) ?? []).filter(box =>
+    box.ref.file === ref.file || (!ref.key!.startsWith('^') && mayHaveMoved(ref.file, box.ref.file))) : []
   if (marked.length > 0 && new Set(marked.map(box => box.ref.file)).size === marked.length) return marked
-  const same = boxes.filter(box => box.ref.text === ref.text && box.ref.parents.join('\n') === ref.parents.join('\n'))
+  const same = byWords.get(wordsOf(ref)) ?? []
   const here = same.filter(box => box.ref.file === ref.file)
   const likely = here.length > 0 ? here : same.filter(box => mayHaveMoved(ref.file, box.ref.file))
   return likely.length === 1 ? likely : []

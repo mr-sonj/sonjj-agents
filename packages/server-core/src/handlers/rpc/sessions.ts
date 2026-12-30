@@ -395,7 +395,7 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
       case 'restoreProjectIds':
         return sessionManager.restoreSessionProjects(sessionId, projectRestoreStates(command.sessions))
       case 'setKanbanColumn':
-        return sessionManager.setKanbanColumn(sessionId, command.column)
+        return sessionManager.setKanbanColumn(sessionId, command.column, command.keepStatus)
       case 'showInFinder': {
         const sessionPath = sessionManager.getSessionPath(sessionId)
         if (sessionPath) {

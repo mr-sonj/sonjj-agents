@@ -1,6 +1,6 @@
 /** What of a task goes into the chat, and which boxes the chat is then for. */
 
-import type { BoxRef, NoteTask } from '@craft-agent/shared/sonjj/note-tasks/types'
+import type { BoxRef, NoteTask, NoteTaskList } from '@craft-agent/shared/sonjj/note-tasks/types'
 
 /** The tasks under one heading, or all of a note, to be done together */
 export interface TaskGroup {
@@ -10,6 +10,8 @@ export interface TaskGroup {
   /** Those above it */
   headings: string[]
   children: NoteTask[]
+  /** One after the other, rather than all at once */
+  inSteps?: true
 }
 
 /** What a session can be started from */
@@ -24,14 +26,29 @@ export interface Chosen {
 
 export const fileOf = (job: Job) => 'ref' in job ? job.ref.file : job.file
 
+/** Itself, or something below it */
+export const isOpen = (task: NoteTask): boolean => !task.done || task.children.some(isOpen)
+
 export const canChoose = (box: NoteTask) => !box.done && !box.sessionId
+
+/** Also those that are over: one that is opened again takes its boxes back. */
+export const chatsIn = (tasks: NoteTask[]): string[] => tasks.flatMap(({ sessionId, lastChat, children }) => {
+  const id = sessionId ?? lastChat?.sessionId
+  return [...(id ? [id] : []), ...chatsIn(children)]
+})
+
+/** Of open tasks, and of those listed as done. */
+export const chatsOf = ({ notes, ticked = [] }: NoteTaskList): string[] => [...notes.flatMap(note => chatsIn(note.tasks)), ...ticked.flatMap(({ sessionId, lastChat }) => sessionId ?? lastChat?.sessionId ?? [])]
 
 /** The boxes below that can be chosen. Under one that belongs to another session, none can. */
 export function choices(job: Job): NoteTask[] {
   return job.children.flatMap(box => box.sessionId ? [] : [...(canChoose(box) ? [box] : []), ...choices(box)])
 }
 
-export const defaultChoice = (job: Job): Chosen => ({ boxes: new Set(choices(job)), details: !!job.details })
+export function defaultChoice(job: Job): Chosen {
+  const next = 'inSteps' in job && job.children.find(box => choices({ ...job, children: [box] }).length > 0)
+  return { boxes: new Set(choices(next ? { ...job, children: [next] } : job)), details: !!job.details }
+}
 
 /** The task first. */
 export const chosenRefs = (job: Job, { boxes }: Chosen): BoxRef[] =>

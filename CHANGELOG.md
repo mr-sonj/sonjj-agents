@@ -5,6 +5,19 @@ the app shows these sections in What's New. Patch versions hold fixes and smalle
 large new feature, major versions a change you have to act on. Versions up to 0.16.5-mod.3 were numbered
 differently. Each feature is described in [FEATURES.md](FEATURES.md).
 
+## 1.7.2
+
+- **The checklist and its chats stay in step.** Tick the boxes of a chat, in the Checklist tab or in any editor, and the chat
+  is done; open a box again and the same chat goes back to Todo. When the agent stops, the chat moves to Needs Review, for
+  you to decide. Next to each item you see how far its chat is, also while it is working and under *Done*. When a chat is
+  cancelled or deleted, or you unlink an item from it with a right-click, you can start another one for that item. For a workspace on a server, update the server too.
+- **A plan is one item in the checklist.** A note with a day and a name, such as `2026-12-21-new-shop.md`, no longer
+  fills the list with its boxes: it is one line with its title, how many steps are done, and the next one. Start a chat for a step, or
+  open it to see all of them. When the list looks in all folders, it moves to *Older* two weeks after the last change.
+- **Simpler choice of notes for the checklist**: all folders, or the folders you choose. In chosen folders every open box counts,
+  however old its note. With more than one, there is a tab for each folder with its own items, *Done* and *Hidden*, and *All* shows everything together, newest first, with the folder next to it. Following single notes is gone; if you
+  did, choose their folder under *Where to look* in the workspace settings.
+
 ## 1.7.1
 
 - **Web pages and mockups open in the built-in browser**, with their scripts, styles and pictures, also when the workspace is on a

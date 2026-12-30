@@ -35,6 +35,7 @@
     "./projects": "./src/projects/index.ts",
     "./projects/types": "./src/projects/types.ts",
     "./sonjj/files/types": "./src/sonjj/files/types.ts",
+    "./sonjj/note-tasks/folders": "./src/sonjj/note-tasks/folders.ts",
     "./sonjj/note-tasks/note-date": "./src/sonjj/note-tasks/note-date.ts",
     "./sonjj/note-tasks/types": "./src/sonjj/note-tasks/types.ts",
     "./sonjj/open-in-browser/types": "./src/sonjj/open-in-browser/types.ts",

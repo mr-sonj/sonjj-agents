@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { noteDateOf } from '@craft-agent/shared/sonjj/note-tasks/note-date'
+import { isBigTask, noteDateOf } from '@craft-agent/shared/sonjj/note-tasks/note-date'
 import type { FileContent, WriteResult } from '@craft-agent/shared/sonjj/files/types'
 import type { BoxRef, NoteTask, NoteTasksSettings } from '@craft-agent/shared/sonjj/note-tasks/types'
 import { noteTexts } from '../files/notes'
@@ -19,7 +19,7 @@ export interface TaskNotes {
   /** By the note's place in the root, as `/folder/note.md` */
   notes: Map<string, NoteTask[]>
   texts: Map<string, string>
-  /** When those without a date in their name were changed */
+  /** When those were changed that are not of a day or a week */
   changed: Map<string, number>
   partial: boolean
   missingFolders: string[]
@@ -68,7 +68,7 @@ export async function readTaskNotes(explorer: Explorer, root: string, settings: 
     if (tasks.length === 0) continue
     read.notes.set(note, tasks)
     read.texts.set(note, text)
-    if (!noteDateOf(note)) read.changed.set(note, await stat(join(root, note)).then(stats => stats.mtimeMs, () => 0))
+    if (!noteDateOf(note) || isBigTask(note)) read.changed.set(note, await stat(join(root, note)).then(stats => stats.mtimeMs, () => 0))
   }
   read.isKnown = file => seen.has(file)
     || (!read.partial && !files.has(file) && walkedFolders.some(folder => isWithin(join(root, file), folder)))

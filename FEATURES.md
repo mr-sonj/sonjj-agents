@@ -140,17 +140,24 @@ Turned on under **Workspace Settings → Checklist from Notes** (off by default)
 boxes (`- [ ]`, or `- [/]` in progress) in the notes of the workspace's working directory: all of them, or those in chosen folders. A
 working directory that holds the home folder needs chosen folders.
 
-Notes with a day (`2026-12-28`) or week (`2026-W52`) in their name come first, those of the last 14 days open, then the
-notes and folders the user follows. Check boxes in other notes are often steps of a guide: those notes are folded up, not
-counted, and grouped by heading, and each heading can start one session for all its boxes. Boxes below a
+Notes with a day (`2026-12-28`) or week (`2026-W52`) in their name come first, those of the last 14 days open, then those
+without a date. In chosen folders all of these count, however old, and with
+more than one there is a tab for each folder, with its own open, done and hidden items, and one with all of them together, newest first and labelled with their folder. Everywhere else check boxes in notes without a date are often steps of a guide:
+those notes are folded up, not counted, and grouped by heading, and each heading can start one session for all its boxes. Boxes below a
 task show as its progress (`1/4`). *Done* lists the ticked boxes of these notes, to open them again. Tasks can be hidden and notes skipped, which is kept beside the notes.
+
+A note with a day and a name, such as `2026-12-21-new-shop.md`, is one big task: one line with its title, its progress and the
+next step, for as long as the note is worked on. A weekday after the day, as in `2026-12-28 Monday.md`, is no name. Each step can have a session of its own.
 
 Looking at tasks creates nothing. A click on one opens a card: which boxes below it and which text go into the chat,
 the message itself, which says what note and headings the task is from, and the project and folder to work in, suggested
 from where the note is and what the task links to. The session starts as Todo with the message filled in and not sent.
 
 When the session's status becomes Done, or its card is dragged to Done, the boxes that went into the chat are ticked
-in the note. A box is found by its text, so the note can change meanwhile; one that is gone or not unique is left
+in the note. It works the other way round too: once all its boxes are ticked, in the tab or in any editor, the session is
+Done, and opening a box again puts it back to Todo. When the agent stops, the session goes to Needs Review. The tab shows
+next to each task how far its session is. After a session is cancelled or deleted, or an item is unlinked from it (right-click), another one can be started.
+A box is found by its text, so the note can change meanwhile; one that is gone or not unique is left
 alone and shown in the tab. Nothing but the tick is written to a note. The settings and which session belongs to
 which box are kept in the workspace's `note-tasks` folder.
 

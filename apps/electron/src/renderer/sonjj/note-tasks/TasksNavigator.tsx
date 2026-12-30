@@ -5,8 +5,7 @@ import { useAtomValue } from 'jotai'
 import { RefreshCw, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { lastDay } from '@craft-agent/shared/sonjj/note-tasks/note-date'
-import type { BoxRef, NoteTaskList, TaskNote } from '@craft-agent/shared/sonjj/note-tasks/types'
+import type { BoxRef, NoteTaskList } from '@craft-agent/shared/sonjj/note-tasks/types'
 import { PanelHeader } from '@/components/app-shell/PanelHeader'
 import { HeaderIconButton } from '@/components/ui/HeaderIconButton'
 import { useAppShellContext } from '@/context/AppShellContext'
@@ -16,11 +15,12 @@ import { listTabAtom } from '../files/list-tab'
 import { localNow } from '../files/local-now'
 import { saveAllFiles, type FilesStore } from '../files/store'
 import { errorText, useFilesStore, useOpenFile } from '../files/use-files'
-import { arrange, countToDo, groupTicked, recentlyTicked } from './arrange'
+import { arrange, byFolder, byTime, countToDo, folderNameOf, recentlyTicked } from './arrange'
 import { CreateSession } from './CreateSession'
+import { AllLists, FolderList, FolderTabs, useFolder } from './Lists'
 import type { Job } from './message'
 import { useNoteTasks, useReadNoteTasks } from './store'
-import { type Actions, Note, Section, Ticked, type TickedActions, TickedNote } from './TaskList'
+import type { Actions, TickedActions } from './TaskList'
 
 /** Takes the place of everything after it in the list column while tasks are shown. */
 export function TasksNavigator({ compensateForStoplight }: { compensateForStoplight: boolean }) {
@@ -83,29 +83,30 @@ function Tasks({ store, workspaceId, compensateForStoplight }: { store: FilesSto
       const undo = () => void attempt(() => store.api('noteTasksSaveSettings', settings))
       toast.success(t('sonjjNoteTasks.skipped', { name: note.file.slice(1) }), { action: { label: t('sonjjFiles.undo'), onClick: undo } })
     }),
-    follow: note => {
-      const path = note.file.slice(1)
-      // A note of a day is there by itself, and one in a folder that is followed comes with it
-      if (!settings || (note.followed ? !settings.follow.includes(path) : lastDay(note.file))) return null
-      const follow = note.followed ? settings.follow.filter(other => other !== path) : [...settings.follow, path]
-      return () => void attempt(() => store.api('noteTasksSaveSettings', { ...settings, follow }))
-    },
     openSession: navigateToSession,
+    unlink: (sessionId, task) => void attempt(() => store.api('noteTasksUnlink', { sessionId, box: task.ref })),
   }
   const dismiss = (linkId: string) => void attempt(() => filesApi(workspaceId)('noteTasksDismiss', { linkId }))
 
   const today = localNow().slice(0, 10)
   const seen = React.useMemo(() => arrange(list?.notes ?? [], today), [list, today])
-  const count = countToDo(seen.recent)
   const ticked = React.useMemo(() => recentlyTicked(list?.ticked ?? [], today), [list, today])
-  const done = React.useMemo(() => groupTicked(ticked), [ticked])
+  // A single folder needs no name
+  const chosen = settings && !settings.everywhere && settings.folders.length > 1 ? settings.folders : null
+  const folders = React.useMemo(() => chosen ? byFolder({ ...seen, ticked }, chosen) : [], [seen, ticked, chosen])
+  const all = React.useMemo(() => {
+    if (!chosen) return { seen, ticked }
+    const { ticked: inOrder, ...notes } = byTime({ ...seen, ticked })
+    return { seen: { ...seen, ...notes }, ticked: inOrder, nameOf: folderNameOf(chosen) }
+  }, [seen, ticked, chosen])
+  const [shown, show] = useFolder(workspaceId, folders)
+  const count = countToDo((shown ?? seen).recent)
   const tickedActions: TickedActions = {
     untick: ({ box, line, version, title }) => untick({ box, line, version }, title),
     openNote: ({ path, line }) => void openFile(path, { line, column: 0, length: 0 }),
+    openSession: navigateToSession,
   }
-  const notes = (of: TaskNote[], isHidden = false) => of.map(note => (
-    <Note key={note.file} note={note} today={today} isHidden={isHidden} place={workspaceId} actions={actions} />
-  ))
+  const listProps = { today, workspaceId, actions, tickedActions }
   return (
     <>
       <PanelHeader
@@ -113,21 +114,12 @@ function Tasks({ store, workspaceId, compensateForStoplight }: { store: FilesSto
         compensateForStoplight={compensateForStoplight}
         actions={<HeaderIconButton icon={<RefreshCw className="h-3.5 w-3.5" />} tooltip={t('common.refresh')} onClick={() => void store.refresh()} />}
       />
+      {list && chosen && <FolderTabs folders={folders} shown={shown} onShow={show} />}
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 pb-4">
         {error && <p className="px-2 py-1 text-label text-destructive">{error}</p>}
         {list && <NotTicked list={list} onOpen={navigateToSession} onDismiss={dismiss} />}
-        {notes(seen.recent)}
-        {seen.recent.length === 0 && seen.others.length > 0 && <p className="px-2 py-1 text-label text-tertiary">{t('sonjjNoteTasks.followHint')}</p>}
-        <Section title={t('sonjjNoteTasks.ticked')} count={ticked.length} place={`${workspaceId}:ticked`}>
-          {[
-            ...done.latest.map(task => <Ticked key={`${task.box.file}:${task.line}`} task={task} today={today} actions={tickedActions} />),
-            ...done.notes.map(note => <TickedNote key={note.file} {...note} today={today} place={`${workspaceId}:ticked`} actions={tickedActions} />),
-          ]}
-        </Section>
-        <Section title={t('sonjjNoteTasks.others')} place={`${workspaceId}:others`}>{notes(seen.others)}</Section>
-        <Section title={t('sonjjNoteTasks.older')} count={countToDo(seen.older)} place={`${workspaceId}:older`}>{notes(seen.older)}</Section>
-        <Section title={t('sonjjNoteTasks.hidden')} count={seen.hidden.reduce((sum, note) => sum + note.tasks.length, 0)} place={`${workspaceId}:hidden`}>{notes(seen.hidden, true)}</Section>
-        {list && list.notes.length === 0 && <p className="px-2 py-1 text-label text-tertiary">{t('sonjjNoteTasks.empty')}</p>}
+        {list && (shown ? <FolderList shown={shown} {...listProps} /> : <AllLists {...all} {...listProps} />)}
+        {list && !shown && list.notes.length === 0 && <p className="px-2 py-1 text-label text-tertiary">{t('sonjjNoteTasks.empty')}</p>}
         {list && (
           <div className="flex flex-col gap-1 px-2 pt-2 text-label-sm text-tertiary">
             {list.more && <p>{t('sonjjNoteTasks.more')}</p>}

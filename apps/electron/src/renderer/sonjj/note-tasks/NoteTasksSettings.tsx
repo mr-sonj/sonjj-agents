@@ -17,7 +17,7 @@ export function NoteTasksSettings({ workspaceId }: { workspaceId: string }) {
   /** `null`: no working directory. Undefined: not known yet, or a server that knows nothing of tasks */
   const [settings, setSettings] = React.useState<Settings | null>()
   const [failed, setFailed] = React.useState<string | null>(null)
-  const latest = React.useRef<Settings>({ enabled: false, everywhere: true, folders: [], skip: [], follow: [] })
+  const latest = React.useRef<Settings>({ enabled: false, everywhere: true, folders: [], skip: [] })
   const read = useReadNoteTasks(workspaceId)
 
   React.useEffect(() => {
@@ -70,6 +70,7 @@ export function NoteTasksSettings({ workspaceId }: { workspaceId: string }) {
           {settings?.enabled && (
             <SettingsRow
               label={t('sonjjNoteTasks.where')}
+              description={t(settings.everywhere ? 'sonjjNoteTasks.everywhereDesc' : 'sonjjNoteTasks.chosenDesc')}
               action={
                 <SettingsSegmentedControl
                   aria-label={t('sonjjNoteTasks.where')}
@@ -85,11 +86,6 @@ export function NoteTasksSettings({ workspaceId }: { workspaceId: string }) {
           <ExtraSkillFolders dirs={settings.folders} placeholder="notes/daily" addLabel={t('sonjjNoteTasks.addFolder')} onSave={async folders => (await save({ folders }))?.folders ?? null} />
         )}
       </SettingsSection>
-      {settings?.enabled && (
-        <SettingsSection title={t('sonjjNoteTasks.follow')} description={t('sonjjNoteTasks.followDesc')}>
-          <ExtraSkillFolders dirs={settings.follow} placeholder="projects/TODO.md" addLabel={t('sonjjNoteTasks.addSkip')} onSave={async follow => (await save({ follow }))?.follow ?? null} />
-        </SettingsSection>
-      )}
       {settings?.enabled && (
         <SettingsSection title={t('sonjjNoteTasks.skip')} description={t('sonjjNoteTasks.skipDesc')}>
           <ExtraSkillFolders dirs={settings.skip} placeholder="notes/daily/TEMPLATE.md" addLabel={t('sonjjNoteTasks.addSkip')} onSave={async skip => (await save({ skip }))?.skip ?? null} />
