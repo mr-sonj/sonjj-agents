@@ -1,7 +1,7 @@
-/** Today's note, and notes to start others from. Set up as in Obsidian, when the folder is one of its vaults. */
+/** Notes to start others from. Set up as in Obsidian, when the folder is one of its vaults. */
 
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
-import { dirname, join, posix } from 'node:path'
+import { readFile } from 'node:fs/promises'
+import { join, posix } from 'node:path'
 import type { FileEntry } from '@craft-agent/shared/sonjj/files/types'
 import { isNote } from './notes'
 import { walk } from './walk'
@@ -87,23 +87,4 @@ export async function listTemplates(root: string, shown?: string[]): Promise<Fil
     .filter(path => isNote(path) && path.toLowerCase().startsWith(folder))
     .map((path): FileEntry => ({ name: posix.basename(path).replace(/\.\w+$/, ''), path: join(root, path), kind: 'file' }))
     .sort((a, b) => a.name.localeCompare(b.name))
-}
-
-/** The path of today's note, which is made when it is not there. `allowed` throws for a path the app may not use. */
-export async function dailyNote(root: string, now: Now, allowed: (path: string) => Promise<string>): Promise<string> {
-  const { folder, format, template } = await settings(root, 'daily-notes.json')
-  const path = await allowed(join(root, setting(folder), `${formatDate(setting(format) || 'YYYY-MM-DD', now)}.md`))
-  if (await stat(path).catch(() => null)) return path
-  let text = ''
-  const from = setting(template)
-  if (from) {
-    const source = await allowed(join(root, /\.md$/i.test(from) ? from : `${from}.md`))
-    text = await fillTemplate(root, await readFile(source, 'utf8'), posix.basename(path.replaceAll('\\', '/'), '.md'), now)
-  }
-  await mkdir(dirname(path), { recursive: true })
-  await writeFile(path, text, { flag: 'wx' }).catch(error => {
-    // Made meanwhile
-    if (error.code !== 'EEXIST') throw error
-  })
-  return path
 }

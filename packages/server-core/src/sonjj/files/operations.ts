@@ -21,7 +21,7 @@ import { replaceFile, TEMPORARY } from './replace-file'
 import { belowRoot, comparable, resolveLink, resolvePath } from './resolve-link'
 import { searchFiles } from './search'
 import { searchText } from './search-text'
-import { dailyNote, fillTemplate, listTemplates, parseNow } from './templates'
+import { fillTemplate, listTemplates, parseNow } from './templates'
 import { linkChanges, type NoteChange } from './update-links'
 import { SKIPPED, walk, walkAll } from './walk'
 
@@ -94,7 +94,6 @@ export class Explorer {
       case 'search': return searchFiles(this.root, request.query, request.shown)
       case 'searchText': return this.searchText(request.query, request.shown)
       case 'attach': return this.attach(request.note, request.name, request.data, request.shown)
-      case 'dailyNote': return { path: await dailyNote(this.root, parseNow(request.now), path => this.allowed(path)) }
       case 'templates': return listTemplates(this.root, request.shown)
       case 'template': return this.template(request.path, request.title, request.now)
       case 'backlinks': return this.backlinks(request.path, request.shown)

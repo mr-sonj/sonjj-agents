@@ -121,7 +121,7 @@ are the server's.
 - **Web pages and mockups**: an `.html` file opens in the built-in browser and runs as on a web server, also when it is on a
   remote server. *Open in browser* does the same for SVG, pictures, PDFs, video and audio. Agents use it with
   `browser_tool navigate <path>`. Pages can read the files of their own folder tree, other web sites cannot; files that hold secrets are refused.
-- **Obsidian**: daily notes, templates, the graph and the folder for pictures follow the settings in `.obsidian`, when there are any.
+- **Obsidian**: templates, the graph and the folder for pictures follow the settings in `.obsidian`, when there are any.
 - **Git**: when the folder is in a repository, the tab shows how many files changed, they are colored in the tree, and a panel below it shows the
   differences, commits, pulls, pushes, resolves conflicts and brings back earlier versions of a file. It uses the Git and
   the sign-in of the computer the files are on.

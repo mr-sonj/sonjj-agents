@@ -693,9 +693,8 @@ describe('moving to another folder', () => {
   })
 })
 
-describe("today's note and templates", () => {
+describe('templates', () => {
   const now = '2027-01-02T15:04:05'
-  const daily = async () => (await run<{ path: string }>({ op: 'dailyNote', now })).path
 
   test('dates are written as Moment does', () => {
     const at = (format: string) => formatDate(format, parseNow(now))
@@ -713,29 +712,11 @@ describe("today's note and templates", () => {
     expect(() => parseNow('tomorrow')).toThrow('Not a time')
   })
 
-  test('the note is made once, and never emptied', async () => {
-    const path = await daily()
-    expect(path).toBe(join(root, '2027-01-02.md'))
-    writeFileSync(path, 'mine')
-    expect(await daily()).toBe(path)
-    expect(readFileSync(path, 'utf8')).toBe('mine')
-  })
-
-  test('where Obsidian has it, from its template', async () => {
-    put('.obsidian/daily-notes.json', JSON.stringify({ folder: 'days', format: 'YYYY/MM/DD', template: 'templates/day' }))
-    put('templates/day.md', '# {{title}} {{date:DD.MM.}} {{ time }} {{other}}')
-    const path = await daily()
-    expect(path).toBe(join(root, 'days/2027/01/02.md'))
-    expect(readFileSync(path, 'utf8')).toBe('# 02 02.01. 15:04 {{other}}')
-    put('.obsidian/daily-notes.json', JSON.stringify({ folder: '../../outside' }))
-    await expect(daily()).rejects.toThrow('Access denied')
-  })
-
   test('templates are listed and filled in', async () => {
-    put('Templates/b.md', '{{date}} {{title}}'); put('Templates/sub/a.md'); put('other.md')
+    put('Templates/b.md', '{{date:DD.MM.}} {{ time }} {{title}} {{other}}'); put('Templates/sub/a.md'); put('other.md')
     const found = await run<FileEntry[]>({ op: 'templates' })
     expect(found.map(({ name }) => name)).toEqual(['a', 'b'])
-    expect(await run<{ text: string }>({ op: 'template', path: found[1]!.path, title: 'Ý $&', now })).toEqual({ text: '2027-01-02 Ý $&' })
+    expect(await run<{ text: string }>({ op: 'template', path: found[1]!.path, title: 'Ý $&', now })).toEqual({ text: '02.01. 15:04 Ý $& {{other}}' })
     put('.obsidian/templates.json', JSON.stringify({ folder: '/sub/x/', dateFormat: 'D/M' })); put('sub/x/c.md', '{{date}}')
     expect((await run<FileEntry[]>({ op: 'templates' })).map(({ name }) => name)).toEqual(['c'])
     expect((await run<{ text: string }>({ op: 'template', path: join(root, 'sub/x/c.md'), title: '', now })).text).toBe('2/1')

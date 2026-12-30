@@ -92,8 +92,8 @@ preview.
   file with its lines (`L3-L7`).
 - Notes work as in Obsidian: `[[note]]`, `[[note#heading]]`, `![[note]]`, properties, callouts, tags, backlinks, an outline and folding.
   Tables, `==highlights==`, `$formulas$` and Mermaid blocks are drawn while typing. ⌘B, ⌘I and ⌘K make bold, italic and a link.
-- **Daily note and templates**: the calendar button opens today's note, or makes it; a button in a note inserts a template. The folders and
-  formats in `.obsidian` are used, else `YYYY-MM-DD.md` at the top of the tree and a folder `templates`.
+- **Templates**: a button in a note inserts one. The folder and formats in `.obsidian` are used, else a folder `templates`. The app has no
+  daily notes of its own: make them the way the user's folder does, by its `AGENTS.md`, skills or templates.
 - **Pictures** pasted or dropped into a note (up to 10 MB) are saved in the folder set in `.obsidian`, else in the nearest `assets`.
 - **Graph view** of the notes and their links: a button over the tree for all, a right-click on a folder for that folder, a button in the
   tab bar for the open note. It has filters, color groups, forces and a timelapse.

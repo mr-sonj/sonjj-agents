@@ -26,6 +26,8 @@ differently. Each feature is described in [FEATURES.md](FEATURES.md).
   its own, ending in `/api/oauth/callback`. A few services that refuse `localhost` can no longer be signed in to. For a workspace on a server, update the server too.
 - **The app uses its own name in more places**: MCP servers you connect see *sonjj-agents*, and the blue color theme is now called
   *Classic Blue*. If you use it, it stays selected.
+- **The button for today's note is gone from Files**, because not every folder keeps daily notes. Notes you made with it stay, and
+  templates can still be put into any note.
 
 ## 1.7.1
 

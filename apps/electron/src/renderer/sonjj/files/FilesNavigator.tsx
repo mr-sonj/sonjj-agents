@@ -2,7 +2,7 @@
 
 import * as React from 'react'
 import { useAtom } from 'jotai'
-import { CalendarDays, ChevronRight, Copy, Code, Eye, FilePlus, FolderOpen, FolderPlus, Globe, MessageSquarePlus, Pencil, Plus, RefreshCw, Trash2, Waypoints } from 'lucide-react'
+import { ChevronRight, Copy, Code, Eye, FilePlus, FolderOpen, FolderPlus, Globe, MessageSquarePlus, Pencil, Plus, RefreshCw, Trash2, Waypoints } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import type { FileEntry } from '@craft-agent/shared/sonjj/files/types'
@@ -27,7 +27,6 @@ import { dragSource, useDropFolder } from './dragging'
 import { filesShownAtom } from './list-tab'
 import { arrivesForFiles } from './show-files'
 import { FileSearch } from './FileSearch'
-import { localNow } from './local-now'
 import type { Place } from './open-file'
 import { folderOf, isIn, nameOf } from './paths'
 import { shownDots, toggleShownDot } from './shown-dots'
@@ -153,13 +152,6 @@ function Files({ store, workspaceId, isRemote, compensateForStoplight }: {
     if (unsaved) toast.error(t('sonjjFiles.unsavedTitle', { name: nameOf(unsaved.state.path) }))
   }
 
-  const openToday = async () => {
-    const { path } = await store.api('dailyNote', { now: localNow() })
-    // It may be new
-    void store.refresh()
-    await openFile(path)
-  }
-
   const addToChat = useAddToChat(store)
   const latest = React.useRef({ openFile, addToChat, move: startRename })
   latest.current = { openFile, addToChat, move: startRename }
@@ -222,7 +214,6 @@ function Files({ store, workspaceId, isRemote, compensateForStoplight }: {
                     </StyledDropdownMenuContent>
                   </DropdownMenu>
                 )}
-                <HeaderIconButton icon={<CalendarDays className="h-4 w-4" />} tooltip={t('sonjjFiles.today')} onClick={() => void attempt(openToday())} />
                 <HeaderIconButton icon={<Waypoints className="h-4 w-4" />} tooltip={t('sonjjFiles.graph')} onClick={() => store.showGraph({ folder: null, around: false })} />
                 <HeaderIconButton icon={<RefreshCw className="h-3.5 w-3.5" />} tooltip={t('common.refresh')} onClick={() => void store.refresh()} />
               </>

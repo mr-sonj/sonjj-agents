@@ -100,10 +100,8 @@ export interface FileOperations extends GitOperations, NoteTasksOperations, Open
   searchText: { request: { query: string } & Shown; result: TextSearchResult }
   /** Save a picture for a note, `data` as base64. `link`: what to write in `[[ ]]` for it */
   attach: { request: { note: string; name: string; data: string } & Shown; result: { path: string; link: string } }
-  /** Today's note, made when it is not there. `now`: the user's own time, as `2026-12-27T09:05:00+07:00` */
-  dailyNote: { request: { now: string }; result: { path: string } }
   templates: { request: Shown; result: FileEntry[] }
-  /** The text of a template, for a note with this title */
+  /** The text of a template, for a note with this title. `now`: the user's own time, as `2026-12-27T09:05:00+07:00` */
   template: { request: { path: string; title: string; now: string }; result: { text: string } }
   /** The notes with a link to this file */
   backlinks: { request: { path: string } & Shown; result: string[] }
