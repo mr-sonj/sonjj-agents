@@ -3,12 +3,13 @@
  * breaks a rule shows up here, not in the release build.
  */
 import { describe, expect, it } from 'bun:test'
-import { existsSync, readFileSync } from 'fs'
-import { join } from 'path'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
+import { dirname, join } from 'path'
 import { Glob } from 'bun'
 import { UPDATE_FEED_URL } from '../../apps/electron/src/main/update-feed'
 import { DATA_FOLDER } from '../../packages/shared/src/sonjj/data-folder'
-import { loadBrand, parseChangelog, planBranding, planSharingOff, renameText } from '../apply-branding'
+import { clearBuiltResources, loadBrand, parseChangelog, planBranding, planSharingOff, renameText } from '../apply-branding'
 
 const root = join(import.meta.dir, '../..')
 const brand = loadBrand(root)
@@ -106,6 +107,48 @@ describe('apply-branding', () => {
     expect(text('packages/pi-agent-server/src/tools/web-fetch.ts')).toContain('(compatible; SonjjAgent/1.0)')
     expect(text('packages/shared/src/utils/icon.ts')).toContain("'User-Agent': 'Sonjj-Agent/1.0'")
     expect(text('packages/server-core/src/services/pr-watch/github-client.ts')).toContain("USER_AGENT = 'sonjj-agents-pr-watch'")
+  })
+
+  it('introduces itself to MCP servers by its own name', () => {
+    expect(text('packages/shared/src/mcp/client.ts')).toContain("name: 'sonjj-agents',")
+    expect(text('packages/shared/src/mcp/validation.ts')).toContain("name: 'sonjj-agents-validator'")
+  })
+
+  it('leaves Craft out of themes, page feedback and MCP errors', () => {
+    expect(JSON.parse(text('apps/electron/resources/themes/craft.json')).name).toBe('Classic Blue')
+    for (const rel of [
+      'apps/electron/resources/themes/craft.json',
+      'apps/electron/resources/themes/default.json',
+      'apps/electron/src/shared/page-design.ts',
+      'apps/electron/resources/docs/pages.md',
+      'packages/shared/src/agent/errors.ts',
+      'packages/shared/src/agent/diagnostics.ts',
+    ]) expect(text(rel)).not.toMatch(/Craft (Page|MCP|Docs|app|blue)|"Craft"/)
+  })
+
+  it('shows the new theme names for copies already in the data folder', () => {
+    const line = text('packages/shared/src/config/storage.ts').split('\n').find(l => l.includes('Object.assign(theme'))!
+    const show = new Function('theme', 'id', `${line.replace(/ as Record<.*>>\)\[id\]/, ')[id]')}; return theme.name`)
+    expect(show({ name: 'Craft' }, 'craft')).toBe('Classic Blue')
+    expect(show({ name: 'Craft Agents' }, 'default')).toBe(brand.name)
+    expect(show({ name: 'Mine' }, 'craft')).toBe('Mine')
+    expect(show({ name: 'Craft of mine' }, 'custom')).toBe('Craft of mine')
+  })
+
+  it("clears Craft's artwork and notes left by an earlier build", () => {
+    const dir = mkdtempSync(join(tmpdir(), 'branding-'))
+    const built = (rel: string) => join(dir, 'apps/electron/dist/resources', rel)
+    try {
+      for (const rel of ['craft-logos/logo.png', 'release-notes/0.1.0.md', 'Assets.car', 'themes/default.json']) {
+        mkdirSync(dirname(built(rel)), { recursive: true })
+        writeFileSync(built(rel), '')
+      }
+      clearBuiltResources(dir)
+      for (const rel of ['craft-logos', 'release-notes', 'Assets.car']) expect(existsSync(built(rel))).toBe(false)
+      expect(existsSync(built('themes/default.json'))).toBe(true)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   it('keeps build scripts in step with the new artifact and bundle names', () => {

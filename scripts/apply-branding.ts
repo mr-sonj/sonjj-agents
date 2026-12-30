@@ -413,6 +413,14 @@ export function planBranding(
   const prWatchAgent = `USER_AGENT = '${brand.artifactPrefix.toLowerCase()}-pr-watch'`
   set(prWatch, rule(prWatch, get(prWatch), /USER_AGENT = 'craft-agents-pr-watch'/, prWatchAgent))
 
+  // The client name every connected MCP server sees. The OAuth client id 'craft-agent' (auth/oauth.ts)
+  // stays: it is only sent where a server does not let the app register, and one may know that id.
+  const mcpName = brand.artifactPrefix.toLowerCase()
+  const mcpClient = 'packages/shared/src/mcp/client.ts'
+  set(mcpClient, rule(mcpClient, get(mcpClient), /name: 'craft-agent',/, `name: '${mcpName}',`))
+  const mcpValidation = 'packages/shared/src/mcp/validation.ts'
+  set(mcpValidation, rule(mcpValidation, get(mcpValidation), /name: 'craft-agent-validator'/, `name: '${mcpName}-validator'`))
+
   const icon = 'packages/shared/src/utils/icon.ts'
   const iconAgent = `'User-Agent': '${brand.agentName.replaceAll(' ', '-')}/1.0'`
   set(icon, rule(icon, get(icon), /'User-Agent': 'Craft-Agent\/1\.0'/, iconAgent))
@@ -428,6 +436,34 @@ export function planBranding(
 
   const crafty = 'apps/electron/src/renderer/crafty/CraftyApp.tsx'
   set(crafty, rule(crafty, get(crafty), /"Open in Craft"/, `"Open in ${brand.name}"`))
+
+  for (const rel of ['packages/shared/src/agent/errors.ts', 'packages/shared/src/agent/diagnostics.ts']) {
+    set(rel, rule(rel, get(rel), /Cannot connect to the Craft MCP server/g, 'Cannot connect to the MCP server'))
+  }
+
+  // "Craft Page" is what the app calls its own pages in the feedback it sends to the agent
+  for (const rel of ['apps/electron/src/shared/page-design.ts', 'apps/electron/resources/docs/pages.md']) {
+    set(rel, rule(rel, get(rel), /Update the Craft Page "/, 'Update the page "'))
+  }
+
+  // Themes keep their file names: a chosen theme is saved by file name
+  const blueTheme = 'apps/electron/resources/themes/craft.json'
+  const blueDescription = 'Cool neutrals with a classic blue'
+  set(blueTheme, rule(blueTheme, get(blueTheme), /"name": "Craft"/, '"name": "Classic Blue"'))
+  set(blueTheme, rule(blueTheme, get(blueTheme), /"The Craft Docs palette with Craft blue"/, `"${blueDescription}"`))
+  const defaultTheme = 'apps/electron/resources/themes/default.json'
+  set(defaultTheme, rule(defaultTheme, get(defaultTheme), /Cool neutrals from the Craft app with/, 'Cool neutrals with'))
+  // The app never overwrites themes already in the data folder, so copies made earlier keep Craft's
+  // names: show the new ones, without touching the files (they may hold the user's own colors).
+  const storage = 'packages/shared/src/config/storage.ts'
+  const newNames = JSON.stringify({
+    craft: { name: 'Classic Blue', description: blueDescription },
+    default: { name: brand.name, description: JSON.parse(get(defaultTheme)).description },
+  })
+  set(storage, rule(storage, get(storage),
+    /(const path = join\(themesDir, file\);\n      try \{\n        const theme = readJsonFileSync<ThemeFile>\(path\);\n)(?!        if \(\/\^Craft)/,
+    `$1        if (/^Craft\\b/.test(theme.name ?? '')) Object.assign(theme, (${newNames} as Record<string, Partial<ThemeFile>>)[id]);\n`,
+    '(/^Craft\\b/.test(theme.name'))
 
   const callback = 'packages/shared/src/auth/callback-page.ts'
   set(callback, rule(callback, get(callback), /<title>Craft - /, `<title>${brand.name} - `))
@@ -485,6 +521,13 @@ export function applyPlan(root: string, plan: BrandingPlan): void {
   for (const rel of plan.deletes) rmSync(join(root, rel), { recursive: true, force: true })
 }
 
+/** The build copies resources over the last build's without clearing them: Craft's notes and artwork would stay. */
+export function clearBuiltResources(root: string): void {
+  for (const rel of [RELEASE_NOTES_DIR, ...DELETES]) {
+    rmSync(join(root, rel.replace('apps/electron/resources/', 'apps/electron/dist/resources/')), { recursive: true, force: true })
+  }
+}
+
 if (import.meta.main) {
   const root = join(import.meta.dir, '..')
   const dryRun = process.argv.includes('--dry-run')
@@ -501,8 +544,7 @@ if (import.meta.main) {
   for (const rel of plan.deletes) console.log(`  delete  ${rel}`)
   if (!dryRun) {
     applyPlan(root, plan)
-    // The build copies resources over the last build's without clearing them: Craft's notes would stay
-    if (!onlySharing) rmSync(join(root, 'apps/electron/dist/resources/release-notes'), { recursive: true, force: true })
+    if (!onlySharing) clearBuiltResources(root)
   }
   console.log(`${dryRun ? 'Would apply' : 'Applied'} ${onlySharing ? 'sharing-off edits' : `"${brand.name}" branding`}: ${plan.writes.size} files updated, ${plan.deletes.length} removed.`)
 }

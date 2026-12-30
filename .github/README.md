@@ -20,8 +20,7 @@ Sonjj Agents is an independent project. It is not affiliated with or endorsed by
 - **Self-hosted server on the LAN**: plain `ws://` connections, automatic reconnect after sleep,
   unlock or a network change.
 - **Its own name, icon and bundle id**, updates from this repository instead of Craft's servers, and no chats or pages
-  uploaded to them. Signing in to a source (Google, Slack, an MCP server...) still returns through Craft's
-  relay.
+  uploaded to them. Signing in to a source (Google, Microsoft, an MCP server...) returns straight to the app.
 
 [FEATURES.md](../FEATURES.md) describes the features and
 [CHANGELOG.md](../CHANGELOG.md) has notes on the releases. Sonjj Agents has its own version numbers.
