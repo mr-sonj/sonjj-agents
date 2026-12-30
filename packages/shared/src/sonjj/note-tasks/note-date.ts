@@ -35,8 +35,8 @@ const WEEKDAYS = new Set(LOCALES.flatMap(locale => (['long', 'short'] as const).
   return Array.from({ length: 7 }, (_, day) => plain(format.format(day * DAY)))
 })))
 
-/** Other ways to write them: `T2` and `Th 2` in Vietnamese, `Tues` */
-const isWeekday = (name: string) => WEEKDAYS.has(name) || /^(?:th? ?[2-7]|tues|weds|thur|thurs)$/.test(name)
+/** Other ways to write them: `T2`, `Th 2` and `Thứ 2` in Vietnamese (which of them Intl gives depends on its version), `Tues` */
+const isWeekday = (name: string) => WEEKDAYS.has(name) || /^(?:t(?:hu?)? ?[2-7]|tues|weds|thur|thurs)$/.test(name)
 
 /** `2026-12-21-new-shop.md` is about one big task, that was written down on this day. Its boxes are the steps. Not so for a week, or a day with its weekday. */
 export function isBigTask(file: string): boolean {
