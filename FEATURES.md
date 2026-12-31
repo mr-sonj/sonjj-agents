@@ -115,7 +115,7 @@ are the server's.
   moving a file or folder offers to update the links to it, and names the notes it could not change. That update cannot
   be undone with ⌘Z.
 - **Graph view**, with the settings of Obsidian's: filters, color groups, display and forces, tags, attachments and notes
-  that do not exist yet, and a timelapse. It shows every folder, or one that you pick with those below it. The local graph
+  that do not exist yet, and a timelapse. It shows every folder, or the one you right-click with those below it. The local graph
   follows the open note, up to five links away. Searches know `path:`, `file:`, `tag:`, `-`, `OR` and quotes; other words are
   looked for in names, not in the text.
 - **Web pages and mockups**: an `.html` file opens in the built-in browser and runs as on a web server, also when it is on a

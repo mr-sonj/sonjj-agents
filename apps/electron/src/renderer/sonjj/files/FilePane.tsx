@@ -117,7 +117,7 @@ const Pane = React.memo(function Pane({ store, isCompact }: { store: FilesStore;
   if (!isShown) return null
   const graphTitle = graph?.around && activeTab && isMarkdown(activeTab.state.path)
     ? t('sonjjFiles.graphOf', { name: nameOf(activeTab.state.path).replace(/\.md$/i, '') })
-    : t('sonjjFiles.graph')
+    : graph?.folder ? t('sonjjFiles.graphOf', { name: nameOf(graph.folder) }) : t('sonjjFiles.graph')
   return (
     <section
       ref={section}

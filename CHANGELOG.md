@@ -5,6 +5,12 @@ the app shows these sections in What's New. Patch versions hold fixes and smalle
 large new feature, major versions a change you have to act on. Versions up to 0.16.5-mod.3 were numbered
 differently. Each feature is described in [FEATURES.md](FEATURES.md).
 
+## 1.8.2
+
+- **The graph has one filter, as in Obsidian**: the search field in its settings, with `path:`, `file:` and `tag:`. The list of folders
+  at the top left is gone. A right-click on a folder still shows the graph of just its notes, now also when a search was left in
+  the settings, which could hide all of them.
+
 ## 1.8.1
 
 - **Shared folders keep more to themselves.** Besides `.env` files, passwords and keys such as `.ssh`, `.aws`, `.npmrc`, `*.pem` and

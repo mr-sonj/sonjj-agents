@@ -1,14 +1,12 @@
 /** What of the graph is shown, and the folders it is in. */
 
 import type { GraphNode, NoteGraph } from '@craft-agent/shared/sonjj/files/types'
-import { folderOf, isIn, nameOf } from '../paths'
+import { isIn, nameOf } from '../paths'
 import { matcherOf, type Searched } from './query'
 import type { GraphSettings, Group } from './settings'
 
 /** `links` are places in `nodes`, from the note with the link to what it leads to */
 export type Part = Pick<NoteGraph, 'nodes' | 'links'>
-
-export interface GraphFolder { path: string; depth: number; notes: number }
 
 export const keyOf = ({ kind, path }: GraphNode) => `${kind}:${path}`
 
@@ -63,6 +61,9 @@ const searched = (node: GraphNode, root: string, tags: Map<string, string[]>): S
 export function ofKinds(graph: Part, { tags, attachments, existingOnly }: Pick<GraphSettings, 'tags' | 'attachments' | 'existingOnly'>): Part {
   return pick(graph, ({ kind }) => kind === 'note' || (kind === 'tag' ? tags : kind === 'file' ? attachments : !existingOnly))
 }
+
+/** What to search for to find a folder. */
+export const searchOf = (root: string, folder: string) => `path:"${folder.slice(root.length + 1).replace(/\\/g, '/')}/"`
 
 /** The files in a folder and below it that a search finds, with the tags and missing notes they lead to. */
 export function found(graph: Part, root: string, tags: Map<string, string[]>, folder: string | null, search: string): Part {
@@ -120,32 +121,4 @@ export function byAge({ nodes, links }: Part): number[] {
     if (nodes[to]!.kind !== 'note') ages[to] = Math.min(ages[to]!, ages[from]!)
   }
   return nodes.map((_, i) => i).sort((a, b) => ages[a] === ages[b] ? a - b : ages[a]! - ages[b]!)
-}
-
-const names = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
-
-/** Every folder with notes in it or below it, as the tree lists them; not the root. */
-export function foldersOf({ root, nodes }: Pick<NoteGraph, 'root' | 'nodes'>): GraphFolder[] {
-  const counts = new Map<string, number>()
-  for (const { kind, path } of nodes) {
-    if (kind !== 'note') continue
-    for (let folder = folderOf(path); folder !== root && isIn(folder, root); folder = folderOf(folder)) counts.set(folder, (counts.get(folder) ?? 0) + 1)
-  }
-  return [...counts]
-    .map(([path, notes]) => ({ path, notes, parts: path.slice(root.length).split(/[\\/]/).filter(Boolean) }))
-    .sort((a, b) => {
-      const at = a.parts.findIndex((part, i) => part !== b.parts[i])
-      return at < 0 || b.parts[at] === undefined ? a.parts.length - b.parts.length : names.compare(a.parts[at]!, b.parts[at]!) || (a.path < b.path ? -1 : 1)
-    })
-    .map(({ path, notes, parts }) => ({ path, notes, depth: parts.length - 1 }))
-}
-
-/** The folders seen in a tree where only those in `expanded` are open. */
-export function unfolded(folders: GraphFolder[], expanded: ReadonlySet<string>): Array<GraphFolder & { hasFolders: boolean }> {
-  let closed = Infinity
-  return folders.flatMap((folder, i) => {
-    if (folder.depth > closed) return []
-    closed = expanded.has(folder.path) ? Infinity : folder.depth
-    return [{ ...folder, hasFolders: (folders[i + 1]?.depth ?? 0) > folder.depth }]
-  })
 }

@@ -4,7 +4,7 @@ import { FilesStore } from '../store'
 import { Layout } from './layout'
 import { layoutHost } from './layout-host'
 import { MovingLayout, type LayoutPort } from './moving-layout'
-import { around, byAge, colorsOf, foldersOf, found, ofKinds, isSameGraph, tagsOf, titleOf, unfolded, withoutOrphans, type Part } from './parts'
+import { around, byAge, colorsOf, found, ofKinds, isSameGraph, searchOf, tagsOf, titleOf, withoutOrphans, type Part } from './parts'
 import { nameFade, NameRoom } from './names'
 import { matcherOf } from './query'
 import { DEFAULTS, fromObsidian, readSettings } from './settings'
@@ -35,6 +35,12 @@ describe('what is shown', () => {
     expect(inside.links).toEqual([[0, 1], [0, 3], [1, 4]])
     expect(names(found(graph, '/r', tags, '/r/x', '-file:b'))).toEqual(['x/y/c.md', 'x/e.md', 'gone'])
     expect(names(withoutOrphans(inside))).not.toContain('x/e.md')
+  })
+
+  test('a folder is written as a search that finds the same', () => {
+    expect(searchOf('/r', '/r/x')).toBe('path:"x/"')
+    expect(searchOf('C:\\r', 'C:\\r\\my notes\\y')).toBe('path:"my notes/y/"')
+    expect(found(graph, '/r', tags, null, searchOf('/r', '/r/x'))).toEqual(found(graph, '/r', tags, '/r/x', ''))
   })
 
   test('around a note: as deep as asked, along links to it, from it or both', () => {
@@ -86,20 +92,6 @@ describe('what is shown', () => {
   test('the oldest first, what is no note with the first that leads to it', () => {
     expect(byAge(graph).map(i => names(graph)[i])).toEqual(['xy/d.md', 'x/y/c.md', 'pic.png', 'gone', 'x/b.md', 'work/now', 'a.md', 'x/e.md'])
   })
-
-  test('folders in the order of the tree, with all notes below them', () => {
-    expect(foldersOf(graph)).toEqual([{ path: '/r/x', depth: 0, notes: 3 }, { path: '/r/x/y', depth: 1, notes: 1 }, { path: '/r/xy', depth: 0, notes: 1 }])
-    expect(foldersOf({ root: 'C:\\r', nodes: [note('C:\\r\\x\\a.md')] })).toEqual([{ path: 'C:\\r\\x', depth: 0, notes: 1 }])
-  })
-})
-
-test('a folded tree shows what is right in the open folders', () => {
-  const folders = foldersOf({ root: '/r', nodes: [note('/r/a/b/c/1.md'), note('/r/a/d/1.md'), note('/r/e/f/1.md')] })
-  const seen = (...open: string[]) => unfolded(folders, new Set(open)).map(({ path, hasFolders }) => `${path}${hasFolders ? '+' : ''}`)
-  expect(seen()).toEqual(['/r/a+', '/r/e+'])
-  expect(seen('/r/a')).toEqual(['/r/a+', '/r/a/b+', '/r/a/d', '/r/e+'])
-  // Open, but in one that is not
-  expect(seen('/r/a/b')).toEqual(['/r/a+', '/r/e+'])
 })
 
 test('searches: fields, quotes, not, OR, without accents', () => {
