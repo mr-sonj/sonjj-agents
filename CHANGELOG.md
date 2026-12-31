@@ -10,6 +10,8 @@ differently. Each feature is described in [FEATURES.md](FEATURES.md).
 - **The graph has one filter, as in Obsidian**: the search field in its settings, with `path:`, `file:` and `tag:`. The list of folders
   at the top left is gone. A right-click on a folder still shows the graph of just its notes, now also when a search was left in
   the settings, which could hide all of them.
+- The preview of a linked note, shown when the mouse rests on a link, is now a small box that scrolls. The text of a long note ran
+  out of it, over the rest of the window.
 
 ## 1.8.1
 

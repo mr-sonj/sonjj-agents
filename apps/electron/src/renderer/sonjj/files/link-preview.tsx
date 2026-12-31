@@ -37,7 +37,10 @@ export function linkPreview(notes: Notes, path: () => string) {
       }
     }, { hoverTime: HOVER_MS, hideOnChange: true }),
     EditorView.theme({
-      '.cm-tooltip.cm-link-preview': { width: '420px', maxWidth: '90vw', maxHeight: '320px', overflowY: 'auto', padding: '10px 14px', backgroundColor: 'var(--background)', border: '1px solid color-mix(in oklab, var(--foreground) 12%, transparent)', borderRadius: '8px', fontFamily: 'var(--font-sans)', fontSize: '13px', whiteSpace: 'normal' },
+      // CodeMirror puts what is hovered in a box of its own, and makes that one lower where there is little room: the preview is the
+      // box one sees, and shrinks and scrolls with it
+      '.cm-tooltip.cm-tooltip-hover': { display: 'flex', flexDirection: 'column', border: 'none', backgroundColor: 'transparent' },
+      '.cm-tooltip-hover > .cm-link-preview': { boxSizing: 'border-box', minHeight: '0', width: '420px', maxWidth: '90vw', maxHeight: '320px', overflowY: 'auto', padding: '10px 14px', backgroundColor: 'var(--background)', border: '1px solid color-mix(in oklab, var(--foreground) 12%, transparent)', borderRadius: '8px', fontFamily: 'var(--font-sans)', fontSize: '13px', whiteSpace: 'normal' },
     }),
   ]
 }
