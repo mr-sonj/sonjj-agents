@@ -366,6 +366,7 @@ export const DEBUG_MENU: MenuSection = {
  * Used by both AppMenu (logo dropdown) and SettingsNavigator (sidebar panel)
  */
 import { SETTINGS_PAGES, type SettingsSubpage } from './settings-registry'
+import { INTERFACE_PAGES, menuPageOf } from './settings-registry'
 
 export interface SettingsMenuItem {
   id: SettingsSubpage
@@ -387,6 +388,7 @@ const SETTINGS_ICONS: Record<SettingsSubpage, string> = {
   permissions: 'ShieldCheck',
   labels: 'Tag',
   messaging: 'MessageSquare',
+  team: 'Users',
   server: 'Server',
   shortcuts: 'Keyboard',
   preferences: 'UserCircle',
@@ -398,6 +400,8 @@ const SETTINGS_ICONS: Record<SettingsSubpage, string> = {
  */
 export const SETTINGS_ITEMS: SettingsMenuItem[] = SETTINGS_PAGES
   .filter(page => page.id !== 'server' || FEATURE_FLAGS.embeddedServer)
+  .filter(page => menuPageOf(page.id) === page.id)
+  .map(page => page.id === INTERFACE_PAGES[0] ? { ...page, labelKey: 'sonjjSettings.interface', descriptionKey: 'sonjjSettings.interfaceDesc' } : page)
   .map(page => ({
     id: page.id,
     labelKey: page.labelKey,

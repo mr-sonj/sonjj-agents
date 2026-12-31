@@ -38,3 +38,11 @@ if (existsSync(srcDir)) {
 } else {
   console.log("⚠️ No resources directory found");
 }
+
+// Sharing folders (sonjj/team). Here at the end, away from what other branches change above.
+const { downloadSyncthing } = await import("./build/syncthing");
+await downloadSyncthing({
+  platform: process.platform as "darwin" | "win32" | "linux",
+  arch: (process.env.CRAFT_BUILD_ARCH || process.arch) as "arm64" | "x64",
+  electronDir: ELECTRON_DIR,
+});

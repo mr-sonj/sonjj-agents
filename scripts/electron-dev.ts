@@ -389,6 +389,9 @@ async function main(): Promise<void> {
   }
 
   await ensureBundledUvForCurrentPlatform();
+  // Without it the app runs, and only cannot share folders
+  await import("./build/syncthing").then(({ downloadSyncthing }) => downloadSyncthing({ platform: resolveBuildPlatform(), arch: resolveBuildArch(), electronDir: ELECTRON_DIR }))
+    .catch(error => console.warn(`⚠️ Syncthing was not downloaded: ${error}`));
 
   copyResources();
 

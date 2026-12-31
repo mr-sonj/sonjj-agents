@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next'
 import { SettingsPage, SettingsSection, SettingsCard, SettingsRow } from '@/components/settings'
 import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
+import { InterfaceTabs } from '@/sonjj/settings/InterfaceTabs'
 import { isMac } from '@/lib/platform'
 import { actionsByCategory, useActionLabel, type ActionId } from '@/actions'
 
@@ -122,7 +123,7 @@ export default function ShortcutsPage() {
   const { t } = useTranslation()
   const componentSpecificSections = useComponentSpecificSections()
   return (
-    <SettingsPage title={t("settings.shortcuts.title")} description={t("settings.shortcuts.description")}>
+    <SettingsPage title={t("settings.shortcuts.title")} description={t("settings.shortcuts.description")} tabs={<InterfaceTabs page="shortcuts" />}>
       {/* Registry-driven sections */}
       {Object.entries(actionsByCategory).map(([category, actions]) => (
         <SettingsSection key={category} title={t(`shortcuts.category.${category.toLowerCase()}`)}>

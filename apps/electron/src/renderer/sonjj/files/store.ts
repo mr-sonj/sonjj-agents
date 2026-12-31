@@ -46,6 +46,9 @@ export class FilesStore {
   private restoring: Promise<void> | null = null
   private remembered = ''
 
+  /** Whether other people have this file too (`sonjj/team`) */
+  isShared: (path: string) => boolean = () => false
+
   constructor(readonly api: FilesApi, private readonly memory?: TabMemory) {
     this.restored = !memory
   }
@@ -120,7 +123,8 @@ export class FilesStore {
   }
 
   private makeTab(path: string, content: Extract<FileContent, { text: string }>): OpenFile {
-    const tab = new OpenFile(path, content.text, content.version, this.api)
+    // The tab may move, into a shared folder or out of it
+    const tab: OpenFile = new OpenFile(path, content.text, content.version, this.api, undefined, () => this.isShared(tab.state.path))
     let wasDirty = false
     tab.subscribe(() => {
       const { dirty } = tab.state
@@ -293,6 +297,15 @@ export class FilesStore {
   async refresh(): Promise<void> {
     this.refreshFolders()
     await this.restore()
+    await this.lookAtTabs()
+  }
+
+  /** Before Git or an old version puts another text in the files */
+  forgetRecent(): void {
+    this.state.tabs.forEach(tab => tab.forgetRecent())
+  }
+
+  async lookAtTabs(): Promise<void> {
     const { tabs } = this.state
     if (tabs.length === 0) return
     const paths = tabs.map(tab => tab.state.path)

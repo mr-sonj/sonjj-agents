@@ -102,6 +102,95 @@ describe('OpenFile', () => {
     expect(await file.save()).toBe(true)
   })
 
+  test('changes to different lines go together', async () => {
+    const start = 'one\ntwo\nthree\n'
+    const disk = fakeDisk({ '/a.md': start })
+    const file = new OpenFile('/a.md', start, '1', disk.api, 5)
+    disk.change('/a.md', 'ONE\ntwo\nthree\n')
+    file.edit('one\ntwo\nTHREE\n')
+    await tick(80)
+    expect(file.state).toMatchObject({ text: 'ONE\ntwo\nTHREE\n', dirty: false, problem: null })
+    expect(disk.files.get('/a.md')!.text).toBe('ONE\ntwo\nTHREE\n')
+
+    file.edit('ONE\ntwo\nTHREE\nfour\n')
+    disk.change('/a.md', '1\ntwo\nTHREE\n')
+    await file.seenOnDisk(disk.files.get('/a.md')!.version)
+    expect(await file.save()).toBe(true)
+    expect(disk.files.get('/a.md')!.text).toBe('1\ntwo\nTHREE\nfour\n')
+  })
+
+  test('in a shared folder, what was just saved stays when the text of somebody else comes without it', async () => {
+    const start = 'one\ntwo\nthree\n'
+    const theirs = 'ONE\ntwo\nthree\n'
+    for (const isShared of [true, false]) {
+      const disk = fakeDisk({ '/a.md': start })
+      const file = new OpenFile('/a.md', start, '1', disk.api, 5, () => isShared)
+      file.edit('one\ntwo\nTHREE\n')
+      expect(await file.save()).toBe(true)
+      disk.change('/a.md', theirs)
+      await file.seenOnDisk(disk.files.get('/a.md')!.version)
+      expect(file.state).toMatchObject({ text: isShared ? 'ONE\ntwo\nTHREE\n' : theirs, dirty: isShared, problem: null })
+      // Merged by the other computer meanwhile: nothing is left to write
+      const writes = disk.writes.length
+      disk.change('/a.md', 'ONE\ntwo\nTHREE\n')
+      await file.seenOnDisk(disk.files.get('/a.md')!.version)
+      expect(file.state).toMatchObject({ text: 'ONE\ntwo\nTHREE\n', dirty: false })
+      await tick(20)
+      expect(disk.writes.length).toBe(writes)
+      // Asked for: exactly what the disk has
+      disk.change('/a.md', theirs)
+      await file.reload()
+      expect(file.state).toMatchObject({ text: theirs, dirty: false })
+    }
+  })
+
+  test('in a shared folder, typing goes on while both texts are being merged', async () => {
+    const text = (first: string, last: string) => `one${first}\ntwo\nthree${last}\n`
+    const disk = fakeDisk({ '/a.md': text('', '') })
+    const file = new OpenFile('/a.md', text('', ''), '1', disk.api, 1000, () => true)
+    const arrives = async (content: string) => {
+      disk.change('/a.md', content)
+      await file.seenOnDisk(disk.files.get('/a.md')!.version)
+    }
+    file.edit(text(' o1', ''))
+    await file.save()
+    file.edit(text(' o1 o2', ''))
+    // Theirs, theirs again, and then both
+    await arrives(text('', ' g1'))
+    expect(file.state).toMatchObject({ text: text(' o1 o2', ' g1'), problem: null })
+    await arrives(text('', ' g1 g2'))
+    expect(file.state).toMatchObject({ text: text(' o1 o2', ' g1 g2'), problem: null })
+    await arrives(text(' o1', ' g1 g2'))
+    expect(file.state).toMatchObject({ text: text(' o1 o2', ' g1 g2'), problem: null })
+    await file.save()
+    expect(disk.files.get('/a.md')!.text).toBe(text(' o1 o2', ' g1 g2'))
+    file.close()
+  })
+
+  test('in a shared folder, what is taken back on disk stays taken back', async () => {
+    const disk = fakeDisk({ '/a.md': 'one\ntwo\nthree\n' })
+    const file = new OpenFile('/a.md', 'one\ntwo\nthree\n', '1', disk.api, 5, () => true)
+    const save = async (text: string) => { file.edit(text); expect(await file.save()).toBe(true) }
+    const arrives = async (text: string) => { disk.change('/a.md', text); await file.seenOnDisk(disk.files.get('/a.md')!.version) }
+    await save('one\ntyped\nthree\n')
+    await arrives('one\ntwo\nthree\n')
+    expect(file.state).toMatchObject({ text: 'one\ntwo\nthree\n', dirty: false })
+    // Git goes back further than what this tab started from
+    await save('one\ntyped\nthree\n')
+    file.forgetRecent()
+    await arrives('zero\ntwo\nthree\n')
+    expect(file.state).toMatchObject({ text: 'zero\ntwo\nthree\n', dirty: false })
+  })
+
+  test('saving while somebody else wrote other lines puts both on disk before it answers', async () => {
+    const disk = fakeDisk({ '/a.md': 'one\ntwo\nthree\n' })
+    const file = new OpenFile('/a.md', 'one\ntwo\nthree\n', '1', disk.api, 1000)
+    disk.change('/a.md', 'ONE\ntwo\nthree\n')
+    file.edit('one\ntwo\nTHREE\n')
+    expect(await file.save()).toBe(true)
+    expect(disk.files.get('/a.md')!.text).toBe('ONE\ntwo\nTHREE\n')
+  })
+
   test('the text on disk can be seen without taking it', async () => {
     const disk = fakeDisk({ '/a.md': 'one' })
     const file = open(disk)

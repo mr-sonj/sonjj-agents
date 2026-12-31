@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next"
 import { FolderPlus, FolderOpen, Cloud } from "lucide-react"
+import { Users } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { AddWorkspaceContainer, AddWorkspaceStepHeader } from "./primitives"
 
@@ -7,6 +8,8 @@ interface AddWorkspaceStep_ChoiceProps {
   onCreateNew: () => void
   onOpenFolder: () => void
   onConnectRemote: () => void
+  /** Absent where nothing can be joined */
+  onJoinShare?: () => void
 }
 
 interface ChoiceCardProps {
@@ -58,6 +61,7 @@ export function AddWorkspaceStep_Choice({
   onCreateNew,
   onOpenFolder,
   onConnectRemote,
+  onJoinShare,
 }: AddWorkspaceStep_ChoiceProps) {
   const { t } = useTranslation()
   return (
@@ -90,6 +94,10 @@ export function AddWorkspaceStep_Choice({
           description={t("workspace.connectRemoteDesc")}
           onClick={onConnectRemote}
         />
+
+        {onJoinShare && (
+          <ChoiceCard icon={<Users className="h-5 w-5" />} title={t("sonjjTeam.joinTitle")} description={t("sonjjTeam.joinCard")} onClick={onJoinShare} />
+        )}
       </div>
     </AddWorkspaceContainer>
   )

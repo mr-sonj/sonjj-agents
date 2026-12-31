@@ -9,10 +9,14 @@ export const filesApi = (workspaceId: string): FilesApi =>
     // Links and names are looked for where the tree shows files
     const shown = SEARCHING.has(op) ? { shown: [...shownDots(workspaceId)] } : {}
     const ask = (request: FilesRequest) => window.electronAPI.sonjjFiles(workspaceId, request)
-    let answer = await ask({ op, ...shown, ...request } as FilesRequest)
-    while (isPending(answer)) answer = await ask({ op: 'gitWait', id: answer.pending })
-    return answer as never
+    return await finished(ask({ op, ...shown, ...request } as FilesRequest), id => ask({ op: 'gitWait', id })) as never
   }
+
+export async function finished(first: Promise<unknown>, wait: (id: string) => Promise<unknown>): Promise<unknown> {
+  let answer = await first
+  while (isPending(answer)) answer = await wait(answer.pending)
+  return answer
+}
 
 /** A push or a model can take longer than one request may */
 const isPending = (answer: unknown): answer is GitPending => typeof answer === 'object' && answer !== null && 'pending' in answer

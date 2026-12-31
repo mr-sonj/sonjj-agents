@@ -1,8 +1,8 @@
 /** The workspace's folder as a tree, in place of the chat list. */
 
 import * as React from 'react'
-import { useAtom } from 'jotai'
-import { ChevronRight, Copy, Code, Eye, FilePlus, FolderOpen, FolderPlus, Globe, MessageSquarePlus, Pencil, Plus, RefreshCw, Trash2, Waypoints } from 'lucide-react'
+import { useAtom, useAtomValue, useSetAtom } from 'jotai'
+import { ChevronRight, Copy, Code, Eye, FilePlus, FolderOpen, FolderPlus, Globe, MessageSquarePlus, Pencil, Plus, RefreshCw, Trash2, Users, Waypoints } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import type { FileEntry } from '@craft-agent/shared/sonjj/files/types'
@@ -22,6 +22,7 @@ import { getFileManagerName } from '@/lib/platform'
 import { cn } from '@/lib/utils'
 import { GitPanel, HistoryMenuItem, useMark } from '@/sonjj/git'
 import { canOpenInBrowser, hasBrowser, isWebPage, openInBrowser } from '@/sonjj/open-in-browser'
+import { shareOf, sharesAtom, sharingAtom, standingOf } from '@/sonjj/team'
 import { ConfirmDialog } from './ConfirmDialog'
 import { dragSource, useDropFolder } from './dragging'
 import { filesShownAtom } from './list-tab'
@@ -168,6 +169,9 @@ function Files({ store, workspaceId, isRemote, compensateForStoplight }: {
     move: (entry, folder) => void latest.current.move(entry, { name: entry.name, folder }).catch(err => toast.error(errorText(err))),
     reveal: isRemote || window.electronAPI.getRuntimeEnvironment() === 'web' ? null : path => void window.electronAPI.showInFolder(path),
   }), [store, shownDots, isRemote, workspaceId, t])
+  const shares = useAtomValue(sharesAtom)
+  const setSharing = useSetAtom(sharingAtom)
+  const rootShare = root ? shareOf(shares, root.path) : null
   const query = useSelected(store, state => state.query)
   const dotList = [...new Set([...dotNames, ...shownDots])].sort()
 
@@ -214,6 +218,14 @@ function Files({ store, workspaceId, isRemote, compensateForStoplight }: {
                     </StyledDropdownMenuContent>
                   </DropdownMenu>
                 )}
+                {rootShare && (
+                  <HeaderIconButton
+                    className={cn(['problem', 'conflicts', 'offline'].includes(standingOf(rootShare)) && 'text-info hover:text-info')}
+                    icon={<Users className="h-4 w-4" />}
+                    tooltip={t(`sonjjTeam.is.${standingOf(rootShare)}`)}
+                    onClick={() => setSharing({ path: root.path, name: root.name })}
+                  />
+                )}
                 <HeaderIconButton icon={<Waypoints className="h-4 w-4" />} tooltip={t('sonjjFiles.graph')} onClick={() => store.showGraph({ folder: null, around: false })} />
                 <HeaderIconButton icon={<RefreshCw className="h-3.5 w-3.5" />} tooltip={t('common.refresh')} onClick={() => void store.refresh()} />
               </>
@@ -229,6 +241,7 @@ function Files({ store, workspaceId, isRemote, compensateForStoplight }: {
           </ContextMenuTrigger>
           <StyledContextMenuContent>
             <NewItems folder={root.path} tree={tree} />
+            <ShareItem path={root.path} name={root.name} />
           </StyledContextMenuContent>
         </ContextMenu>
       ) : (error || root === null) && (
@@ -297,6 +310,15 @@ function NewItems({ folder, tree }: { folder: string; tree: Tree }) {
   )
 }
 
+/** Nothing where the computer with the folder cannot share */
+function ShareItem({ path, name }: { path: string; name: string }) {
+  const { t } = useTranslation()
+  const shares = useAtomValue(sharesAtom)
+  const setSharing = useSetAtom(sharingAtom)
+  if (!shares) return null
+  return <StyledContextMenuItem onSelect={() => setSharing({ path, name })}><Users className="h-3.5 w-3.5" />{t('sonjjTeam.share')}</StyledContextMenuItem>
+}
+
 /** `props`: the menu's, which opens on it */
 const RootFolder = React.forwardRef<HTMLDivElement, React.ComponentProps<'div'> & { path: string; tree: Tree }>(function RootFolder({ path, tree, ...props }, ref) {
   const { isOver, handlers } = useDropFolder(path, tree.move)
@@ -352,6 +374,7 @@ const Item = React.memo(function Item({ entry, tree }: { entry: FileEntry; tree:
   const button = React.useRef<HTMLButtonElement>(null)
   React.useEffect(() => { if (revealed) button.current?.scrollIntoView({ block: 'nearest' }) }, [revealed])
   const mark = useMark(store, entry.path)
+  const isShared = shareOf(useAtomValue(sharesAtom), entry.path) !== null && isFolder
   const { isOver, handlers } = useDropFolder(isFolder ? entry.path : null, tree.move, isOpen ? undefined : () => store.toggleFolder(entry.path, true))
 
   return (
@@ -373,6 +396,7 @@ const Item = React.memo(function Item({ entry, tree }: { entry: FileEntry; tree:
           >
             <ChevronRight className={cn('size-3.5 shrink-0 text-tertiary transition-transform duration-micro', isOpen && 'rotate-90', !isFolder && 'invisible')} />
             <span className={cn('min-w-0 flex-1 truncate', mark?.color, mark && isFolder && 'font-medium')}>{isFolder ? entry.name : entry.name.replace(/\.md$/i, '')}</span>
+            {isShared && <Users aria-label={t('sonjjTeam.isShared')} className="size-3.5 shrink-0 text-tertiary" />}
             {mark && (
               <span className={cn('grid w-4 shrink-0 place-items-center text-label-sm font-medium', mark.color)}>
                 {isFolder ? <span className="size-2 rounded-full bg-current" /> : mark.letter}
@@ -407,6 +431,7 @@ const Item = React.memo(function Item({ entry, tree }: { entry: FileEntry; tree:
               <Waypoints className="h-3.5 w-3.5" />{t('sonjjFiles.graphOfFolder')}
             </StyledContextMenuItem>
           )}
+          {isFolder && <ShareItem path={entry.path} name={entry.name} />}
           <HistoryMenuItem files={store} path={entry.path} />
           {reveal && (
             <StyledContextMenuItem onSelect={() => reveal(entry.path)}>

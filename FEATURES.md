@@ -250,6 +250,24 @@ two are separate. With `CRAFT_CONFIG_DIR` set, that folder is used and nothing i
 Main files: `branding/`, `scripts/apply-branding.ts`, `apps/electron/src/main/auto-update.ts`,
 `apps/electron/src/main/update-feed.ts`.
 
+## Shared folders
+
+*Share…* on a folder in Files makes a link for one person, valid for 7 days. Opening it copies the folder to that person's
+computer and makes a workspace of it; both copies stay in sync through a bundled [Syncthing](https://syncthing.net), which runs
+apart from one you may have installed (its own settings and key, port 22100). Computers connect directly over the local
+network or VPN; with *They are on another network*, through Syncthing's public discovery and relay servers, which see addresses
+and encrypted traffic. The link lets in one device and nobody after it.
+
+To keep conflicts rare: saves are sent at once, everyone sees who is changing a file, agents wait for a file that somebody
+else is changing or that is still arriving, and while two people type in one file only the owner's computer writes it. What still
+collides is merged on the owner's computer when the changed lines differ, and otherwise left to a person. Files replaced or
+deleted from another computer are kept for 30 days outside the folder. `.env` files (not `.env.example`), `.git`, `.claude`,
+`.mcp.json` and `node_modules` never leave the computer. Not in the Web UI: it has no computer to copy to, but can share a
+server's folder. *Settings → Team* lists every shared folder and who has it.
+
+Main files: `packages/server-core/src/sonjj/team/`, `packages/shared/src/sonjj/team/`,
+`apps/electron/src/renderer/sonjj/team/`, `scripts/build/syncthing.ts`.
+
 ## Fork files and releases
 
 Files that exist only in this fork and touch nothing from upstream:

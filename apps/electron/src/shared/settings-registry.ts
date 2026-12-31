@@ -43,6 +43,7 @@ export const SETTINGS_PAGES = [
   { id: 'permissions' as const, labelKey: 'settings.permissions.title', descriptionKey: 'settings.permissions.description' },
   { id: 'labels' as const, labelKey: 'settings.labels.title', descriptionKey: 'settings.labels.description' },
   { id: 'messaging' as const, labelKey: 'settings.messaging.title', descriptionKey: 'settings.messaging.description' },
+  { id: 'team' as const, labelKey: 'sonjjTeam.settings', descriptionKey: 'sonjjTeam.settingsShort' },
   { id: 'server' as const, labelKey: 'settings.server.title', descriptionKey: 'settings.server.description' },
   { id: 'shortcuts' as const, labelKey: 'settings.shortcuts.title', descriptionKey: 'settings.shortcuts.description' },
   { id: 'preferences' as const, labelKey: 'settings.preferences.title', descriptionKey: 'settings.preferences.description' },
@@ -53,6 +54,14 @@ export const SETTINGS_PAGES = [
  * This replaces the manual union type in types.ts
  */
 export type SettingsSubpage = (typeof SETTINGS_PAGES)[number]['id']
+
+/** Pages that are tabs of one *Interface* item in the menus, which opens the first. Each keeps its own route. */
+export const INTERFACE_PAGES = ['appearance', 'input', 'shortcuts'] as const satisfies readonly SettingsSubpage[]
+export type InterfacePage = (typeof INTERFACE_PAGES)[number]
+
+/** The page whose menu item stands for this one */
+export const menuPageOf = (id: SettingsSubpage): SettingsSubpage =>
+  (INTERFACE_PAGES as readonly SettingsSubpage[]).includes(id) ? INTERFACE_PAGES[0] : id
 
 /**
  * Array of valid settings subpage IDs - for runtime validation

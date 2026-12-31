@@ -146,6 +146,7 @@ import { FilePane, FilesNavigator, FilesTabs, filesShownAtom } from "@/sonjj/fil
 import { useFilesRequested } from "@/sonjj/files"
 import { DeleteChatsDialog } from "@/sonjj/delete-chats"
 import { TasksNavigator } from "@/sonjj/note-tasks"
+import { TeamHost } from "@/sonjj/team"
 import { chatOfProject, withNewChat, withoutFilters, withOnlyProject } from "@/sonjj/session-lists"
 import { MessagingDialogHost } from "@/components/messaging/MessagingDialogHost"
 import { EditPopover, getEditConfig, type EditContextKey } from "@/components/ui/EditPopover"
@@ -3036,6 +3037,7 @@ function AppShellContent({
       />
 
       {/* Deleting many chats (driven by deleteChatsAtom) */}
+      <TeamHost onOpenWorkspace={async workspace => { await onRefreshWorkspaces?.(); await onSelectWorkspace(workspace.id) }} />
       <DeleteChatsDialog chats={workspaceSessionMetas} statuses={effectiveSessionStatuses} onDelete={handleDeleteSession} />
 
       {/* Create Project dialog — prompts for a name so slugs stay meaningful */}

@@ -79,6 +79,7 @@ import { sessionMetaMapAtom, updateSessionMetaAtom, type SessionMeta } from '@/a
 import { sourcesAtom } from '@/atoms/sources'
 import { skillsAtom } from '@/atoms/skills'
 import { guardedModeAvailableAtom } from '@/atoms/permission-modes'
+import { joinLinkAtom } from '@/sonjj/team/use-team'
 import {
   panelStackAtom,
   pushPanelAtom,
@@ -1124,6 +1125,10 @@ export function NavigationProvider({
     if (!workspaceId) return
 
     const cleanup = window.electronAPI.onDeepLinkNavigate((nav: DeepLinkNavigation) => {
+      if (nav.action === 'join-share') {
+        store.set(joinLinkAtom, `?i=${nav.actionParams?.i ?? ''}`)
+        return
+      }
       let route: string | null = null
 
       if (nav.view) {
@@ -1154,7 +1159,7 @@ export function NavigationProvider({
     })
 
     return cleanup
-  }, [workspaceId, navigate])
+  }, [workspaceId, navigate, store])
 
   // =========================================================================
   // INTERNAL NAVIGATION EVENT LISTENER

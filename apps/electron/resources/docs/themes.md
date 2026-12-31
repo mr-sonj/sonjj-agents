@@ -8,8 +8,8 @@ Craft Agent uses a 6-color theme system with support for both app-level defaults
 
 ### Theme Hierarchy
 
-1. **App default**: Selected in Settings → Appearance → Default Theme
-2. **Workspace override**: Per-workspace theme in Settings → Appearance → Workspace Themes
+1. **App default**: Selected in Settings → Interface → Appearance → Default Theme
+2. **Workspace override**: Per-workspace theme in Settings → Interface → Appearance → Workspace Themes
 3. **Preset themes**: `~/.craft-agent/themes/{name}.json` - Complete theme packages
 4. **Theme overrides**: `~/.craft-agent/theme.json` - Override specific colors (app-level)
 
@@ -17,7 +17,7 @@ Workspaces without a custom theme inherit the app default. All settings are opti
 
 ## Workspace Themes
 
-Each workspace can have its own color theme that overrides the app default. Configure in Settings → Appearance:
+Each workspace can have its own color theme that overrides the app default. Configure in Settings → Interface → Appearance:
 
 - **Default Theme**: Sets the app-wide default (used by all workspaces without an override)
 - **Workspace Themes**: Per-workspace overrides, choose "Use Default" or select a specific theme
@@ -132,7 +132,7 @@ Preset themes are complete theme packages stored at `~/.craft-agent/themes/`. Ea
 
 1. Download or create a theme JSON file
 2. Save it to `~/.craft-agent/themes/{name}.json`
-3. Select the theme in Settings → Appearance
+3. Select the theme in Settings → Interface → Appearance
 
 ## Scenic Mode
 

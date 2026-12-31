@@ -17,6 +17,7 @@ import { useAppShellContext } from '@/context/AppShellContext'
 import { routes } from '@/lib/navigate'
 import { Monitor, Sun, Moon } from 'lucide-react'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
+import { InterfaceTabs } from '@/sonjj/settings/InterfaceTabs'
 import type { ToolIconMapping } from '../../../shared/types'
 import { DEFAULT_ZOOM_LEVELS } from '../../../shared/zoom'
 
@@ -332,6 +333,7 @@ export default function AppearanceSettingsPage() {
     <SettingsPage
       title={t("settings.appearance.title")}
       description={t("settings.appearance.description")}
+      tabs={<InterfaceTabs page="appearance" />}
       actions={<HeaderMenu route={routes.view.settings('appearance')} helpFeature="themes" />}
     >
       {/* Mode */}

@@ -15,6 +15,7 @@ import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { routes } from '@/lib/navigate'
 import { isMac } from '@/lib/platform'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
+import { InterfaceTabs } from '@/sonjj/settings/InterfaceTabs'
 
 import {
   SettingsPage,
@@ -85,6 +86,7 @@ export default function InputSettingsPage() {
     <SettingsPage
       title={t("settings.input.title")}
       description={t("settings.input.description")}
+      tabs={<InterfaceTabs page="input" />}
       actions={<HeaderMenu route={routes.view.settings('input')} />}
     >
       {/* Typing Behavior */}

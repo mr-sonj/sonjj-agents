@@ -184,6 +184,31 @@ workspace. The address may be `wss://`, or plain `ws://` in a network the user t
   release package it listens on its own computer only, unless started with `CRAFT_RPC_HOST=0.0.0.0` and either TLS or
   `--allow-insecure-bind`.
 
+## Shared Folders
+
+A folder can be shared with other people: right-click it in Files, *Share…*, and send the link. The link is for one person
+and 7 days. The other person opens it in this app, or pastes it under *Add Workspace…* → *Join a shared folder*, and gets a copy that
+stays in sync as a workspace of their own. Chats, sources, AI accounts and terminals are not shared. The person button at the top of Files
+shows the state, the people, *Old versions* (30 days) and what two people changed on the same line.
+
+**Settings > Team** lists every folder shared from this computer, or joined on it, with whom, and how syncing goes. With a
+workspace on a server open, the folders of the server are listed apart. A click opens the same dialog, where a person can be removed.
+
+The computer that has the folder shares it: for a workspace on a server that is the server, which goes on syncing with the app closed. For a
+local workspace it is the user's own computer, which has to be on, with the app open. Joining always puts the copy on the computer the app runs on.
+
+What this means for you as an agent:
+
+- Writing a file can be refused because somebody is changing it on another computer, or because a newer version is still arriving.
+  Do other work, read the file again, then retry. Do not get around it with a shell command.
+- A file named `x.sync-conflict-<date>-<device>.md` is the other version of `x.md`. When asked to merge, read both, write the result
+  to the original name, and delete the copy. Where they contradict each other, ask.
+- Leave `.sonjj/`, `.stfolder` and `.stignore` in the folder alone: syncing depends on them.
+- Never sent: `.env` files except `.env.example`, `.git`, `.claude`, `.mcp.json`, `node_modules`. Each person needs their own.
+- Do not put a shared folder in iCloud Drive, Dropbox or another Syncthing: two programs syncing one folder damage files.
+- Not connecting: both apps must be open, and port 22100 reachable on the owner's computer or server. Otherwise the owner stops
+  sharing and shares again with *They are on another network*.
+
 ## Default Sources
 
 The sources that are on in new chats are under **Settings > Workspace > Default Sources**: one line with their names, and a click

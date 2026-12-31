@@ -23,6 +23,8 @@ export interface SettingsPageProps {
   description?: React.ReactNode
   /** Header actions (e.g. the ⋯ HeaderMenu) */
   actions?: React.ReactNode
+  /** Tabs above the title, for pages that share one menu item */
+  tabs?: React.ReactNode
   /** Setting groups */
   children: React.ReactNode
   /** Extra classes for the groups stack */
@@ -49,7 +51,7 @@ export function SettingsPageTitle({
   )
 }
 
-export function SettingsPage({ title, description, actions, children, className }: SettingsPageProps) {
+export function SettingsPage({ title, description, actions, tabs, children, className }: SettingsPageProps) {
   return (
     <div className="h-full flex flex-col">
       <PanelHeader actions={actions} />
@@ -57,6 +59,7 @@ export function SettingsPage({ title, description, actions, children, className 
       <div className="flex-1 min-h-0">
         <ScrollArea className="h-full">
           <div className={DETAIL_COLUMN_CLASS}>
+            {tabs}
             <SettingsPageTitle title={title} description={description} />
             <div className={cn('space-y-6', className)}>{children}</div>
           </div>

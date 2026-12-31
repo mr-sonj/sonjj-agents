@@ -100,6 +100,7 @@ import { parseError, type AgentError } from './errors.ts';
 import { runPreToolUseChecks, type PreToolUseCheckResult, type PreToolUseInput } from './core/pre-tool-use.ts';
 import type { PermissionRemember } from './core/permission-remember.ts';
 import { applyGuardedModeCheck, needsGuardedModeCheck } from './core/guarded-mode.ts';
+import { checkSharedFile } from '../sonjj/team/guard.ts';
 import { getRtkPath } from './core/rtk-detector.ts';
 import { getRtkEnabled, getRtkExcludeCommands } from '../config/storage.ts';
 import type { RtkContext } from './core/rtk-rewrite.ts';
@@ -1388,6 +1389,7 @@ export class PiAgent extends BaseAgent {
     if (needsGuardedModeCheck(checkResult, { sessionId, toolName }, this.guardedModeCheck)) {
       checkResult = await applyGuardedModeCheck(checkResult, buildCheckInput(), this.guardedModeCheck, { signal: turnSignal });
     }
+    checkResult = await checkSharedFile(checkResult, buildCheckInput());
 
     switch (checkResult.type) {
       case 'allow':

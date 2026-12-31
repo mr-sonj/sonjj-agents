@@ -5,6 +5,22 @@ the app shows these sections in What's New. Patch versions hold fixes and smalle
 large new feature, major versions a change you have to act on. Versions up to 0.16.5-mod.3 were numbered
 differently. Each feature is described in [FEATURES.md](FEATURES.md).
 
+## 1.8.0
+
+- **Share a folder with other people.** Right-click a folder in Files, choose *Share…* and send the link. Whoever opens it
+  in Sonjj Agents gets a copy that stays in sync, as a workspace of their own: Files, chats and agents work as with any folder, on
+  their computer and with their own AI account. Your chats, sources, skills outside the folder and terminal are not shared.
+- **Two people can work in the same file.** What both type is put together as they go, and you see who else is in the file.
+  Agents leave a file alone while somebody on another computer is changing it. When two people changed the same line, you
+  choose, or ask an agent to merge. Old versions of what others changed or deleted are kept for 30 days.
+- **Access ends when you say so**: remove a person, and the copy on their computer goes to its trash the next time it connects.
+  Share only with people you trust: they can change any file in the folder, scripts included. `.env` files, `.git` and
+  `node_modules` are never sent. For a folder on a server, update the server too, and let port 22100 through its firewall.
+  When syncing is in trouble, the *Share…* dialog says why.
+- **See everything that is shared in one place**: *Settings → Team* lists the folders, who has them and whether they are up to date,
+  on this computer and on the server of the workspace. *Share…* says which of the two a folder is shared from.
+- **A shorter settings menu**: *Appearance*, *Input* and *Shortcuts* are now tabs of one item, *Interface*.
+
 ## 1.7.2
 
 - **The checklist and its chats stay in step.** Tick the boxes of a chat, in the Checklist tab or in any editor, and the chat

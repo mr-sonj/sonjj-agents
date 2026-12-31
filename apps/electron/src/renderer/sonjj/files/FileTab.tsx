@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { HeaderIconButton } from '@/components/ui/HeaderIconButton'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { cn } from '@/lib/utils'
+import { useOthersIn } from '../team'
 import { Backlinks } from './Backlinks'
 import { ConfirmDialog } from './ConfirmDialog'
 import type { Notes } from './NoteBody'
@@ -55,6 +56,7 @@ export const FileTab = React.memo(function FileTab({ file, store, isActive, isCo
   const platform = usePlatform()
   const savePicture = useSavePicture(file, store)
   const isConflict = problem?.kind === 'conflict'
+  const other = useOthersIn(store, path, isActive, useSelected(file, state => state.dirty))
   const isComparing = comparing && isConflict
   React.useEffect(() => { if (!isConflict) setComparing(false) }, [isConflict])
   const isReading = reading && isMarkdown(path)
@@ -108,6 +110,7 @@ export const FileTab = React.memo(function FileTab({ file, store, isActive, isCo
 
   return (
     <div role="tabpanel" className={cn('relative flex min-h-0 flex-1 flex-col', !isActive && 'hidden')}>
+      {other && <div role="status" className="shrink-0 border-b border-subtle bg-info/10 px-4 py-2 text-label-sm">{t('sonjjTeam.isChanging', { name: other })}</div>}
       {problem && (
         <div role="alert" className="flex shrink-0 flex-wrap items-center gap-2 border-b border-subtle bg-info/10 px-4 py-2 text-label-sm">
           <span className="min-w-40 flex-1 [overflow-wrap:anywhere]">

@@ -740,6 +740,8 @@ ENV CRAFT_RPC_PORT=9100
 ENV PATH="/app/resources/bin:/app/vendor/bun:\${PATH}"
 
 EXPOSE 9100
+# Folders shared with other people
+EXPOSE 22100
 
 ENTRYPOINT ["/app/bin/craft-server"]
 `;
@@ -753,6 +755,8 @@ services:
     build: .
     ports:
       - "9100:9100"
+      # Folders shared with other people
+      - "22100:22100"
     environment:
       - CRAFT_SERVER_TOKEN=\${CRAFT_SERVER_TOKEN:?Set CRAFT_SERVER_TOKEN}
       - CRAFT_RPC_PORT=9100
@@ -849,6 +853,8 @@ async function main(): Promise<void> {
   // Step 3: Download uv
   console.log(`\n[3/8] Downloading uv ${UV_VERSION}...`);
   await downloadUvForServer(config);
+  const { downloadSyncthing } = await import('./build/syncthing');
+  await downloadSyncthing(config, join(outputDir, 'resources', 'bin'));
 
   // Step 4: Build the Pi agent server subprocess
   console.log('\n[4/8] Building the Pi agent server...');

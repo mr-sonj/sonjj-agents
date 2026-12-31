@@ -10,10 +10,15 @@ import { AddWorkspaceStep_Choice } from "./AddWorkspaceStep_Choice"
 import { AddWorkspaceStep_CreateNew } from "./AddWorkspaceStep_CreateNew"
 import { AddWorkspaceStep_OpenFolder } from "./AddWorkspaceStep_OpenFolder"
 import { AddWorkspaceStep_ConnectRemote } from "./AddWorkspaceStep_ConnectRemote"
+import { AddWorkspaceContainer, AddWorkspaceStepHeader } from "./primitives"
+import { JoinShare } from "@/sonjj/team/JoinShare"
+import { canJoin } from "@/sonjj/team/api"
+import { Button } from "@/components/ui/button"
 import type { Workspace } from "../../../shared/types"
 import { toast } from "sonner"
 
 type CreationStep = 'choice' | 'create' | 'open' | 'remote'
+  | 'join'
 
 interface WorkspaceCreationScreenProps {
   /** Callback when a workspace is created successfully */
@@ -102,6 +107,7 @@ export function WorkspaceCreationScreen({
             onCreateNew={() => setStep('create')}
             onOpenFolder={() => setStep('open')}
             onConnectRemote={() => setStep('remote')}
+            onJoinShare={canJoin() ? () => setStep('join') : undefined}
           />
         )
 
@@ -138,6 +144,15 @@ export function WorkspaceCreationScreen({
             } : undefined}
             onUpdate={handleReconnectWorkspace}
           />
+        )
+
+      case 'join':
+        return (
+          <AddWorkspaceContainer className="gap-6">
+            <AddWorkspaceStepHeader title={t('sonjjTeam.joinTitle')} description={t('sonjjTeam.joinDesc')} />
+            <JoinShare link="" onJoined={onWorkspaceCreated} onBusy={setIsCreating} />
+            <Button variant="ghost" size="sm" disabled={isCreating} onClick={() => setStep('choice')}>{t('common.back')}</Button>
+          </AddWorkspaceContainer>
         )
 
       default:

@@ -21,6 +21,7 @@ import { cn } from '@/lib/utils'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import type { SettingsSubpage } from '../../../shared/types'
 import { SETTINGS_ITEMS } from '../../../shared/menu-schema'
+import { menuPageOf } from '../../../shared/settings-registry'
 import { SETTINGS_ICONS } from '@/components/icons/SettingsIcons'
 
 export const meta: DetailsPageMeta = {
@@ -156,7 +157,7 @@ export default function SettingsNavigator({
             <SettingsItemRow
               key={item.id}
               item={item}
-              isSelected={selectedSubpage === item.id}
+              isSelected={selectedSubpage !== null && menuPageOf(selectedSubpage) === item.id}
               isFirst={index === 0}
               onSelect={() => onSelectSubpage(item.id)}
             />

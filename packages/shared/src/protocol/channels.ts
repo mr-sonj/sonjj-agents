@@ -538,6 +538,8 @@ export const RPC_CHANNELS = {
   sonjj: {
     /** File explorer: one channel for every operation (`FilesRequest`) */
     FILES: 'sonjj:files',
+    /** Folders others shared with this computer, whatever workspace is open (`TeamRequest`) */
+    TEAM_HERE: 'sonjj:teamHere',
   },
 } as const
 

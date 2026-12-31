@@ -77,6 +77,7 @@ import {
   BUILT_IN_TOOLS,
 } from './core/pre-tool-use.ts';
 import { applyGuardedModeCheck, needsGuardedModeCheck } from './core/guarded-mode.ts';
+import { checkSharedFile } from '../sonjj/team/guard.ts';
 import { getRtkPath } from './core/rtk-detector.ts';
 import { getRtkEnabled, getRtkExcludeCommands, getSubagentModel } from '../config/storage.ts';
 import { chooseSubagentModel } from './core/subagent-model.ts';
@@ -1554,6 +1555,7 @@ export class ClaudeAgent extends BaseAgent {
                   signal: signals.length > 1 ? AbortSignal.any(signals) : signals[0],
                 });
               }
+              checkResult = await checkSharedFile(checkResult, preToolUseInput);
 
               // Agent calls that name no model get the decision model's pick or the Settings default,
               // when cheaper than the session's model (first-party Claude only: aliases may not resolve elsewhere).

@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button"
 import { WorkspaceAvatar } from "@/components/ui/workspace-avatar"
 import { useRegisterModal } from "@/context/ModalContext"
 import { PATH_SEP, getFileManagerName } from "@/lib/platform"
+import { leaveWith } from "@/sonjj/team/api"
 import type { Workspace } from "../../../shared/types"
 
 interface RemoveWorkspaceDialogProps {
@@ -54,7 +55,9 @@ export function RemoveWorkspaceDialog({ workspace, iconUrl, onClose, onRemoved }
   const handleRemove = async () => {
     setRemoving(true)
     try {
+      const folder = remoteHost ? undefined : await window.electronAPI.getWorkspaceSettings(shown.id).then(settings => settings?.workingDirectory, () => undefined)
       if (await window.electronAPI.removeWorkspace(shown.id)) {
+        void leaveWith(shown.id, folder)
         toast.success(t("toast.removedWorkspace", { name: shown.name }))
         onRemoved?.()
         onClose()

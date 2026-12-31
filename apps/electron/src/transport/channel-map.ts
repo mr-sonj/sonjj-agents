@@ -506,4 +506,5 @@ export const CHANNEL_MAP = {
   setMessagingBindingAccess: invoke(RPC_CHANNELS.messaging.SET_BINDING_ACCESS),
   onMessagingPendingChanged: listener(RPC_CHANNELS.messaging.PENDING_CHANGED),
   sonjjFiles: invoke(RPC_CHANNELS.sonjj.FILES),
+  sonjjTeamHere: invoke(RPC_CHANNELS.sonjj.TEAM_HERE),
 } satisfies ChannelMap

@@ -13,6 +13,7 @@ import type { OpenInBrowserRequest } from '@craft-agent/shared/sonjj/open-in-bro
 import { realPath } from '@craft-agent/shared/sonjj/project-folders'
 import { loadWorkspaceConfig } from '@craft-agent/shared/workspaces'
 import { foldersInUse } from '../project-folders'
+import { sharedFolders } from '../team'
 import { isWithin, type MoveToTrash } from '../shared/trash'
 import { MAX_PICTURE_BYTES, pictureFolder, savePicture } from './attach'
 import { findBacklinks } from './backlinks'
@@ -263,7 +264,7 @@ export class Explorer {
   private async changeable(target: string): Promise<string> {
     // Only its folder is followed: renaming or removing a link leaves what it leads to alone
     const place = join(realPath(dirname(target)), basename(target))
-    const needed = [this.root, homedir(), CONFIG_DIR, ...foldersInUse([this.workspaceRoot, ...this.workspaceRoots()])]
+    const needed = [this.root, homedir(), CONFIG_DIR, ...sharedFolders(), ...foldersInUse([this.workspaceRoot, ...this.workspaceRoots()])]
       .find(folder => isWithin(realPath(folder), place))
     if (needed) throw new Error(`The app uses this folder: ${needed}`)
     await access(dirname(target), constants.W_OK)

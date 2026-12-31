@@ -125,6 +125,7 @@ export class GitStore {
         const unsaved = this.files.state.tabs.find(tab => tab.state.dirty && needs(tab.state.path))
         if (unsaved) throw new UnsavedError(unsaved.state.path)
       }
+      this.files.forgetRecent()
       return await action()
     } finally {
       await Promise.all([this.files.refresh(), this.load()])
