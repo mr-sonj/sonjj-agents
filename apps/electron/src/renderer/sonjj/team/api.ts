@@ -7,6 +7,10 @@ import type { SharedFolder, TeamOperation, TeamOperations, TeamRequest } from '@
 export const askHere = async <Op extends TeamOperation>(op: Op, request: TeamOperations[Op]['request']): Promise<TeamOperations[Op]['result']> =>
   await finished(window.electronAPI.sonjjTeamHere({ op, ...request } as TeamRequest), id => window.electronAPI.sonjjTeamHere({ op: 'gitWait', id })) as TeamOperations[Op]['result']
 
+/** Asks the computer that has the folder */
+export type Ask = typeof askHere
+export const errorText = (error: unknown) => error instanceof Error ? error.message : String(error)
+
 /** Where the computer of the workspace on screen is; undefined when that is this one. `remote`: the address of its server */
 export function serverHost(remote?: string): string | undefined {
   // The Web UI is on the server itself

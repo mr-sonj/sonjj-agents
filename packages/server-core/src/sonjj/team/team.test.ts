@@ -186,7 +186,7 @@ describe.skipIf(!binary)('what is refused', () => {
 })
 
 describe.skipIf(!binary)('inside a folder that another Syncthing syncs', () => {
-  const w = world(23250)
+  const w = world(23270)
   beforeAll(async () => { w.it.root = await mkdtemp(join(tmpdir(), 'team-')) })
   afterAll(w.end, 30_000)
 
@@ -221,6 +221,119 @@ describe.skipIf(!binary)('inside a folder that another Syncthing syncs', () => {
   }, 150_000)
 })
 
+describe.skipIf(!binary)('what is not synced', () => {
+  const w = world(23280)
+  let p: Awaited<ReturnType<typeof w.pair>>
+  beforeAll(async () => { p = await w.pair() }, 60_000)
+  afterAll(w.end, 30_000)
+  const here = (path: string) => join(p.here, path)
+  const there = (path: string) => join(p.there, path)
+  const put = async (path: string, text = 'x') => { await mkdir(join(path, '..'), { recursive: true }); await writeFile(path, text) }
+  const skip = async (team: Team, lines: string[]) => team.skip((await team.list())[0]!.id, lines)
+  /** Both have sent and received all there was up to now */
+  const settled = async (name: string) => {
+    await put(here(`${name}-1.md`))
+    await until(() => read(there(`${name}-1.md`)))
+    await put(there(`${name}-2.md`))
+    await until(() => read(here(`${name}-2.md`)))
+  }
+
+  test('keys, and settings that start programs, go neither way', async () => {
+    const files = ['.ssh/id_rsa', 'deep/server.pem', 'credentials.json', '.vscode/tasks.json', '.GIT/hooks/pre-commit', '.cursor/mcp.json']
+    for (const file of files) { await put(here(`o/${file}`)); await put(there(`g/${file}`)) }
+    await settled('keys')
+    for (const file of files) expect([existsSync(there(`o/${file}`)), existsSync(here(`g/${file}`))]).toEqual([false, false])
+  }, 60_000)
+
+  test('a list of their own: nothing is deleted, changes stop, and both start again without losing text', async () => {
+    await put(here('drafts/a.md'), 'first')
+    await until(() => read(there('drafts/a.md')))
+    await synced(p.owner, p.guest)
+    await skip(p.owner, ['drafts/', '*.psd'])
+    expect((await p.owner.list())[0]!.skip).toEqual(['drafts', '*.psd'])
+    await put(here('drafts/a.md'), 'only mine')
+    await put(here('drafts/b.md'))
+    await put(here('logo.psd'))
+    await put(there('drafts/guest.md'))
+    await settled('own')
+    expect(await read(there('drafts/a.md'))).toBe('first')
+    expect([existsSync(there('drafts/b.md')), existsSync(there('logo.psd')), existsSync(here('drafts/guest.md'))]).toEqual([false, false, false])
+
+    // Kept when the app starts again
+    await p.owner.close()
+    p.owner = await w.make('owner')
+    expect((await p.owner.list())[0]!.skip).toEqual(['drafts', '*.psd'])
+
+    await skip(p.owner, [])
+    await until(() => read(there('logo.psd')))
+    await until(() => read(here('drafts/guest.md')))
+    await until(async () => await read(there('drafts/a.md')) === 'only mine')
+  }, 90_000)
+
+  test('what is typed in such a file is written here, not left to the other computer', async () => {
+    await put(here('mine.md'), 'text')
+    await until(() => read(there('mine.md')))
+    await synced(p.owner, p.guest)
+    await skip(p.owner, ['mine.md'])
+    await p.owner.editing(here('mine.md'), true)
+    await p.owner.editing(here('a.md'), true)
+    await until(async () => await p.guest.whoEdits(there('a.md')))
+    expect(await p.guest.whoEdits(there('mine.md'))).toBeNull()
+    expect(await p.guest.draft(there('mine.md'), 'text', 'text 2')).toBe(false)
+  }, 60_000)
+
+  test('a list that cannot be is refused and changes nothing', async () => {
+    await skip(p.owner, ['kept'])
+    await expect(skip(p.owner, ['*'])).rejects.toThrow('*')
+    expect((await p.owner.list())[0]!.skip).toEqual(['kept'])
+  }, 30_000)
+
+  test('one list for all folders: also for those shared later, next to the list of each, and kept', async () => {
+    await skip(p.owner, ['own'])
+    await p.owner.skipEverywhere(['*.raw', 'private/'])
+    expect(await p.owner.skippedEverywhere()).toEqual(['*.raw', 'private'])
+    expect((await p.owner.list())[0]!.skip).toEqual(['own'])
+    for (const file of ['all/a.raw', 'all/private/a.md', 'all/own/a.md']) await put(here(file))
+    await settled('all')
+    expect(['a.raw', 'private', 'own'].map(name => existsSync(there(`all/${name}`)))).toEqual([false, false, false])
+
+    await p.owner.close()
+    p.owner = await w.make('owner')
+    expect(await p.owner.skippedEverywhere()).toEqual(['*.raw', 'private'])
+    const later = join(w.it.root, 'later')
+    await put(join(later, 'b.raw'))
+    await put(join(later, 'b.md'))
+    await p.guest.join(readInvite(await p.owner.share(later, { me: 'S' }))!, { me: 'Lan', into: join(w.it.root, 'lan/later') })
+    await until(() => read(join(w.it.root, 'lan/later/b.md')))
+    expect(existsSync(join(w.it.root, 'lan/later/b.raw'))).toBe(false)
+
+    await expect(p.owner.skipEverywhere(['*'])).rejects.toThrow('*')
+    expect(await p.owner.skippedEverywhere()).toEqual(['*.raw', 'private'])
+    await p.owner.skipEverywhere([])
+    await until(() => read(join(w.it.root, 'lan/later/b.raw')))
+    await until(() => read(there('all/private/a.md')))
+    expect(existsSync(there('all/own'))).toBe(false)
+    await p.owner.unshare((await p.owner.list())[1]!.id)
+  }, 90_000)
+
+  test('the list for all folders can be made before anything is shared, and starts nothing', async () => {
+    const fresh = await w.make('fresh', { port: 23290 })
+    await fresh.skipEverywhere(['*.raw'])
+    expect((fresh as unknown as { running: unknown }).running).toBeNull()
+    await fresh.close()
+    expect(await (await w.make('fresh', { port: 23290 })).skippedEverywhere()).toEqual(['*.raw'])
+  }, 30_000)
+
+  test('what the system leaves in a folder does not keep it from being deleted', async () => {
+    await put(here('old/a.md'))
+    await until(() => read(there('old/a.md')))
+    await put(there('old/.DS_Store'))
+    await synced(p.owner, p.guest)
+    await rm(here('old'), { recursive: true })
+    await until(() => !existsSync(there('old')))
+  }, 60_000)
+})
+
 describe.skipIf(!binary)('when things go wrong', () => {
   const w = world(23240)
   let p: Awaited<ReturnType<typeof w.pair>>
@@ -248,8 +361,8 @@ describe.skipIf(!binary)('when things go wrong', () => {
 
   test('with nothing new Syncthing does not count the files again, and what is new is seen', async () => {
     await synced(p.owner, p.guest)
-    // Longer than an answer counts as fresh news
-    await Bun.sleep(4000)
+    // The last news comes about 3 seconds after both have everything, and counts as fresh for 2 more
+    await Bun.sleep(7000)
     const asked: string[] = []
     const { call } = Client.prototype
     Client.prototype.call = function (this: Client, method: string, path: string, body?: unknown) {
@@ -296,7 +409,7 @@ describe.skipIf(!binary)('when things go wrong', () => {
     await mkdir(join(folder, 'sessions'), { recursive: true })
     const other = await w.make('other', { port: 23260, appData: () => [join(folder, 'sessions')] })
     await other.share(folder, { me: 'S' })
-    expect(await read(join(folder, '.stignore'))).toStartWith('/sessions\n')
+    expect(await read(join(folder, '.stignore'))).toStartWith('(?i)/sessions\n')
   }, 30_000)
 
   test('sharing or removing that fails leaves everything as it was', async () => {

@@ -204,7 +204,12 @@ What this means for you as an agent:
 - A file named `x.sync-conflict-<date>-<device>.md` is the other version of `x.md`. When asked to merge, read both, write the result
   to the original name, and delete the copy. Where they contradict each other, ask.
 - Leave `.sonjj/`, `.stfolder` and `.stignore` in the folder alone: syncing depends on them.
-- Never sent: `.env` files except `.env.example`, `.git`, `.claude`, `.mcp.json`, `node_modules`. Each person needs their own.
+- Neither sent nor accepted: passwords and keys (`.env` files except `.env.example`, `.ssh`, `*.pem`, `credentials.json`, …), settings that can
+  start programs (`.git`, `.claude`, `.mcp.json`, `.vscode`, …), `node_modules`, `.venv`. Each person needs their own. *Share…* → *Not synced* has
+  the whole list, and there the user adds names and paths, one per line (`drafts`, `*.psd`, `/clients/acme`). **Settings > Team > Not synced** does the same for
+  all folders, those shared later too. Both apply to that person's computer;
+  on the owner's it keeps files from everybody. Copies others already have stay with them.
+- It goes by name: a password inside a note or a script is sent. Do not write one into a shared folder; warn when you see one there.
 - Do not put a shared folder in iCloud Drive, Dropbox or another Syncthing: two programs syncing one folder damage files.
 - Not connecting: both apps must be open, and port 22100 reachable on the owner's computer or server. Otherwise the owner stops
   sharing and shares again with *They are on another network*.

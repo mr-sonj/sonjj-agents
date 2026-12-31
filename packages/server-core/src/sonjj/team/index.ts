@@ -84,7 +84,7 @@ const nameOfUser = () => { try { return userInfo().username } catch { return '' 
 export async function runTeam(request: TeamRequest): Promise<TeamResult> {
   if (!team) {
     if (request.op === 'teamDraft') return false
-    if (request.op === 'teamList' || request.op === 'teamWho' || request.op === 'teamHere' || request.op === 'teamEditing') return null
+    if (request.op === 'teamList' || request.op === 'teamSkipped' || request.op === 'teamWho' || request.op === 'teamHere' || request.op === 'teamEditing') return null
     throw new Error('This computer cannot share folders')
   }
   switch (request.op) {
@@ -92,6 +92,9 @@ export async function runTeam(request: TeamRequest): Promise<TeamResult> {
     case 'teamShare': return team.share(request.path, { ...request, me: request.me.trim() || nameOfUser() })
     case 'teamRevoke': await team.revoke(request.id, request.device); return null
     case 'teamUnshare': await team.unshare(request.id); return null
+    case 'teamSkip': await team.skip(request.id, request.skip); return null
+    case 'teamSkipped': return team.skippedEverywhere()
+    case 'teamSkipEverywhere': await team.skipEverywhere(request.skip); return null
     case 'teamResolve': await team.resolve(request.id, request.copy, request.keep); return null
     case 'teamVersions': return team.versionsOf(request.id)
     case 'teamPutBack': return team.putBack(request.id, request.versions)

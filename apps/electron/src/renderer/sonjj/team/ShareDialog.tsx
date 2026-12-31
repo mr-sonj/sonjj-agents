@@ -13,12 +13,10 @@ import { useRegisterModal } from '@/context/ModalContext'
 import { navigate, routes } from '@/lib/navigate'
 import { ConfirmDialog } from '../files/ConfirmDialog'
 import type { FilesStore } from '../files/store'
-import { askHere, myName, serverHost, shareOf, standingOf } from './api'
+import { askHere, errorText, myName, serverHost, shareOf, standingOf, type Ask } from './api'
+import { Skipped } from './Skipped'
 import { hereSharesAtom, sharesAtom } from './use-team'
 
-const errorText = (error: unknown) => error instanceof Error ? error.message : String(error)
-/** Asks the computer that has the folder */
-type Ask = typeof askHere
 
 export function ShareDialog({ store, folder, name, isHere = false, onClose }: { store: FilesStore; folder: string; name: string; isHere?: boolean; onClose: () => void }) {
   const { t } = useTranslation()
@@ -34,7 +32,7 @@ export function ShareDialog({ store, folder, name, isHere = false, onClose }: { 
   const [isBusy, setIsBusy] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
   const [asking, setAsking] = React.useState<{ title: string; description: string; action: string; work: () => Promise<unknown> } | null>(null)
-  const [showsVersions, setShowsVersions] = React.useState(false)
+  const [shown, setShown] = React.useState<'versions' | 'skip' | null>(null)
   useRegisterModal(true, onClose)
 
   // The link is for one person. With somebody new in, it is used up
@@ -115,14 +113,17 @@ export function ShareDialog({ store, folder, name, isHere = false, onClose }: { 
 
         {share && (
           <section className="flex flex-wrap gap-2 border-t border-subtle pt-3">
-            <Button size="sm" variant="ghost" aria-expanded={showsVersions} onClick={() => setShowsVersions(!showsVersions)}>{t('sonjjTeam.versions')}</Button>
+            <Button size="sm" variant="ghost" aria-expanded={shown === 'versions'} onClick={() => setShown(shown === 'versions' ? null : 'versions')}>{t('sonjjTeam.versions')}</Button>
+            {/* An older server does not know it */}
+            {share.skip && <Button size="sm" variant="ghost" aria-expanded={shown === 'skip'} onClick={() => setShown(shown === 'skip' ? null : 'skip')}>{t('sonjjTeam.skip')}</Button>}
             <Button size="sm" variant="ghost" className="ml-auto text-destructive" disabled={isBusy}
               onClick={() => setAsking(share.role === 'owner'
                 ? { title: t('sonjjTeam.stopTitle', { name }), description: t('sonjjTeam.accessEnds'), action: t('sonjjTeam.stop'), work: () => ask('teamUnshare', { id: share.id }).then(() => setLink(null)) }
                 : { title: t('sonjjTeam.leaveTitle', { name }), description: t('sonjjTeam.leaveMeans'), action: t('sonjjTeam.leave'), work: () => ask('teamLeave', { id: share.id }) })}>
               {t(share.role === 'owner' ? 'sonjjTeam.stop' : 'sonjjTeam.leave')}
             </Button>
-            {showsVersions && <Versions share={share} ask={ask} store={store} />}
+            {shown === 'versions' && <Versions share={share} ask={ask} store={store} />}
+            {shown === 'skip' && share.skip && <Skipped skip={share.skip} ask={ask} save={skip => ask('teamSkip', { id: share.id, skip }).then(async () => setShares(await ask('teamList', {})))} />}
           </section>
         )}
         {asking && <ConfirmDialog {...asking} onConfirm={() => void attempt(asking.work)} onClose={() => setAsking(null)} />}

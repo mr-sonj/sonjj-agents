@@ -261,8 +261,10 @@ and encrypted traffic. The link lets in one device and nobody after it.
 To keep conflicts rare: saves are sent at once, everyone sees who is changing a file, agents wait for a file that somebody
 else is changing or that is still arriving, and while two people type in one file only the owner's computer writes it. What still
 collides is merged on the owner's computer when the changed lines differ, and otherwise left to a person. Files replaced or
-deleted from another computer are kept for 30 days outside the folder. `.env` files (not `.env.example`), `.git`, `.claude`,
-`.mcp.json` and `node_modules` never leave the computer. Not in the Web UI: it has no computer to copy to, but can share a
+deleted from another computer are kept for 30 days outside the folder. Passwords and keys (`.env` but not
+`.env.example`, `.ssh`, `*.pem`, `credentials.json`, …), settings that can start programs (`.git`, `.claude`, `.mcp.json`, `.vscode`, …) and
+what each computer makes for itself (`node_modules`, `.venv`, …) are neither sent nor accepted. *Not synced* in the *Share…* dialog
+lists them all and takes more names and paths, for this computer; *Settings → Team* does so for all folders, later ones too. Files are judged by name, not by what is in them. Not in the Web UI: it has no computer to copy to, but can share a
 server's folder. *Settings → Team* lists every shared folder and who has it.
 
 Main files: `packages/server-core/src/sonjj/team/`, `packages/shared/src/sonjj/team/`,

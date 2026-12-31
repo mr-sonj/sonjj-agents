@@ -8,7 +8,7 @@ import { createServer } from 'node:net'
 import { homedir } from 'node:os'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
-import { EDITING, ignoreList, samePath } from '@craft-agent/shared/sonjj/team/ignore'
+import { cleanSkip, EDITING, ignoreList, isSkipped, samePath } from '@craft-agent/shared/sonjj/team/ignore'
 import { deviceName, readDeviceName } from '@craft-agent/shared/sonjj/team/invite'
 import type { Conflict, Invite, JoinedState, OldVersion, Person, SharedFolder } from '@craft-agent/shared/sonjj/team/types'
 import { isWithin } from '../shared/trash'
@@ -51,6 +51,8 @@ interface Share {
   me: string
   people: { device: string; name: string }[]
   invites: { hash: string; until: number }[]
+  /** What this person keeps out, besides what nobody sends */
+  skip?: string[]
   /** From the link, until the owner's machine lets this one in */
   secret?: string
   /** The owner's machine has said yes at least once: only then can its no mean that access was taken away */
@@ -92,6 +94,8 @@ const query = (values: Record<string, string>) => new URLSearchParams(values).to
 
 export class Team {
   private shares: Share[] = []
+  /** What the person here keeps out of every folder */
+  private skipped: string[] = []
   private running: Running | null = null
   private starting: Promise<Running> | null = null
   private timer: ReturnType<typeof setTimeout> | null = null
@@ -125,6 +129,10 @@ export class Team {
     return join(this.options.dir, 'shares.json')
   }
 
+  private get skipFile() {
+    return join(this.options.dir, 'skip.json')
+  }
+
   /** One change at a time, or two would save over each other */
   private inTurn<T>(work: () => Promise<T>): Promise<T> {
     const next = this.turn.then(work, work)
@@ -141,6 +149,8 @@ export class Team {
 
   /** Nothing runs until something is shared */
   async open(): Promise<void> {
+    // Also with nothing shared yet: it is for the first folder too
+    if (existsSync(this.skipFile)) this.skipped = JSON.parse(await readFile(this.skipFile, 'utf8')) as string[]
     if (!existsSync(this.file)) return
     this.shares = JSON.parse(await readFile(this.file, 'utf8')) as Share[]
     await this.dropOldVersions().catch(error => this.options.log?.('Old versions', error))
@@ -262,7 +272,7 @@ export class Team {
     let wanted = isFresh ? undefined : this.ignores.get(share.id)
     if (!wanted) {
       const own = (await Promise.all((this.options.appData?.() ?? []).map(real))).filter(path => path !== share.path && isWithin(path, share.path))
-      wanted = ignoreList(own.map(path => relative(share.path, path).split(sep).join('/')))
+      wanted = ignoreList(own.map(path => relative(share.path, path).split(sep).join('/')), this.skipOf(share))
       this.ignores.set(share.id, wanted)
     }
     const file = join(share.path, '.stignore')
@@ -473,6 +483,48 @@ export class Team {
     // Kept for 30 days from now
     await utimes(this.versions(share.id), new Date(this.now()), new Date(this.now())).catch(() => {})
     await this.save()
+  }
+
+  private skipOf = ({ skip = [] }: Share) => [...this.skipped, ...skip]
+
+  skippedEverywhere = async (): Promise<string[]> => this.skipped
+
+  /** For every folder on this machine, those that are shared or joined later too */
+  async skipEverywhere(lines: string[]): Promise<void> {
+    await this.inTurn(async () => {
+      const skipped = cleanSkip(lines)
+      await mkdir(this.options.dir, { recursive: true, mode: 0o700 })
+      await writeFile(`${this.skipFile}.new`, JSON.stringify(skipped), { mode: 0o600 })
+      await rename(`${this.skipFile}.new`, this.skipFile)
+      this.skipped = skipped
+      this.ignores.clear()
+      // One in trouble does not stop the others; its list is written at a later look
+      for (const share of this.shares.filter(isLive)) {
+        await this.attempt(share.id, async () => { if (await this.guardSecrets(share)) await this.push(share) })
+      }
+    })
+  }
+
+  /** Files already there stay on every machine; they only stop following each other */
+  async skip(id: string, lines: string[]): Promise<void> {
+    await this.inTurn(async () => {
+      const share = this.find(id)
+      if (!isLive(share)) throw new Error('This folder is not shared')
+      if (!existsSync(share.path)) throw new Error('This folder is not there now')
+      const before = share.skip
+      share.skip = cleanSkip(lines)
+      try {
+        // Saved first: a list only in `.stignore` would be written over at the next look
+        await this.save()
+        await this.guardSecrets(share)
+      } catch (error) {
+        share.skip = before
+        this.ignores.delete(id)
+        await this.save().catch(() => {})
+        throw error
+      }
+      await this.push(share)
+    })
   }
 
   /** Paths come from the app: only what is a conflict here now */
@@ -728,8 +780,8 @@ export class Team {
   }
 
   private async describe(share: Share): Promise<SharedFolder> {
-    const { id, path, given, name, role, outside, copy } = share
-    const known = { id, path: given ?? path, real: path, name, role, outside, conflicts: this.conflicts.get(id) ?? [], people: [] }
+    const { id, path, given, name, role, outside, copy, skip = [] } = share
+    const known = { id, path: given ?? path, real: path, name, role, outside, skip, conflicts: this.conflicts.get(id) ?? [], people: [] }
     if (share.revoked) return { ...known, state: 'revoked', ...(copy && { copy }) }
     try {
       const problem = await this.problemOf(share)
@@ -773,12 +825,15 @@ export class Team {
 
   folders = (): string[] => this.shares.filter(isLive).map(share => share.path)
 
+  /** The shared file at this path. One that is not synced is like any other file: nobody else has to know, or writes it */
   private async at(path: string): Promise<{ share: Share; inside: string } | null> {
     if (!this.shares.length) return null
     const wanted = samePath(await real(path))
     for (const share of this.shares) {
       const root = samePath(share.path)
-      if (isLive(share) && wanted.startsWith(root + sep)) return { share, inside: wanted.slice(root.length + 1).split(sep).join('/') }
+      if (!isLive(share) || !wanted.startsWith(root + sep)) continue
+      const inside = wanted.slice(root.length + 1).split(sep).join('/')
+      return isSkipped(inside, this.ignores.get(share.id) ?? ignoreList([], this.skipOf(share))) ? null : { share, inside }
     }
     return null
   }

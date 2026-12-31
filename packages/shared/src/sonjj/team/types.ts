@@ -37,6 +37,8 @@ export interface SharedFolder {
   copy?: 'trash' | 'kept'
   /** Why files do not arrive or leave, in Syncthing's or the system's words */
   problem?: string
+  /** Names and paths this computer neither sends nor accepts, besides those nobody does. Not there from an older server */
+  skip?: string[]
   /** Two versions of one file that could not be merged */
   conflicts: Conflict[]
 }
@@ -58,6 +60,11 @@ export interface TeamOperations {
   teamShare: { request: { path: string; me: string; outside?: boolean; host?: string }; result: string }
   teamRevoke: { request: { id: string; device: string }; result: null }
   teamUnshare: { request: { id: string }; result: null }
+  /** The whole list, one name or path each */
+  teamSkip: { request: { id: string; skip: string[] }; result: null }
+  /** The same for every folder of that machine. Null when it cannot share */
+  teamSkipped: { request: object; result: string[] | null }
+  teamSkipEverywhere: { request: { skip: string[] }; result: null }
   /** `keep`: which of the two stays under the name of the file; `both` gives the other one a name of its own */
   teamResolve: { request: { id: string; copy: string; keep: 'original' | 'copy' | 'both' }; result: null }
   /** Newest first */

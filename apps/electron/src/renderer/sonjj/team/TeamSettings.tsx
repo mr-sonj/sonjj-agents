@@ -6,11 +6,14 @@ import type { SharedFolder } from '@craft-agent/shared/sonjj/team/types'
 import { SettingsCard, SettingsPage, SettingsRow, SettingsSection } from '@/components/settings'
 import { Button } from '@/components/ui/button'
 import { useActiveWorkspace } from '@/context/AppShellContext'
-import { canJoin, currentShares, serverHost, standingOf } from './api'
+import { useFilesStore } from '../files/use-files'
+import { askHere, canJoin, currentShares, serverHost, standingOf } from './api'
+import { SkippedEverywhere } from './Skipped'
 import { hereSharesAtom, joinLinkAtom, sharesAtom, sharingAtom } from './use-team'
 
 export function TeamSettings() {
   const { t } = useTranslation()
+  const store = useFilesStore()
   const shares = useAtomValue(sharesAtom)
   const openShare = useSetAtom(sharingAtom)
   const openJoin = useSetAtom(joinLinkAtom)
@@ -46,6 +49,14 @@ export function TeamSettings() {
         {/* Not known yet, or computers that cannot share */}
         {!computers.length && <SettingsCard><p className="px-4 py-3 text-sm text-muted-foreground">{t('sonjjTeam.unavailable')}</p></SettingsCard>}
       </SettingsSection>
+      {computers.length > 0 && (
+        <SettingsSection title={t('sonjjTeam.skip')} description={t('sonjjTeam.skipEverywhereDesc')}>
+          {computers.map(({ title, isHere }) => {
+            const ask = isHere ? askHere : store?.api
+            return ask && <SettingsCard key={`${isHere}:${title}`}><SkippedEverywhere title={computers.length > 1 ? title : undefined} ask={ask} /></SettingsCard>
+          })}
+        </SettingsSection>
+      )}
     </SettingsPage>
   )
 }

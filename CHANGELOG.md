@@ -5,6 +5,17 @@ the app shows these sections in What's New. Patch versions hold fixes and smalle
 large new feature, major versions a change you have to act on. Versions up to 0.16.5-mod.3 were numbered
 differently. Each feature is described in [FEATURES.md](FEATURES.md).
 
+## 1.8.1
+
+- **Shared folders keep more to themselves.** Besides `.env` files, passwords and keys such as `.ssh`, `.aws`, `.npmrc`, `*.pem` and
+  `credentials.json` are no longer sent, and neither are settings that can start programs, such as `.vscode`, `.cursor` and `.husky`, or
+  what each computer makes for itself, such as `.venv`. Nothing is accepted under these names either. **Copies that were already sent
+  stay on the other computers**: delete them there, and replace any password or key that was among them. Update the app on every
+  computer, and the server too for a folder on a server.
+- **Choose what else is not synced**: *Share…* → *Not synced* shows the whole list, and takes files and folders of your own, one per line.
+  *Settings → Team* has the same for all folders at once, those you share later too.
+- A folder deleted by one person no longer stays behind on another computer because of a `.DS_Store` or `Thumbs.db` in it.
+
 ## 1.8.0
 
 - **Share a folder with other people.** Right-click a folder in Files, choose *Share…* and send the link. Whoever opens it
