@@ -356,7 +356,7 @@ test('the home folder: no app data in the search, and no reading of every note i
   put('other.md', '[[note]]')
   put('Library/app/note.md')
   put('work/Library/note.md')
-  expect(await walk(root, [], root)).toEqual(['/note.md', '/other.md', '/work/Library/note.md'].sort())
+  expect((await walk(root, [], root)).sort()).toEqual(['/note.md', '/other.md', '/work/Library/note.md'])
   const atHome = new Explorer(root, join(base, 'ws'), async () => {}, () => [], root)
   expect(await atHome.run({ op: 'backlinks', path: note })).toEqual([])
   expect(await atHome.run({ op: 'graph' })).toBe(null)
