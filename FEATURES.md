@@ -103,6 +103,9 @@ working directory as a tree; files open in tabs between the list and the chat, s
 open the app again. Pictures, PDFs and other files open as they do elsewhere in the app. On a remote server, the files
 are the server's.
 
+- **Next to the chats**: when the open chat works in a folder below the workspace's, that folder is a tree at the bottom of the Chats tab. It follows as you go from chat
+  to chat, can be resized and closed, and does what the Files tab does. A Git repository in there shows its changes and history, also when the
+  workspace's folder is in none.
 - **Finding**: the box over the tree looks for names, then for text in the Markdown notes, with or without accents.
   ⌘O opens a file by name from anywhere, and ⌘F finds and replaces in the open file.
 - **With the chat**: add a file, or just the text you selected, to the message. Links to text files in the chat open in

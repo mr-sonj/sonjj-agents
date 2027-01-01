@@ -58,6 +58,15 @@ export function GitPanel({ files, root }: { files: FilesStore; root: string }) {
     }
   }
 
+  // Of a repository below a folder that is in none
+  if (history !== null && (!status || status === 'no-repository')) {
+    return (
+      <div className="flex max-h-[50%] shrink-0 flex-col gap-1.5 border-t border-subtle px-2 py-2">
+        <GitHistory key={history} files={files} git={git} root={root} path={history} attempt={attempt} onDiff={setDiff} />
+        {diff && <GitDiff diff={diff} onClose={() => setDiff(null)} />}
+      </div>
+    )
+  }
   if (!status || status === 'no-repository') {
     if (!status && !error) return null
     return (

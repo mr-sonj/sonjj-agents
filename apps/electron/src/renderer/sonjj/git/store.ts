@@ -16,6 +16,8 @@ export interface GitState {
   busy: boolean
   /** The file or folder whose earlier commits are shown in place of the changes */
   history: string | null
+  /** The folder of the chat on screen, when it is in a repository of its own */
+  inside: { folder: string; changes: GitChange[] } | null
 }
 
 /** What was typed in a file is not on disk, so git would work without it. */
@@ -52,10 +54,15 @@ export function marksOf(changes: GitChange[]): Map<string, Mark> {
   return marks
 }
 
+const changesIn = (status: GitState['status']) => status && status !== 'no-repository' ? status.changes : []
+
 export class GitStore {
   private listeners = new Set<() => void>()
   private asked = 0
-  state: GitState = { status: null, marks: new Map(), error: null, busy: false, history: null }
+  private askedInside = 0
+  /** Where the chat on screen works. The workspace's own status leaves out a repository in there */
+  private folder: string | null = null
+  state: GitState = { status: null, marks: new Map(), error: null, busy: false, history: null, inside: null }
   /** The message being typed; kept while the tree is out of sight */
   message = ''
   /** Where to push the first time, kept for when it did not work */
@@ -77,12 +84,32 @@ export class GitStore {
 
   showHistory = (path: string | null) => this.update({ history: path })
 
+  /** Null for a chat that works in the workspace's own folder. */
+  setFolder(folder: string | null): void {
+    if (folder === this.folder) return
+    this.folder = folder
+    void this.loadInside()
+  }
+
   async load(): Promise<void> {
+    await Promise.all([this.loadRoot(), this.loadInside()])
+  }
+
+  private async loadInside(): Promise<void> {
+    const turn = ++this.askedInside
+    const { folder } = this
+    const status = folder === null ? null : await this.files.api('gitStatus', { folder }).catch(() => null)
+    if (turn !== this.askedInside) return
+    const inside = folder !== null && status && status !== 'no-repository' ? { folder, changes: status.changes } : null
+    if (inside || this.state.inside) this.update({ inside, marks: marksOf([...changesIn(this.state.status), ...inside?.changes ?? []]) })
+  }
+
+  private async loadRoot(): Promise<void> {
     const turn = ++this.asked
     try {
       const status = await this.files.api('gitStatus', {})
       // Only the last answer counts
-      if (turn === this.asked) this.update({ status, marks: marksOf(status && status !== 'no-repository' ? status.changes : []), error: null })
+      if (turn === this.asked) this.update({ status, marks: marksOf([...changesIn(status), ...this.state.inside?.changes ?? []]), error: null })
     } catch (error) {
       const said = error instanceof Error ? error.message : String(error)
       // A server from before Git was here: as if there were none

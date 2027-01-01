@@ -2,7 +2,12 @@
 
 import { atom } from 'jotai'
 
-export const listTabAtom = atom<'chats' | 'files' | 'tasks'>('chats')
+export type ListTab = 'chats' | 'files' | 'tasks'
+
+/** What was picked. What is on screen is `shownTab`: not every workspace has tasks */
+export const listTabAtom = atom<ListTab>('chats')
+
+export const shownTab = (picked: ListTab, hasTasks: boolean): ListTab => picked === 'tasks' && !hasTasks ? 'chats' : picked
 
 /** `false` goes to the chats, from the tasks too */
 export const filesShownAtom = atom(

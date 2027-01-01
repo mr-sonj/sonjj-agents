@@ -50,6 +50,12 @@ async function findUnlisted(store: FilesStore, root: string, path: string): Prom
   return found && isSamePath(found, path) ? { path: found, kind: 'file' } : null
 }
 
+/** The folder a chat works in, spelled as in the tree; null when it is not there. Fails when that could not be found out. */
+export async function findFolder(store: FilesStore, path: string): Promise<string | null> {
+  const found = await find(store, path)
+  return found?.place.kind === 'folder' ? found.place.path : null
+}
+
 /** The path of a file or folder in the tree, from what an agent in `folder` calls it. */
 export async function findInTree(path: string, folder?: string): Promise<string | null> {
   const store = uncoveredStore()

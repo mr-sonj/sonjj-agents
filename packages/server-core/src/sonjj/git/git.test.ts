@@ -103,6 +103,35 @@ describe('status', () => {
   })
 })
 
+describe('a repository below the folder', () => {
+  const inner = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd: join(root, 'app'), encoding: 'utf8', stdio: 'pipe' }).trim()
+  beforeEach(() => {
+    put('app/src/a.ts', 'one')
+    inner('init', '-q')
+    inner('add', '-A')
+    inner('commit', '-qm', 'inner first')
+    put('app/src/a.ts', 'two')
+  })
+
+  test('its changes, asked for by a folder in it; null for a folder in none of its own', async () => {
+    const ask = (folder: string) => run<GitStatus | null>({ op: 'gitStatus', folder: join(root, folder) })
+    for (const folder of ['app', 'app/src']) expect((await ask(folder))?.changes).toEqual([{ path: join(root, 'app/src/a.ts'), kind: 'modified' }])
+    for (const folder of ['', 'sub']) expect(await ask(folder)).toBeNull()
+    await expect(ask('../bin')).rejects.toThrow('outside')
+  })
+
+  test('its history, and an old version put back', async () => {
+    const path = join(root, 'app/src/a.ts')
+    const { commits } = await run<{ commits: GitCommit[] }>({ op: 'gitLog', path, limit: 9 })
+    expect(commits.map(commit => [commit.title, commit.file?.path])).toEqual([['inner first', path]])
+    const { id } = commits[0]!
+    expect(await run<GitCommitFile[]>({ op: 'gitCommitFiles', id, path: join(root, 'app') })).toEqual([{ path, kind: 'new' }])
+    expect(await run<GitDiff>({ op: 'gitCommitDiff', id, path })).toEqual({ original: '', modified: 'one' })
+    await run({ op: 'gitRestore', id, path, to: path })
+    expect(readFileSync(path, 'utf8')).toBe('one')
+  })
+})
+
 describe('diff', () => {
   const diff = (name: string, folder = root) => run<GitDiff>({ op: 'gitDiff', path: join(folder, name) }, folder)
 

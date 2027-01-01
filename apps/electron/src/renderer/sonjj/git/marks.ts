@@ -20,12 +20,12 @@ const SETTLE_MS = 50
 /** For what is always on screen: asks again whenever the disk may have changed, and gives back how many files changed since the last commit. */
 export function useChangedCount(files: FilesStore): number {
   const store = gitStore(files)
-  const refreshes = useSelected(files, state => state.refreshes)
+  const looks = useSelected(files, state => state.looks)
   const saves = useSelected(files, state => state.saves)
   React.useEffect(() => {
     const timer = setTimeout(() => void store.load(), SETTLE_MS)
     return () => clearTimeout(timer)
-  }, [store, refreshes, saves])
+  }, [store, looks, saves])
   return useSelected(store, ({ status }) => status && status !== 'no-repository' ? status.changes.length : 0)
 }
 

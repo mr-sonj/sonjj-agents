@@ -6738,6 +6738,22 @@ export class SessionManager implements ISessionManager {
     }
   }
 
+  /** Folders got another name or place: the chats that work in them go along. `moved` gives the new path, null for one that stayed. */
+  followMovedFolders(moved: (path: string) => string | null): void {
+    for (const managed of this.sessions.values()) {
+      const path = managed.workingDirectory && moved(managed.workingDirectory)
+      if (!path) continue
+      managed.workingDirectory = path
+      managed.agent?.updateWorkingDirectory(path)
+      // Nothing was said yet, so no transcript is filed under the old path
+      if (!managed.sdkSessionId && !managed.agent) managed.sdkCwd = path
+      invalidateContextFileCache(path)
+      invalidateSkillsCache()
+      this.persistSession(managed)
+      this.sendEvent({ type: 'working_directory_changed', sessionId: managed.id, workingDirectory: path }, managed.workspace.id)
+    }
+  }
+
   /**
    * A folder picked in the chat is the user's, the workspace's own folder too; a reset leaves the
    * first message free to pick again (`default`). Counted, so a pick made while the router runs is

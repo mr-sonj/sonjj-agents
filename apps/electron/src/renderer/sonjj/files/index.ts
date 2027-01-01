@@ -1,3 +1,4 @@
+export { ChatFiles } from './ChatFiles'
 export { FilePane, filePaneBetweenAtom } from './FilePane'
 export { FilesNavigator } from './FilesNavigator'
 export { FilesTabs } from './FilesTabs'

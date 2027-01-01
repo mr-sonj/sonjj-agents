@@ -1,6 +1,6 @@
 /** Git for the workspace's folder: what changed since the last commit, and undoing, committing and pushing it. */
 
-import { access, chmod, lstat, mkdir, readFile, readlink, writeFile } from 'node:fs/promises'
+import { access, chmod, lstat, mkdir, readFile, readlink, stat, writeFile } from 'node:fs/promises'
 import { homedir, hostname } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import type { FileContent, GitChange, GitCommitNeeds, GitDiff, GitRequest, GitResult, GitSignIn, GitStatus } from '@craft-agent/shared/sonjj/files/types'
@@ -279,9 +279,31 @@ async function pull(root: string): Promise<GitSignIn | null> {
   }
 }
 
+/** The top of the repository a path is in, when that is one of its own below the root; else null. Spelled as the path is. */
+async function repositoryBelow(root: string, path: string): Promise<string | null> {
+  let folder = path
+  // A file, or one that is gone
+  while (folder !== root && !(await stat(folder).catch(() => null))?.isDirectory()) folder = dirname(folder)
+  if (folder === root) return null
+  const up = await git(folder, ['rev-parse', '--show-cdup']).then(String, () => null)
+  if (up === null) return null
+  const top = resolve(folder, up.trim())
+  // Above the root or the root itself: not one of its own
+  return top !== root && isWithin(top, root) ? top : null
+}
+
 export async function runGit(root: string, explorer: Explorer, request: Exclude<GitRequest, { op: 'gitWait' }>, complete: Complete, home = homedir()): Promise<GitResult> {
+  // Earlier commits are looked for in the repository that has them
+  if (request.op === 'gitLog' || request.op === 'gitCommitFiles' || request.op === 'gitCommitDiff' || request.op === 'gitRestore') {
+    root = await repositoryBelow(root, await explorer.allowed(request.path)) ?? root
+  }
   switch (request.op) {
     case 'gitStatus': {
+      if (request.folder !== undefined) {
+        const folder = await explorer.allowed(request.folder)
+        if (!await repositoryBelow(root, folder)) return null
+        root = folder
+      }
       const found = await status(root).catch((error: Error) => {
         if (error.message === NOT_INSTALLED) return undefined
         throw error

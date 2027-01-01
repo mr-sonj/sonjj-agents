@@ -10,8 +10,8 @@ import { HeaderIconButton } from '@/components/ui/HeaderIconButton'
 import { StyledContextMenuItem } from '@/components/ui/styled-context-menu'
 import { cn } from '@/lib/utils'
 import { ConfirmDialog } from '../files/ConfirmDialog'
-import { folderOf, nameOf } from '../files/paths'
-import type { FilesStore } from '../files/store'
+import { folderOf, isIn, nameOf } from '../files/paths'
+import { showShownTree, type FilesStore } from '../files/store'
 import { errorText, useSelected } from '../files/use-files'
 import { diffSettings, type ShownDiff } from './GitDiff'
 import { MARKS, MAX_ROWS } from './marks'
@@ -31,7 +31,7 @@ export function GitHistory({ files, git, root, path, attempt, onDiff }: {
   onDiff: (diff: ShownDiff) => void
 }) {
   const { t, i18n } = useTranslation()
-  const status = useSelected(git, state => state.status)
+  const marks = useSelected(git, state => state.marks)
   const busy = useSelected(git, state => state.busy)
   const [limit, setLimit] = React.useState(PAGE)
   const [found, setFound] = React.useState<{ commits: GitCommit[]; more: boolean } | null>(null)
@@ -39,7 +39,7 @@ export function GitHistory({ files, git, root, path, attempt, onDiff }: {
   const [open, setOpen] = React.useState<string | null>(null)
   const [restoring, setRestoring] = React.useState<Restoring | null>(null)
 
-  // The status is a new one each time the disk was looked at
+  // The marks are new ones each time the disk was looked at
   React.useEffect(() => {
     let stale = false
     files.api('gitLog', { path, limit }).then(
@@ -47,7 +47,7 @@ export function GitHistory({ files, git, root, path, attempt, onDiff }: {
       err => { if (!stale) setError(errorText(err)) },
     )
     return () => { stale = true }
-  }, [files, path, limit, status])
+  }, [files, path, limit, marks])
 
   const timeOf = React.useMemo(() => {
     const format = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short', timeStyle: 'short' })
@@ -156,14 +156,14 @@ function RestoreButton({ disabled, onClick }: { disabled: boolean; onClick: () =
   return <RowButton icon={<RotateCcw className="size-3.5" />} label={t('sonjjGit.restore')} disabled={disabled} onClick={onClick} />
 }
 
-/** In the menu of a file or folder in the tree; nothing when it is not in a repository. */
+/** In the menu of a file or folder in a tree; nothing when it is not in a repository. The history is in the Files tab. */
 export function HistoryMenuItem({ files, path }: { files: FilesStore; path: string }) {
   const { t } = useTranslation()
   const git = gitStore(files)
-  const inRepository = useSelected(git, ({ status }) => !!status && status !== 'no-repository')
+  const inRepository = useSelected(git, ({ status, inside }) => (!!status && status !== 'no-repository') || (inside !== null && isIn(path, inside.folder)))
   if (!inRepository) return null
   return (
-    <StyledContextMenuItem onSelect={() => git.showHistory(path)}>
+    <StyledContextMenuItem onSelect={() => { git.showHistory(path); files.setQuery(''); showShownTree() }}>
       <History className="h-3.5 w-3.5" />{t('sonjjGit.history')}
     </StyledContextMenuItem>
   )

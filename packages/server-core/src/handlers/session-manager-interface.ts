@@ -129,6 +129,8 @@ export interface ISessionManager {
   /** Start a hidden, app-labelled turn in an idle session; false (nothing sent) when missing or busy. */
   wakeIdleSessionWithNotice(sessionId: string, text: string): boolean
   updateWorkingDirectory(sessionId: string, path: string): void
+  /** `moved` gives the new path of a folder, null for one that stayed where it was. */
+  followMovedFolders(moved: (path: string) => string | null): void
   /** Folders for the message a new chat is writing; `null` when auto working directory does not apply. */
   suggestFolders(sessionId: string, draft: import('@craft-agent/shared/protocol').FolderDraft): Promise<import('@craft-agent/shared/protocol').FolderSuggestions | null>
   setSessionSources(sessionId: string, sourceSlugs: string[]): Promise<void>

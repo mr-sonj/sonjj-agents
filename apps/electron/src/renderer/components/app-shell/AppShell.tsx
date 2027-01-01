@@ -141,7 +141,7 @@ import { PanelHeader } from "./PanelHeader"
 import { FabNewChat } from "./FabNewChat"
 import { SendToWorkspaceDialog } from "./SendToWorkspaceDialog"
 import { NewProjectDialog, newSessionParams, shownProject, watchSkills } from "@/sonjj/project-folders"
-import { FilePane, FilesNavigator, FilesTabs, filesShownAtom } from "@/sonjj/files"
+import { ChatFiles, FilePane, FilesNavigator, FilesTabs, filesShownAtom } from "@/sonjj/files"
 import { useFilesRequested } from "@/sonjj/files"
 import { DeleteChatsDialog } from "@/sonjj/delete-chats"
 import { inAllSessions, inStatusList, isRunOf, listAutomationRuns, listedAutomation, markChatsReadAtom, runGroupingAtom, runPlacesAtom, runsNavItems, SIDEBAR_TABS_ID, SidebarTabs, type SidebarTab } from "@/sonjj/automation-runs"
@@ -2799,6 +2799,7 @@ function AppShellContent({
                 />
               </>
             )}
+            <ChatFiles />
             {/* Mobile/compact-only FAB for starting a new chat — only on the
                 session list itself, not when a chat is open (it would overlap
                 the chat input). */}

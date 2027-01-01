@@ -13,6 +13,11 @@ differently. Each feature is described in [FEATURES.md](FEATURES.md).
   notification or count as unread; a dot on the Automation tab says there is something new to read. Write in a run and it stays in All
   Sessions as a chat of yours. No status leaves out the same runs.
   For a workspace on a server, update the server too.
+- **The files of each chat, below the chats.** When the open chat works in a folder of its own, that folder is at the bottom of the Chats tab, and follows as you go from
+  chat to chat. Open, rename or add files there as in Files. Drag its edge to make it larger, or click its name to close it. A folder in a Git repository of
+  its own shows what changed there, and has the history of its files.
+- **Files an agent makes or changes show up while it works**, in the tree and in open tabs, and not only when it is done.
+- Rename or move a folder in Files, and the chats that work in it go along. They used to be left with a folder that was gone. For a workspace on a server, update the server too.
 - **A shorter sidebar.** Sources, Skills, Settings and What's New are icons in one line at the bottom, in every tab, with the number of
   sources and skills; rest the mouse on one for its name, right-click Sources or Skills to add one. APIs, MCPs and local folders are now tabs above the list of sources.
   Pages have a tab of their own, next to Automation, with their folders and drag and drop as before. New Page is in it, the icon of a page tells its

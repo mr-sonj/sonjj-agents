@@ -89,6 +89,10 @@ The **Files** tab beside **Chats**, above the session list, shows the workspace'
 (UTF-8, up to 2 MB) open in tabs next to the chat and save as the user types; pictures, PDFs and others open in a
 preview.
 
+- **The folder of the open chat** is a tree at the bottom of the **Chats** tab, and follows when the user picks another chat. Its top edge
+  can be dragged, a click on its name closes it, `+` adds a file or folder, and the last button shows the folder in the Files tab. A chat that works in the
+  workspace's own folder, as most new ones do, has no such tree. For one outside that folder, or whose folder was moved or deleted, it only says where that is.
+- **Renaming or moving a folder** there takes the chats that work in it along. Doing that in your shell does not.
 - **Links to files and folders in your answers** open with one click: see [below](#links-to-files-in-the-chat).
 - **Finding**: the box over the tree looks for file names, then for text in the Markdown notes, with or without accents. ⌘O opens a
   file by name from anywhere, and ⌘F finds and replaces in the open file (Ctrl on Windows and Linux).
@@ -179,6 +183,8 @@ panel when Git is not installed there, or when the working directory is the home
 
 - It commits every change in the folder: there is no choice of single files, and there are no branches. In a larger repository
   it shows and commits only what is in this folder. For the rest, use `git` in your shell.
+- A repository in a folder below the working directory keeps its own changes: the tree colors them while the open chat works in it, and
+  **History** works there. Commit them with `git` in your shell.
 - New files that may hold secrets are asked about before a commit. For the AI message the start of the changed files goes to the
   small model of the workspace's connection, but never the text of files such as `.env`.
 - It uses the Git and the sign-in of the computer the files are on. When a push is refused there, the user signs in on

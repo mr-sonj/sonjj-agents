@@ -87,23 +87,11 @@ export function FilesNavigator({ compensateForStoplight }: { compensateForStopli
   )
 }
 
-function Files({ store, workspaceId, isRemote, compensateForStoplight }: {
-  store: FilesStore
-  workspaceId: string
-  isRemote: boolean
-  compensateForStoplight: boolean
-}) {
-  const { t } = useTranslation()
+/** The workspace's folder: undefined until it is known, null when it has none. */
+export function useRoot(store: FilesStore) {
   const refreshes = useSelected(store, state => state.refreshes)
   const [root, setRoot] = React.useState<FileEntry | null>()
   const [error, setError] = React.useState<string | null>(null)
-  const [naming, setNaming] = React.useState<Naming | null>(null)
-  const [trashing, setTrashing] = React.useState<FileEntry | null>(null)
-  const [renaming, setRenaming] = React.useState<Renaming | null>(null)
-  const [shownDots, toggleDot] = useShownDots(workspaceId)
-  const [dotNames, setDotNames] = React.useState<ReadonlySet<string>>(new Set())
-  const openFile = useOpenFile(store)
-
   React.useEffect(() => {
     let stale = false
     store.api('root', {}).then(
@@ -112,6 +100,19 @@ function Files({ store, workspaceId, isRemote, compensateForStoplight }: {
     )
     return () => { stale = true }
   }, [store, refreshes])
+
+  return { root, error }
+}
+
+/** What the rows of a tree can do, and the dialogs some of it needs. `root`: the top of the workspace's files */
+export function useTree(store: FilesStore, workspaceId: string, isRemote: boolean, root: string | undefined) {
+  const { t } = useTranslation()
+  const [naming, setNaming] = React.useState<Naming | null>(null)
+  const [trashing, setTrashing] = React.useState<FileEntry | null>(null)
+  const [renaming, setRenaming] = React.useState<Renaming | null>(null)
+  const [shownDots, toggleDot] = useShownDots(workspaceId)
+  const [dotNames, setDotNames] = React.useState<ReadonlySet<string>>(new Set())
+  const openFile = useOpenFile(store)
 
   const attempt = async (action: Promise<unknown>) => {
     try {
@@ -126,7 +127,7 @@ function Files({ store, workspaceId, isRemote, compensateForStoplight }: {
   const rename = async ({ entry, to }: Pick<Renaming, 'entry' | 'to'>, updatesLinks: boolean) => {
     warnOf(await store.rename(entry.path, to, updatesLinks))
     if (to.folder === undefined) return
-    if (to.folder !== root?.path) store.toggleFolder(to.folder, true)
+    if (to.folder !== root) store.toggleFolder(to.folder, true)
     // Dropped in the wrong place easily
     const undo = () => void attempt(store.rename(`${to.folder}/${entry.name}`, { name: entry.name, folder: folderOf(entry.path) }, updatesLinks).then(warnOf))
     toast.success(t('sonjjFiles.moved', { name: entry.name, to: nameOf(to.folder) }), { action: { label: t('sonjjFiles.undo'), onClick: undo } })
@@ -169,6 +170,46 @@ function Files({ store, workspaceId, isRemote, compensateForStoplight }: {
     move: (entry, folder) => void latest.current.move(entry, { name: entry.name, folder }).catch(err => toast.error(errorText(err))),
     reveal: isRemote || window.electronAPI.getRuntimeEnvironment() === 'web' ? null : path => void window.electronAPI.showInFolder(path),
   }), [store, shownDots, isRemote, workspaceId, t])
+  const dialogs = (
+    <>
+      <NameDialog naming={naming} onSubmit={submitName} onClose={() => setNaming(null)} />
+      {renaming && (
+        <ConfirmDialog
+          title={renaming.to.folder === undefined
+            ? t('sonjjFiles.renameTitle', { name: renaming.entry.name, to: renaming.to.name })
+            : t('sonjjFiles.moveTitle', { name: renaming.entry.name, to: nameOf(renaming.to.folder) })}
+          description={t('sonjjFiles.renameDesc', { links: renaming.links, notes: renaming.notes })}
+          action={t(renaming.to.folder === undefined ? 'sonjjFiles.renameAndUpdate' : 'sonjjFiles.moveAndUpdate')}
+          danger={false}
+          other={{ action: t(renaming.to.folder === undefined ? 'sonjjFiles.renameOnly' : 'sonjjFiles.moveOnly'), onConfirm: () => void attempt(rename(renaming, false)) }}
+          onConfirm={() => void attempt(rename(renaming, true))}
+          onClose={() => setRenaming(null)}
+        />
+      )}
+      {trashing && (
+        <ConfirmDialog
+          title={t('sonjjFiles.trashTitle', { name: trashing.name })}
+          description={t('sonjjFiles.trashDesc')}
+          action={t('sonjjFiles.trash')}
+          onConfirm={() => void attempt(trash(trashing))}
+          onClose={() => setTrashing(null)}
+        />
+      )}
+    </>
+  )
+  return { tree, dotNames, toggleDot, dialogs }
+}
+
+function Files({ store, workspaceId, isRemote, compensateForStoplight }: {
+  store: FilesStore
+  workspaceId: string
+  isRemote: boolean
+  compensateForStoplight: boolean
+}) {
+  const { t } = useTranslation()
+  const { root, error } = useRoot(store)
+  const { tree, dotNames, toggleDot, dialogs } = useTree(store, workspaceId, isRemote, root?.path)
+  const { shownDots } = tree
   const shares = useAtomValue(sharesAtom)
   const setSharing = useSetAtom(sharingAtom)
   const rootShare = root ? shareOf(shares, root.path) : null
@@ -184,19 +225,7 @@ function Files({ store, workspaceId, isRemote, compensateForStoplight }: {
           <>
             {root && (
               <>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <HeaderIconButton icon={<Plus className="h-4 w-4" />} aria-label={t('sonjjFiles.new')} />
-                  </DropdownMenuTrigger>
-                  <StyledDropdownMenuContent align="end">
-                    <StyledDropdownMenuItem onSelect={() => setNaming({ kind: 'file', folder: root.path })}>
-                      <FilePlus className="h-3.5 w-3.5" />{t('sonjjFiles.newFile')}
-                    </StyledDropdownMenuItem>
-                    <StyledDropdownMenuItem onSelect={() => setNaming({ kind: 'folder', folder: root.path })}>
-                      <FolderPlus className="h-3.5 w-3.5" />{t('sonjjFiles.newFolder')}
-                    </StyledDropdownMenuItem>
-                  </StyledDropdownMenuContent>
-                </DropdownMenu>
+                <NewButton folder={root.path} tree={tree} />
                 {dotList.length > 0 && (
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
@@ -235,15 +264,7 @@ function Files({ store, workspaceId, isRemote, compensateForStoplight }: {
       />
       {root && <FileSearch store={store} query={query} onQuery={query => store.setQuery(query)} onOpen={tree.open} />}
       {root ? !query.trim() && (
-        <ContextMenu>
-          <ContextMenuTrigger asChild>
-            <RootFolder path={root.path} tree={tree} />
-          </ContextMenuTrigger>
-          <StyledContextMenuContent>
-            <NewItems folder={root.path} tree={tree} />
-            <ShareItem path={root.path} name={root.name} />
-          </StyledContextMenuContent>
-        </ContextMenu>
+        <WholeFolder path={root.path} name={root.name} tree={tree} />
       ) : (error || root === null) && (
         <div className="flex flex-col items-start gap-3 px-4 py-2 text-label text-secondary">
           {error ?? t('sonjjFiles.noFolder')}
@@ -251,30 +272,7 @@ function Files({ store, workspaceId, isRemote, compensateForStoplight }: {
         </div>
       )}
       {root && !query.trim() && <GitPanel files={store} root={root.path} />}
-
-      <NameDialog naming={naming} onSubmit={submitName} onClose={() => setNaming(null)} />
-      {renaming && (
-        <ConfirmDialog
-          title={renaming.to.folder === undefined
-            ? t('sonjjFiles.renameTitle', { name: renaming.entry.name, to: renaming.to.name })
-            : t('sonjjFiles.moveTitle', { name: renaming.entry.name, to: nameOf(renaming.to.folder) })}
-          description={t('sonjjFiles.renameDesc', { links: renaming.links, notes: renaming.notes })}
-          action={t(renaming.to.folder === undefined ? 'sonjjFiles.renameAndUpdate' : 'sonjjFiles.moveAndUpdate')}
-          danger={false}
-          other={{ action: t(renaming.to.folder === undefined ? 'sonjjFiles.renameOnly' : 'sonjjFiles.moveOnly'), onConfirm: () => void attempt(rename(renaming, false)) }}
-          onConfirm={() => void attempt(rename(renaming, true))}
-          onClose={() => setRenaming(null)}
-        />
-      )}
-      {trashing && (
-        <ConfirmDialog
-          title={t('sonjjFiles.trashTitle', { name: trashing.name })}
-          description={t('sonjjFiles.trashDesc')}
-          action={t('sonjjFiles.trash')}
-          onConfirm={() => void attempt(trash(trashing))}
-          onClose={() => setTrashing(null)}
-        />
-      )}
+      {dialogs}
     </>
   )
 }
@@ -293,6 +291,26 @@ function NameDialog({ naming, onSubmit, onClose }: { naming: Naming | null; onSu
       onValueChange={setName}
       onSubmit={() => { if (naming) onSubmit(naming, name) }}
     />
+  )
+}
+
+/** A new file or folder, at the top of a tree */
+export function NewButton({ folder, tree }: { folder: string; tree: Tree }) {
+  const { t } = useTranslation()
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <HeaderIconButton icon={<Plus className="h-4 w-4" />} aria-label={t('sonjjFiles.new')} />
+      </DropdownMenuTrigger>
+      <StyledDropdownMenuContent align="end">
+        <StyledDropdownMenuItem onSelect={() => tree.startNaming({ kind: 'file', folder })}>
+          <FilePlus className="h-3.5 w-3.5" />{t('sonjjFiles.newFile')}
+        </StyledDropdownMenuItem>
+        <StyledDropdownMenuItem onSelect={() => tree.startNaming({ kind: 'folder', folder })}>
+          <FolderPlus className="h-3.5 w-3.5" />{t('sonjjFiles.newFolder')}
+        </StyledDropdownMenuItem>
+      </StyledDropdownMenuContent>
+    </DropdownMenu>
   )
 }
 
@@ -319,22 +337,37 @@ function ShareItem({ path, name }: { path: string; name: string }) {
   return <StyledContextMenuItem onSelect={() => setSharing({ path, name })}><Users className="h-3.5 w-3.5" />{t('sonjjTeam.share')}</StyledContextMenuItem>
 }
 
+/** A folder with all that is in it, and the menu of the folder itself. `known`: what is in it, when that was read already */
+export function WholeFolder({ path, name, tree, known }: { path: string; name: string; tree: Tree; known?: FileEntry[] }) {
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>
+        <RootFolder path={path} tree={tree} known={known} />
+      </ContextMenuTrigger>
+      <StyledContextMenuContent>
+        <NewItems folder={path} tree={tree} />
+        <ShareItem path={path} name={name} />
+      </StyledContextMenuContent>
+    </ContextMenu>
+  )
+}
+
 /** `props`: the menu's, which opens on it */
-const RootFolder = React.forwardRef<HTMLDivElement, React.ComponentProps<'div'> & { path: string; tree: Tree }>(function RootFolder({ path, tree, ...props }, ref) {
+const RootFolder = React.forwardRef<HTMLDivElement, React.ComponentProps<'div'> & { path: string; tree: Tree; known?: FileEntry[] }>(function RootFolder({ path, tree, known, ...props }, ref) {
   const { isOver, handlers } = useDropFolder(path, tree.move)
   return (
     <div {...props} {...handlers} ref={ref} className={cn('min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 pb-4', isOver && 'bg-fill-hover')}>
-      <Folder path={path} tree={tree} />
+      <Folder path={path} tree={tree} known={known} />
     </div>
   )
 })
 
 /** What is in a folder, read when it is opened. */
-const Folder = React.memo(function Folder({ path, tree }: { path: string; tree: Tree }) {
+const Folder = React.memo(function Folder({ path, tree, known }: { path: string; tree: Tree; known?: FileEntry[] }) {
   const { t } = useTranslation()
   const { store, shownDots, onDotNames } = tree
-  const refreshes = useSelected(store, state => state.refreshes)
-  const [entries, setEntries] = React.useState<FileEntry[] | null>(null)
+  const looks = useSelected(store, state => state.looks)
+  const [entries, setEntries] = React.useState<FileEntry[] | null>(known ?? null)
   const [error, setError] = React.useState<string | null>(null)
   const revealed = useSelected(store, state => state.revealed?.path ?? null)
 
@@ -354,7 +387,7 @@ const Folder = React.memo(function Folder({ path, tree }: { path: string; tree: 
       err => { if (!stale) setError(errorText(err)) },
     )
     return () => { stale = true }
-  }, [store, path, refreshes, onDotNames])
+  }, [store, path, looks, onDotNames])
 
   if (error) return <p className="px-2 py-1 text-label-sm text-tertiary [overflow-wrap:anywhere]">{error}</p>
   if (!entries) return null

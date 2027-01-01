@@ -10,7 +10,7 @@ import { isSessionsNavigation, useNavigationState } from '@/contexts/NavigationC
 import { useChangedCount } from '../git'
 import { openTasks, useFollowNoteTasks, useNoteTasks } from '../note-tasks/store'
 import { hasFileExplorer } from './api'
-import { listTabAtom } from './list-tab'
+import { listTabAtom, shownTab, type ListTab } from './list-tab'
 import { localNow } from './local-now'
 import type { FilesStore } from './store'
 import { useFilesStore } from './use-files'
@@ -38,7 +38,7 @@ export function FilesTabs() {
   if (!inSessions || !hasFileExplorer()) return null
 
   return (
-    <Tabs value={tab === 'tasks' && !hasTasks ? 'chats' : tab} onValueChange={value => setTab(value as typeof tab)} className="shrink-0 px-2.5 pt-2.5">
+    <Tabs value={shownTab(tab, hasTasks)} onValueChange={value => setTab(value as ListTab)} className="shrink-0 px-2.5 pt-2.5">
       <TabsList className="titlebar-no-drag flex w-full">
         <TabsTrigger value="chats" className="min-w-0 flex-1"><MessagesSquare />{t('sonjjFiles.chats')}</TabsTrigger>
         <TabsTrigger value="files" className="min-w-0 flex-1"><FolderTree />{t('sonjjFiles.files')}{store && <ChangedCount store={store} />}</TabsTrigger>

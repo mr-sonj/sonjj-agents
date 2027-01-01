@@ -17,6 +17,8 @@ export interface FilesState {
   covering: boolean
   /** Goes up when the folders may have changed */
   refreshes: number
+  /** As `refreshes`, and also while an agent works: only for what is quick to read again */
+  looks: number
   /** Goes up when a file was saved here */
   saves: number
   /** Goes up when the user asks for a file, see `takeFocus` */
@@ -42,7 +44,7 @@ export class FilesStore {
   private wantsFocus = false
   private seen = new WeakSet<OpenFile>()
   private opening = new Map<string, Promise<boolean>>()
-  state: FilesState = { tabs: [], active: null, graph: null, graphShown: false, covering: false, refreshes: 0, saves: 0, focuses: 0, expanded: new Set(), query: '', revealed: null }
+  state: FilesState = { tabs: [], active: null, graph: null, graphShown: false, covering: false, refreshes: 0, looks: 0, saves: 0, focuses: 0, expanded: new Set(), query: '', revealed: null }
 
   /** Until the tabs of last time are back, what is open says nothing about what to remember */
   private restored: boolean
@@ -304,13 +306,19 @@ export class FilesStore {
   private tabsIn = (path: string) => this.state.tabs.filter(tab => isIn(tab.state.path, path))
 
   private refreshFolders() {
-    this.update({ refreshes: this.state.refreshes + 1 })
+    this.update({ refreshes: this.state.refreshes + 1, looks: this.state.looks + 1 })
   }
 
   /** Something else may have changed the files: look again. */
   async refresh(): Promise<void> {
     this.refreshFolders()
     await this.restore()
+    await this.lookAtTabs()
+  }
+
+  /** An agent at work may have changed files: look at the folders on screen and the open files. Not at every note, as `refresh` may. */
+  async glance(): Promise<void> {
+    this.update({ looks: this.state.looks + 1 })
     await this.lookAtTabs()
   }
 

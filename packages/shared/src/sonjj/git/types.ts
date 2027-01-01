@@ -61,8 +61,11 @@ export interface GitPending {
 }
 
 export interface GitOperations {
-  /** `no-repository`: one can be made here. Null when git is of no use here: not installed, or this is the home folder. */
-  gitStatus: { request: object; result: GitStatus | 'no-repository' | null }
+  /**
+   * `no-repository`: one can be made here. Null when git is of no use here: not installed, or this is the home folder.
+   * `folder`: one below, asked about only when it is in a repository of its own, else null.
+   */
+  gitStatus: { request: { folder?: string }; result: GitStatus | 'no-repository' | null }
   gitInit: { request: object; result: null }
   /** The last commit against the disk */
   gitDiff: { request: { path: string }; result: GitDiff }

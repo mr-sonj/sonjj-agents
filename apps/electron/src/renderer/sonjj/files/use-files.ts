@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { classifyFile } from '@craft-agent/ui'
 import { sessionMetaMapAtom } from '@/atoms/sessions'
 import { useAppShellContext } from '@/context/AppShellContext'
+import { mayChangeFiles, paced } from './agent-changes'
 import { hasFileExplorer } from './api'
 import type { Place } from './open-file'
 import { filesStore, saveAllFiles, type FilesStore } from './store'
@@ -38,7 +39,7 @@ export function useOpenFile(store: FilesStore) {
   }, [store, onOpenFile, t])
 }
 
-/** Look at the disk again when it may have changed: on return to the window or the server, and as an agent starts or ends a turn. */
+/** Look at the disk again when it may have changed: on return to the window or the server, as an agent starts or ends a turn, and after what it does meanwhile. */
 export function useDiskChanges(store: FilesStore | null) {
   const sessions = useAtomValue(sessionMetaMapAtom)
   const working = React.useMemo(() => [...sessions.values()].filter(session => session.isProcessing).map(session => session.id).join(), [sessions])
@@ -57,6 +58,19 @@ export function useDiskChanges(store: FilesStore | null) {
       window.removeEventListener('focus', refresh)
       window.removeEventListener('blur', save)
       window.removeEventListener('beforeunload', save)
+    }
+  }, [store])
+  const known = React.useRef(sessions)
+  known.current = sessions
+  React.useEffect(() => {
+    if (!store) return
+    const { ask, stop } = paced(() => void store.glance())
+    const stopListening = window.electronAPI.onSessionEvent(event => {
+      if (event.type === 'tool_result' && mayChangeFiles(event.toolName) && known.current.has(event.sessionId)) ask()
+    })
+    return () => {
+      stopListening()
+      stop()
     }
   }, [store])
 }

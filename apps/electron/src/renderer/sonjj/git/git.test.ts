@@ -38,6 +38,20 @@ describe('GitStore', () => {
   }
   const status = (path: string) => ({ branch: 'main', ahead: 0, behind: 0, changes: [{ path, kind: 'new' }] })
 
+  test('a repository in the folder of the chat has its colors too, until another chat is open', async () => {
+    const { git } = setUp((_op, { folder }) => folder === undefined ? status('/r/a.md') : folder === '/r/app' ? status('/r/app/b.ts') : null)
+    await git.load()
+    git.setFolder('/r/app')
+    await Bun.sleep(0)
+    expect([git.state.marks.get('/r/a.md'), git.state.marks.get('/r/app/b.ts')]).toEqual(['new', 'new'])
+    expect(git.state.inside?.folder).toBe('/r/app')
+    await git.load()
+    expect(git.state.marks.has('/r/app/b.ts')).toBe(true)
+    git.setFolder('/r/plain')
+    await Bun.sleep(0)
+    expect([git.state.marks.has('/r/a.md'), git.state.marks.has('/r/app'), git.state.inside]).toEqual([true, false, null])
+  })
+
   test('an answer that comes late does not replace a newer one', async () => {
     const answers: ((value: unknown) => void)[] = []
     const { git } = setUp(() => new Promise(resolve => answers.push(resolve)))
