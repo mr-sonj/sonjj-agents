@@ -40,7 +40,6 @@ import {
 import { SourceAvatar } from "@/components/ui/source-avatar"
 import { TopBar } from "./TopBar"
 import { SquarePenRounded } from "../icons/SquarePenRounded"
-import { McpIcon } from "../icons/McpIcon"
 import { cn } from "@/lib/utils"
 import { isMac } from "@/lib/platform"
 import { Button } from "@/components/ui/button"
@@ -145,9 +144,12 @@ import { NewProjectDialog, newSessionParams, shownProject, watchSkills } from "@
 import { FilePane, FilesNavigator, FilesTabs, filesShownAtom } from "@/sonjj/files"
 import { useFilesRequested } from "@/sonjj/files"
 import { DeleteChatsDialog } from "@/sonjj/delete-chats"
-import { inAllSessions, inStatusList, isRunOf, listAutomationRuns, listedAutomation, markChatsReadAtom, runGroupingAtom, runPlacesAtom, runsNavItems, SIDEBAR_TABS_ID, SidebarTabs } from "@/sonjj/automation-runs"
+import { inAllSessions, inStatusList, isRunOf, listAutomationRuns, listedAutomation, markChatsReadAtom, runGroupingAtom, runPlacesAtom, runsNavItems, SIDEBAR_TABS_ID, SidebarTabs, type SidebarTab } from "@/sonjj/automation-runs"
 import { countsAsUnread } from "@craft-agent/shared/sonjj/automation-runs"
 import { TasksNavigator } from "@/sonjj/note-tasks"
+import { PageRowDialogs, PagesTabNote, pageKindIcon, useLastPage, usePagesTabActions, useSidebarTab } from "@/sonjj/pages-tab"
+import { SidebarIcons, SourceTypeTabs } from "@/sonjj/sidebar-icons"
+import { Plug, Sparkles } from "lucide-react"
 import { TeamHost } from "@/sonjj/team"
 import { chatOfProject, withNewChat, withoutFilters, withOnlyProject } from "@/sonjj/session-lists"
 import { MessagingDialogHost } from "@/components/messaging/MessagingDialogHost"
@@ -1293,18 +1295,6 @@ function AppShellContent({
   const noStatus = useMemo(() => noStatusEntry(t("status.none")), [t])
   const filterStatuses = useMemo(() => [noStatus, ...effectiveSessionStatuses], [noStatus, effectiveSessionStatuses])
 
-  // Count sources by type for the Sources dropdown subcategories
-  const sourceTypeCounts = useMemo(() => {
-    const counts = { api: 0, mcp: 0, local: 0 }
-    for (const source of sources) {
-      const t = source.config.type
-      if (t === 'api' || t === 'mcp' || t === 'local') {
-        counts[t]++
-      }
-    }
-    return counts
-  }, [sources])
-
   // Count automations by type for the Automations dropdown subcategories
   const automationTypeCounts = useMemo(() => {
     const counts = { scheduled: 0, event: 0, agentic: 0 }
@@ -1608,26 +1598,17 @@ function AppShellContent({
     navigate(routes.view.sources())
   }, [])
 
-  // Handlers for source type filter views (subcategories in Sources dropdown)
-  const handleSourcesApiClick = useCallback(() => {
-    navigate(routes.view.sourcesApi())
-  }, [])
-
-  const handleSourcesMcpClick = useCallback(() => {
-    navigate(routes.view.sourcesMcp())
-  }, [])
-
-  const handleSourcesLocalClick = useCallback(() => {
-    navigate(routes.view.sourcesLocal())
-  }, [])
-
   // Handler for skills view
   const handleSkillsClick = useCallback(() => {
     navigate(routes.view.skills())
   }, [])
 
   const showsRuns = sessionFilter?.kind === 'automationRuns'
-  const inAutomationTab = showsRuns || isAutomationsNavigation(navState)
+  const tabOfView: SidebarTab | null = showsRuns || isAutomationsNavigation(navState) ? 'automation'
+    : isPagesView ? 'pages'
+    : isSourcesNavigation(navState) || isSkillsNavigation(navState) || isSettingsNavigation(navState) ? null
+    : 'home'
+  const sidebarTab = useSidebarTab(tabOfView)
   const automationRuns = useMemo(() => listAutomationRuns(automations, activeSessionMetas, runPlaces, runGrouping), [automations, activeSessionMetas, runPlaces, runGrouping])
   const openRuns = useCallback((automationId?: string) => {
     showWholeList('automationRuns')
@@ -1653,6 +1634,10 @@ function AppShellContent({
   const handlePagesClick = useCallback(() => {
     navigate(routes.view.pages())
   }, [])
+
+  const openPageSlug = isPagesNavigation(navState) ? navState.details?.pageSlug : undefined
+  const lastPageSlug = useLastPage(activeWorkspaceId, isPagesView, openPageSlug, pages)
+  const { createPage, askAgent: askAgentForPage } = usePagesTabActions(activeWorkspaceId)
 
   const handleAutomationsClick = useCallback(() => {
     navigate(routes.view.automations())
@@ -1931,16 +1916,36 @@ function AppShellContent({
   const unifiedSidebarItems = React.useMemo((): SidebarItem[] => {
     const result: SidebarItem[] = [{ id: SIDEBAR_TABS_ID, type: 'nav' }]
 
-    if (inAutomationTab) {
+    const footer: SidebarItem[] = [
+      { id: 'nav:sources', type: 'nav', action: handleSourcesClick },
+      { id: 'nav:skills', type: 'nav', action: handleSkillsClick },
+      { id: 'nav:settings', type: 'nav', action: () => handleSettingsClick() },
+      { id: 'nav:whats-new', type: 'nav', action: handleWhatsNewClick },
+    ]
+
+    if (sidebarTab === 'pages') {
+      const row = (page: LoadedPage): SidebarItem =>
+        ({ id: `nav:pages:${page.config.id}`, type: 'nav', action: () => navigate(routes.view.pages(page.config.slug)) })
+      const layout = buildPagesLayout(pages, pageGroups, 'given')
+      result.push({ id: 'nav:pages', type: 'nav', action: handlePagesClick })
+      result.push({ id: 'nav:pages:new', type: 'nav', action: createPage })
+      if (pages.length === 0) result.push({ id: 'nav:pages:ask', type: 'nav', action: askAgentForPage })
+      for (const { group, pages: groupPages } of layout.groups) {
+        const id = `nav:pages:group:${group.id}`
+        result.push({ id, type: 'nav', action: () => toggleExpanded(id) })
+        if (isExpanded(id)) result.push(...groupPages.map(row))
+      }
+      return [...result, ...layout.ungrouped.map(row), ...footer]
+    }
+
+    if (sidebarTab === 'automation') {
       result.push({ id: 'nav:automations', type: 'nav', action: handleAutomationsClick })
       result.push({ id: 'nav:automations:scheduled', type: 'nav', action: handleAutomationsScheduledClick })
       result.push({ id: 'nav:automations:event', type: 'nav', action: handleAutomationsEventClick })
       result.push({ id: 'nav:automations:agentic', type: 'nav', action: handleAutomationsAgenticClick })
       result.push({ id: 'nav:runs', type: 'nav', action: () => openRuns() })
       for (const { automationId } of automationRuns) result.push({ id: `nav:runs:${automationId}`, type: 'nav', action: () => openRuns(automationId) })
-      result.push({ id: 'nav:settings', type: 'nav', action: () => handleSettingsClick() })
-      result.push({ id: 'nav:whats-new', type: 'nav', action: handleWhatsNewClick })
-      return result
+      return [...result, ...footer]
     }
 
     // 1. Sessions section: All Sessions (expandable) with status items, Flagged, Archived as children
@@ -1964,16 +1969,10 @@ function AppShellContent({
     }
     flattenTree(labelTree)
 
-    // 3. Sources, Skills, Projects, Pages, Settings (visual order)
-    result.push({ id: 'nav:sources', type: 'nav', action: handleSourcesClick })
-    result.push({ id: 'nav:skills', type: 'nav', action: handleSkillsClick })
+    // 3. Projects, then the icons at the bottom (visual order)
     result.push({ id: 'nav:projects', type: 'nav', action: handleProjectsClick })
-    result.push({ id: 'nav:pages', type: 'nav', action: handlePagesClick })
-    result.push({ id: 'nav:settings', type: 'nav', action: () => handleSettingsClick() })
-    result.push({ id: 'nav:whats-new', type: 'nav', action: handleWhatsNewClick })
-
-    return result
-  }, [handleAllSessionsClick, handleFlaggedClick, inAutomationTab, automationRuns, openRuns, handleArchivedClick, handleSessionStatusClick, filterStatuses, handleLabelClick, labelConfigs, labelTree, viewConfigs, handleViewClick, handleSourcesClick, handleSkillsClick, handleProjectsClick, handlePagesClick, handleAutomationsClick, handleAutomationsScheduledClick, handleAutomationsEventClick, handleAutomationsAgenticClick, handleSettingsClick, handleWhatsNewClick])
+    return [...result, ...footer]
+  }, [handleAllSessionsClick, handleFlaggedClick, sidebarTab, pages, pageGroups, isExpanded, toggleExpanded, automationRuns, openRuns, handleArchivedClick, handleSessionStatusClick, filterStatuses, handleLabelClick, labelConfigs, labelTree, viewConfigs, handleViewClick, handleSourcesClick, handleSkillsClick, handleProjectsClick, handlePagesClick, createPage, askAgentForPage, handleAutomationsClick, handleAutomationsScheduledClick, handleAutomationsEventClick, handleAutomationsAgenticClick, handleSettingsClick, handleWhatsNewClick])
 
   // Toggle folder expanded state
   const handleToggleFolder = React.useCallback((path: string) => {
@@ -2223,9 +2222,10 @@ function AppShellContent({
     id: `nav:pages:${p.config.id}`,
     dnd: sidebarPageRowDnd(p.config.id),
     title: p.config.name,
-    icon: PanelsTopLeft,
+    icon: pageKindIcon(p.config.kind),
     variant: (isPagesNavigation(navState) && navState.details?.pageSlug === p.config.slug) ? "default" as const : "ghost" as const,
     onClick: () => navigate(routes.view.pages(p.config.slug)),
+    contextMenu: { type: 'page' as const, page: { workspaceId: activeWorkspaceId, pageId: p.config.id } },
   })
   const pagesNavLayout = buildPagesLayout(pages, pageGroups, 'given')
   const pagesNavItems = [
@@ -2340,78 +2340,6 @@ function AppShellContent({
       },
       items: buildLabelSidebarItems(labelTree),
     },
-    // --- Workspace section ---
-    { id: "section:workspace", type: "section", title: t("sidebar.workspaceSection") },
-    // --- Sources & Skills Section ---
-    {
-      id: "nav:sources",
-      title: t("sidebar.sources"),
-      label: String(sources.length),
-      icon: DatabaseZap,
-      variant: (isSourcesNavigation(navState) && !sourceFilter) ? "default" : "ghost",
-      onClick: handleSourcesClick,
-      dataTutorial: "sources-nav",
-      expandable: true,
-      expanded: isExpanded('nav:sources'),
-      onToggle: () => toggleExpanded('nav:sources'),
-      contextMenu: {
-        type: 'sources',
-        onAddSource: () => openAddSource(),
-      },
-      items: [
-        {
-          id: "nav:sources:api",
-          title: t("sidebar.apis"),
-          label: String(sourceTypeCounts.api),
-          icon: Globe,
-          variant: (sourceFilter?.kind === 'type' && sourceFilter.sourceType === 'api') ? "default" : "ghost",
-          onClick: handleSourcesApiClick,
-          contextMenu: {
-            type: 'sources' as const,
-            onAddSource: () => openAddSource('api'),
-            sourceType: 'api',
-          },
-        },
-        {
-          id: "nav:sources:mcp",
-          title: t("sidebar.mcps"),
-          label: String(sourceTypeCounts.mcp),
-          icon: <McpIcon className="h-3.5 w-3.5" />,
-          variant: (sourceFilter?.kind === 'type' && sourceFilter.sourceType === 'mcp') ? "default" : "ghost",
-          onClick: handleSourcesMcpClick,
-          contextMenu: {
-            type: 'sources' as const,
-            onAddSource: () => openAddSource('mcp'),
-            sourceType: 'mcp',
-          },
-        },
-        {
-          id: "nav:sources:local",
-          title: t("sidebar.localFolders"),
-          label: String(sourceTypeCounts.local),
-          icon: FolderOpen,
-          variant: (sourceFilter?.kind === 'type' && sourceFilter.sourceType === 'local') ? "default" : "ghost",
-          onClick: handleSourcesLocalClick,
-          contextMenu: {
-            type: 'sources' as const,
-            onAddSource: () => openAddSource('local'),
-            sourceType: 'local',
-          },
-        },
-      ],
-    },
-    {
-      id: "nav:skills",
-      title: t("sidebar.skills"),
-      label: String(skills.length),
-      icon: Zap,
-      variant: isSkillsNavigation(navState) ? "default" : "ghost",
-      onClick: handleSkillsClick,
-      contextMenu: {
-        type: 'skills',
-        onAddSkill: openAddSkill,
-      },
-    },
     {
       id: "nav:projects",
       title: t("sidebar.projects"),
@@ -2436,20 +2364,23 @@ function AppShellContent({
         onClick: () => handleJumpToProjectSessions(p.config.id),
       })),
     },
+  ]
+  const noPagesLinks: SidebarNavItem[] = [
+    { id: 'nav:pages:ask', title: t('pages.askAgent'), icon: Sparkles, variant: 'ghost', onClick: askAgentForPage },
+  ]
+  // The Pages tab: the library stays in place, its folders and pages scroll below
+  const allPagesLinks: SidebarNavItem[] = [
     {
       id: "nav:pages",
-      title: t("sidebar.pages"),
+      title: t("sidebar.allPages"),
       label: String(pages.length),
       icon: PanelsTopLeft,
-      // Highlight on the library grid only, not when a page is open (mirrors Projects)
+      // Highlight on the library grid only, not when a page is open
       variant: (isPagesNavigation(navState) && !navState.details) ? "default" : "ghost",
       onClick: handlePagesClick,
-      expandable: pages.length > 0,
-      expanded: isExpanded('nav:pages'),
-      onToggle: () => toggleExpanded('nav:pages'),
       dnd: SIDEBAR_PAGES_ROOT_DND,
-      items: pagesNavItems,
     },
+    { id: 'nav:pages:new', title: t('pages.newPage'), icon: Plus, variant: 'ghost', onClick: createPage },
   ]
   // The Automation tab: the automations themselves stay in place, the chats they started scroll below
   const automationsLinks: SidebarNavItem[] = [
@@ -2500,7 +2431,28 @@ function AppShellContent({
     onOpen: openRuns,
     onMarkAllRead: () => markAllRead('runs'),
   })
+  // One line of icons: what is set up now and then, unlike what is above
   const sidebarFooterLinks: SidebarNavItem[] = [
+    {
+      id: "nav:sources",
+      title: t("sidebar.sources"),
+      label: String(sources.length),
+      icon: Plug,
+      variant: isSourcesNavigation(navState) ? "default" : "ghost",
+      onClick: handleSourcesClick,
+      dataTutorial: "sources-nav",
+      contextMenu: { type: 'sources', onAddSource: () => openAddSource() },
+    },
+    {
+      id: "nav:skills",
+      title: t("sidebar.skills"),
+      label: String(skills.length),
+      icon: Zap,
+      variant: isSkillsNavigation(navState) ? "default" : "ghost",
+      onClick: handleSkillsClick,
+      contextMenu: { type: 'skills', onAddSkill: openAddSkill },
+    },
+    { id: "separator:footer", type: "separator" },
     // --- Settings ---
     {
       id: "nav:settings",
@@ -2574,17 +2526,19 @@ function AppShellContent({
                 onKeyDown={handleSidebarKeyDown}
                 tabs={(
                   <SidebarTabs
-                    tab={inAutomationTab ? 'automation' : 'home'}
+                    tab={sidebarTab}
+                    away={tabOfView === null}
                     attention={automationRuns.reduce((count, runs) => count + runs.attention, 0)}
                     unread={automationRuns.some(runs => runs.unread)}
                     activeTabRef={sidebarTabRef}
                     onFocus={() => setFocusedSidebarItemId(SIDEBAR_TABS_ID)}
-                    onChange={tab => tab === 'automation' ? openRuns() : handleAllSessionsClick()}
+                    onChange={tab => tab === 'automation' ? openRuns() : tab === 'pages' ? navigate(routes.view.pages(lastPageSlug)) : handleAllSessionsClick()}
                   />
                 )}
-                pinnedLinks={inAutomationTab ? automationsLinks : undefined}
-                links={inAutomationTab ? runsLinks : sidebarLinks}
-                footerLinks={sidebarFooterLinks}
+                pinnedLinks={{ home: undefined, automation: automationsLinks, pages: allPagesLinks }[sidebarTab]}
+                note={sidebarTab === 'pages' && pages.length === 0 ? <PagesTabNote /> : undefined}
+                links={{ home: sidebarLinks, automation: runsLinks, pages: pages.length > 0 ? pagesNavItems : noPagesLinks }[sidebarTab]}
+                footer={<SidebarIcons links={sidebarFooterLinks} getItemProps={getSidebarItemProps} onFocusItem={setFocusedSidebarItemId} />}
                 getItemProps={getSidebarItemProps}
                 focusedItemId={rovingItemId}
                 onNewSession={(openInNewWindow) => handleNewChat(openInNewWindow)}
@@ -2726,6 +2680,8 @@ function AppShellContent({
             {/* Content: SessionList, SourcesListPanel, or SettingsNavigator based on navigation state */}
             {isSourcesNavigation(navState) && (
               /* Sources List - filtered by type if sourceFilter is active */
+              <>
+              <SourceTypeTabs sources={sources} filter={sourceFilter} />
               <SourcesListPanel
                 sources={sources}
                 sourceFilter={sourceFilter}
@@ -2735,6 +2691,7 @@ function AppShellContent({
                 selectedSourceSlug={isSourcesNavigation(navState) && navState.details ? navState.details.sourceSlug : null}
                 localMcpEnabled={localMcpEnabled}
               />
+              </>
             )}
             {isSkillsNavigation(navState) && activeWorkspaceId && (
               /* Skills List */
@@ -3104,6 +3061,7 @@ function AppShellContent({
 
       {/* Deleting many chats (driven by deleteChatsAtom) */}
       <TeamHost onOpenWorkspace={async workspace => { await onRefreshWorkspaces?.(); await onSelectWorkspace(workspace.id) }} />
+      <PageRowDialogs workspaceId={activeWorkspaceId} openSlug={openPageSlug} />
       <DeleteChatsDialog chats={workspaceSessionMetas} statuses={effectiveSessionStatuses} onDelete={handleDeleteSession} />
 
       {/* Create Project dialog — prompts for a name so slugs stay meaningful */}

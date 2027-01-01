@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslation } from 'react-i18next'
-import { DatabaseZap } from 'lucide-react'
+import { Plug } from 'lucide-react'
 import { SourceAvatar } from '@/components/ui/source-avatar'
 import { deriveConnectionStatus } from '@/components/ui/source-status-indicator'
 import { EntityPanel } from '@/components/ui/entity-panel'
@@ -93,7 +93,7 @@ export function SourcesListPanel({
       containerProps={{ 'data-list-role': 'sources' }}
       emptyState={
         <EntityListEmptyScreen
-          icon={<DatabaseZap />}
+          icon={<Plug />}
           title={emptyMessage}
           description={t('sourcesList.emptyDescription')}
           docKey="sources"

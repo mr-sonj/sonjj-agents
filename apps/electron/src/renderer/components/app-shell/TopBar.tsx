@@ -258,7 +258,7 @@ export function TopBar({
           </DropdownMenuTrigger>
           <StyledDropdownMenuContent align="end" minWidth="min-w-48">
             <StyledDropdownMenuItem onClick={() => window.electronAPI.openUrl(getDocUrl('sources'))}>
-              <Icons.DatabaseZap className="h-3.5 w-3.5" />
+              <Icons.Plug className="h-3.5 w-3.5" />
               <span className="flex-1">{t("sidebar.sources")}</span>
               <Icons.ExternalLink className="h-3 w-3 text-tertiary" />
             </StyledDropdownMenuItem>

@@ -30,6 +30,10 @@ it('tells what the runs of an automation hold', () => {
   const chats = [...list, chat('bad', 1, { triggeredBy: { automationId: 'm1', failed: true }, hasUnread: true })]
   expect(rows(chats)[0]).toEqual({ automationId: 'm1', chatIds: ['r1', 'test', 'bad'], attention: 1, unread: true })
 })
+it('tells when the latest run of an automation started', () => {
+  const at = (id: string, timestamp: number) => chat(id, 99, { triggeredBy: { automationId: 'm1', timestamp } })
+  expect(rows([at('a', 5), at('b', 8), at('c', 2)]).map(row => row.lastRun)).toEqual([8, undefined])
+})
 it('filters the chats of one automation, with the chats nested in its runs', () => {
   const runPlaces = placeRuns(list, () => false)
   const of = (automationId?: string) => list.filter(c => sessionMatchesCurrentFilter(c, { kind: 'automationRuns', automationId }, { runPlaces, runGrouping: grouping })).map(c => c.id)

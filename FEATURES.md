@@ -169,11 +169,19 @@ Main files: `sonjj/note-tasks/` in `packages/shared/src`, `packages/server-core/
 
 ## Runs of automations in a list of their own
 
-Each time an automation runs a prompt, it starts a chat. The sidebar has two tabs, Home and Automation. Automation holds the settings of the automations and lists them; click one
+Each time an automation runs a prompt, it starts a chat. The sidebar has a tab for them, Automation, next to Home. It holds the settings of the automations and lists them; click one
 to see its chats. They are not listed between your own. One that needs you also shows in All Sessions: a failed one, or one that stopped for a sign-in, until you open it, and
 one that waits for a permission or a plan until you answer. Write in a run and it stays there as a chat of yours. Only runs that need you send a notification.
 
 Permission prompts that came while the app was closed are shown when you open it, in every chat.
+
+## A shorter sidebar
+
+Sources, Skills, Settings and What's New take one line at the bottom of the sidebar, which leaves the rest to chats and
+projects. Pages have a tab next to Automation, with New Page, an icon per kind of page and a
+right-click menu. The types of sources are tabs above their list.
+
+Main files: `apps/electron/src/renderer/sonjj/sidebar-icons/`, `apps/electron/src/renderer/sonjj/pages-tab/`.
 
 ## Gemini and Vertex AI tool schemas
 

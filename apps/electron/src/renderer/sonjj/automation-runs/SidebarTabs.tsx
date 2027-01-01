@@ -1,16 +1,17 @@
-import { useLayoutEffect, useRef } from 'react'
-import { Bot, House } from 'lucide-react'
+import { useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 
-export type SidebarTab = 'home' | 'automation'
+export type SidebarTab = 'home' | 'automation' | 'pages'
 
 /** The tabs among the rows that the arrow keys of the sidebar go through */
 export const SIDEBAR_TABS_ID = 'nav:tabs'
 
-/** Home and Automation, the tabs of the sidebar below New Session. */
-export function SidebarTabs({ tab, attention, unread, activeTabRef, onFocus, onChange }: {
+/** Home, Automation and Pages, the tabs of the sidebar below New Session. No icons: three names just fit its default width, and the longest gives way below that. */
+export function SidebarTabs({ tab, away, attention, unread, activeTabRef, onFocus, onChange }: {
   tab: SidebarTab
+  /** The view on screen is in no tab (Sources, Skills, Settings): a click on the open tab goes back to it */
+  away: boolean
   /** How many runs need the user */
   attention: number
   unread: boolean
@@ -25,6 +26,11 @@ export function SidebarTabs({ tab, attention, unread, activeTabRef, onFocus, onC
     activeTabRef(rootRef.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') ?? null)
     return () => activeTabRef(null)
   }, [tab, activeTabRef])
+  // The tabs report no click on the one that is open
+  const back = (value: SidebarTab) => away && value === tab ? {
+    onMouseDown: (event: MouseEvent) => { if (event.button === 0 && !event.ctrlKey) onChange(value) },
+    onKeyDown: (event: KeyboardEvent) => { if (event.key === 'Enter' || event.key === ' ') onChange(value) },
+  } : undefined
   return (
     // Up and down go on to the rows of the sidebar; its other keys mean something else here (left and right switch tabs)
     <div
@@ -35,13 +41,14 @@ export function SidebarTabs({ tab, attention, unread, activeTabRef, onFocus, onC
     >
       <Tabs value={tab} onValueChange={value => onChange(value as SidebarTab)}>
         <TabsList className="flex w-full">
-          <TabsTrigger value="home" className="min-w-0 flex-1 px-1.5"><House /><span className="truncate">{t('sidebar.home')}</span></TabsTrigger>
-          <TabsTrigger value="automation" className="min-w-0 flex-1 px-1.5">
-            <Bot /><span className="truncate">{t('sidebar.runs')}</span>
+          <TabsTrigger value="home" {...back('home')} className="shrink-0 flex-auto px-1.5">{t('sidebar.home')}</TabsTrigger>
+          <TabsTrigger value="automation" {...back('automation')} title={t('sidebar.runs')} className="min-w-0 flex-auto px-1.5">
+            <span className="truncate">{t('sidebar.runs')}</span>
             {attention > 0
               ? <span title={t('runs.failedNotification')} className="text-destructive tabular-nums">{attention}</span>
               : unread && <span role="img" aria-label={t('runs.unread')} title={t('runs.unread')} className="size-1.5 shrink-0 rounded-full bg-accent-solid" />}
           </TabsTrigger>
+          <TabsTrigger value="pages" {...back('pages')} className="shrink-0 flex-auto px-1.5">{t('sidebar.pages')}</TabsTrigger>
         </TabsList>
       </Tabs>
     </div>

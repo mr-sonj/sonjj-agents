@@ -1,6 +1,6 @@
 /**
  * SidebarPane — the left sidebar's frame (design spec §7.1): New session on top, the scrolling
- * navigation, and a pinned footer (Settings, What's New) that stays visible at any window height.
+ * navigation, and a pinned footer (icons: Sources, Skills, Settings, What's New) that stays visible at any window height.
  * Flush on the navigator canvas — no card. Presentational: AppShell owns the links and handlers.
  */
 
@@ -26,10 +26,12 @@ interface SidebarPaneProps {
   tabs?: React.ReactNode
   /** Rows that stay in place above the scrolling navigation */
   pinnedLinks?: SidebarItem[]
+  /** Above the scrolling navigation, and scrolls with it */
+  note?: React.ReactNode
   /** Scrolling navigation */
   links: SidebarItem[]
   /** Pinned below the scrolling navigation */
-  footerLinks: SidebarItem[]
+  footer: React.ReactNode
   getItemProps?: React.ComponentProps<typeof LeftSidebar>["getItemProps"]
   focusedItemId?: string | null
   /** `openInNewWindow` is true for ⌘/Ctrl-click (same as before: Gmail-style compose) */
@@ -45,8 +47,9 @@ export function SidebarPane({
   onKeyDown,
   tabs,
   pinnedLinks,
+  note,
   links,
-  footerLinks,
+  footer,
   getItemProps,
   focusedItemId,
   onNewSession,
@@ -107,7 +110,8 @@ export function SidebarPane({
 
         {/* Navigation. pb-4 keeps the last row clear of the mask-fade-bottom gradient. */}
         {/* The key starts each tab at its top: the scroll position of one means nothing in the other */}
-        <div key={pinnedLinks ? 'below-pinned' : 'whole'} className="flex-1 overflow-y-auto min-h-0 mask-fade-bottom pb-4 scrollbar-hide">
+        <div key={pinnedLinks?.[0]?.id ?? 'home'} className="flex-1 overflow-y-auto min-h-0 mask-fade-bottom pb-4 scrollbar-hide">
+          {note}
           <LeftSidebar
             isCollapsed={false}
             getItemProps={getItemProps}
@@ -116,18 +120,10 @@ export function SidebarPane({
           />
         </div>
 
-        {footerLinks.length > 0 && (
-          <div className="shrink-0 pb-1.5">
-            <div className="mx-4 h-px bg-separator" aria-hidden="true" />
-            <LeftSidebar
-              isCollapsed={false}
-              getItemProps={getItemProps}
-              focusedItemId={focusedItemId}
-              links={footerLinks}
-              className="pt-1.5 pb-0"
-            />
-          </div>
-        )}
+        <div className="shrink-0 pb-1.5">
+          <div className="mx-4 mb-1.5 h-px bg-separator" aria-hidden="true" />
+          {footer}
+        </div>
       </div>
     </div>
   )

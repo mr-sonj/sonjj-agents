@@ -1,6 +1,6 @@
 # Pages
 
-Pages are persistent, self-hosted HTML mini apps stored in the workspace and rendered inside the app (sidebar → **Pages**). Use them for dashboards, reports, trackers, and small tools that should outlive the conversation — optionally auto-refreshed on a schedule.
+Pages are persistent, self-hosted HTML mini apps stored in the workspace and rendered inside the app (the **Pages** tab of the sidebar). Use them for dashboards, reports, trackers, and small tools that should outlive the conversation — optionally auto-refreshed on a schedule.
 
 ## Folder layout (managed — do not edit directly)
 

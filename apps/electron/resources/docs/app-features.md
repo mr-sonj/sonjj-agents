@@ -52,6 +52,13 @@ by hand.
 - Two projects cannot share a folder. Changing a project's folder in its settings moves no files.
 - Removing a project leaves its folder, unless the user ticks the box that moves it to the trash.
 
+## Sources and Skills in the Sidebar
+
+**Sources** (plug) and **Skills** (lightning) are icons with a count at the bottom of the sidebar, next to **Settings** and **What's New**. Their
+names show when the mouse rests on them. APIs, MCPs and local folders are tabs above the list of sources, when there is more than one
+of these types. **Pages** is a tab at the top of the sidebar, next to **Automation**:
+**New Page** makes a blank one, a right-click on a page moves it to a group or deletes it.
+
 ## Finding Chats
 
 - A click on a list in the sidebar (**All Sessions**, a status, a label, …) shows all of its chats: filters and search left from

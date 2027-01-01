@@ -75,6 +75,8 @@ export interface AutomationRuns {
   /** How many of them need the user */
   attention: number
   unread: boolean
+  /** When the latest one started */
+  lastRun?: number
 }
 
 /**
@@ -100,6 +102,8 @@ export function listAutomationRuns(
     row.chatIds.push(chat.id)
     if (places.attention.has(chat.id)) row.attention++
     row.unread ||= chat.hasUnread === true
+    const started = chat.triggeredBy && (chat.triggeredBy.timestamp ?? chat.createdAt)
+    if (started) row.lastRun = Math.max(row.lastRun ?? 0, started)
   }
   const order = new Map(automations.map(({ id }, index) => [id, index]))
   const placeOf = ({ automationId }: AutomationRuns) => order.get(automationId) ?? automations.length

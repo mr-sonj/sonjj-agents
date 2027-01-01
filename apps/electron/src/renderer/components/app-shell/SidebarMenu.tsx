@@ -27,9 +27,10 @@ import {
 } from 'lucide-react'
 import { useMenuComponents } from '@/components/ui/menu-context'
 import { DeleteChatsMenuItem } from '@/sonjj/delete-chats'
+import { PageRowMenu } from '@/sonjj/pages-tab'
 import { getDocUrl, type DocFeature } from '@craft-agent/shared/docs/doc-links'
 
-export type SidebarMenuType = 'allSessions' | 'flagged' | 'status' | 'sources' | 'skills' | 'automations' | 'projects' | 'labels' | 'views' | 'newSession' | 'runs'
+export type SidebarMenuType = 'allSessions' | 'flagged' | 'status' | 'sources' | 'skills' | 'automations' | 'projects' | 'labels' | 'views' | 'newSession' | 'runs' | 'page'
 
 export interface SidebarMenuProps {
   /** Type of sidebar item (determines available menu items) */
@@ -66,6 +67,8 @@ export interface SidebarMenuProps {
   onDeleteView?: (id: string) => void
   /** The chats of the row, for runs of one automation */
   chatIds?: string[]
+  /** The page of the row, for type page */
+  page?: { workspaceId: string | null | undefined; pageId: string }
 }
 
 /**
@@ -90,6 +93,7 @@ export function SidebarMenu({
   viewId,
   onDeleteView,
   chatIds,
+  page,
 }: SidebarMenuProps) {
   const { t } = useTranslation()
 
@@ -105,6 +109,9 @@ export function SidebarMenu({
       </MenuItem>
     )
   }
+
+  // One page
+  if (type === 'page') return page ? <PageRowMenu {...page} /> : null
 
   // Runs of automations
   if (type === 'runs') {

@@ -51,6 +51,8 @@ export interface SidebarContextMenuConfig {
   onDeleteView?: (id: string) => void
   /** The chats of the row, for runs of one automation */
   chatIds?: string[]
+  /** The page of the row, for type page */
+  page?: { workspaceId: string | null | undefined; pageId: string }
 }
 
 /**
@@ -274,6 +276,7 @@ export function LeftSidebar({ links, isCollapsed: _isCollapsed, getItemProps, fo
                         viewId={link.contextMenu.viewId}
                         onDeleteView={link.contextMenu.onDeleteView}
                         chatIds={link.contextMenu.chatIds}
+                        page={link.contextMenu.page}
                       />
                     </ContextMenuProvider>
                   </StyledContextMenuContent>
@@ -642,7 +645,7 @@ SidebarDndRow.displayName = 'SidebarDndRow'
  * Colors are applied via inline style (resolved CSS color strings from EntityColor); icons without
  * their own color use the tertiary text role, or the row's text color when the row is selected.
  */
-function renderIcon(link: LinkItem) {
+export function renderIcon(link: LinkItem) {
   const isComponent = typeof link.icon === 'function' ||
     (typeof link.icon === 'object' && link.icon !== null && 'render' in link.icon)
   const defaultColor = link.variant === 'default' ? 'var(--text)' : 'var(--text-tertiary)'

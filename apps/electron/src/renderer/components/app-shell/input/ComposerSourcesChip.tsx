@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { DatabaseZap } from 'lucide-react'
+import { Plug } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { SourceAvatar } from '@/components/ui/source-avatar'
 import { SourceSelectorPopover } from '@/components/ui/SourceSelectorPopover'
@@ -68,7 +68,7 @@ export function ComposerSourcesChip({
   const enabledSources = sources.filter(s => selectedSlugs.includes(s.config.slug))
 
   const icon = selectedSlugs.length === 0
-    ? <DatabaseZap className="h-4 w-4" />
+    ? <Plug className="h-4 w-4" />
     : <SourceStack sources={enabledSources} />
 
   if (compact) {

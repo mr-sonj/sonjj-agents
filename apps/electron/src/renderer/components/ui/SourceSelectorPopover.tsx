@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Check, DatabaseZap } from 'lucide-react'
+import { Check, Plug } from 'lucide-react'
 import { FilterableSelectPopover } from '@craft-agent/ui'
 
 import { cn } from '@/lib/utils'
@@ -56,7 +56,7 @@ export function SourceSelectorPopover({
           <div className="shrink-0 text-muted-foreground flex items-center">
             {source.config.slug
               ? <SourceAvatar source={source} size="sm" />
-              : <DatabaseZap className="h-4 w-4" />}
+              : <Plug className="h-4 w-4" />}
           </div>
           <div className="flex-1 min-w-0 truncate">{source.config.name}</div>
           <div

@@ -1,6 +1,5 @@
 import * as React from 'react'
 import { createPortal } from 'react-dom'
-import { PanelsTopLeft } from 'lucide-react'
 import {
   DndContext,
   DragOverlay,
@@ -14,6 +13,7 @@ import { useAtomValue } from 'jotai'
 import { pageGroupsAtom, pageGroupsSupportedAtom, pagesAtom } from '@/atoms/pages'
 import { usePageGroupCommands } from '@/hooks/usePageGroups'
 import { SidebarDndStateContext, type SidebarDndState, type SidebarRowDnd } from '@/components/app-shell/LeftSidebar'
+import { pageKindIcon } from '@/sonjj/pages-tab'
 import { CreateGroupPopover, type PendingGroup } from './CreateGroupPopover'
 import { travelBackAnimation, usePageDragSensors } from './page-drag'
 import { dropCommand, dropTargetId, parseDropTargetId, resolveDrop, type DropResult } from './page-groups'
@@ -128,7 +128,7 @@ export function SidebarPagesDnd({ workspaceId, children }: SidebarPagesDndProps)
             // Hangs just below the pointer: rows are one line high, so a copy under the
             // pointer would hide the row it is about to be dropped on, and its mark.
             <div className="flex h-row-sidebar w-max max-w-52 translate-x-2 translate-y-5 cursor-grabbing items-center gap-2 rounded-sm bg-floating px-2 text-label text-foreground shadow-elev-2">
-              <PanelsTopLeft className="size-4 shrink-0 text-tertiary" aria-hidden />
+              <span className="shrink-0 text-tertiary">{pageKindIcon(activePage.config.kind)}</span>
               <span className="min-w-0 flex-1 truncate">{activePage.config.name}</span>
             </div>
           )}

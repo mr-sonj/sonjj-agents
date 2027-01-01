@@ -7,12 +7,16 @@ differently. Each feature is described in [FEATURES.md](FEATURES.md).
 
 ## 1.8.3
 
-- **Chats that automations start have a tab of their own in the sidebar: Automation, next to Home.** It lists your automations; click
-  one to see its chats. Automations themselves (Scheduled, Event-based, Agentic) are in that tab too. All Sessions lists your own chats,
+- **Chats that automations start have a tab of their own in the sidebar: Automation, next to Home.** It lists your automations, each with
+  a color of its own and when it last ran; click one to see its chats. Automations themselves (Scheduled, Event-based, Agentic) are in that tab too. All Sessions lists your own chats,
   and a run only while it needs you: it failed, waits for a permission or has a plan to approve. Runs that went well no longer send a
   notification or count as unread; a dot on the Automation tab says there is something new to read. Write in a run and it stays in All
   Sessions as a chat of yours. No status leaves out the same runs.
   For a workspace on a server, update the server too.
+- **A shorter sidebar.** Sources, Skills, Settings and What's New are icons in one line at the bottom, in every tab, with the number of
+  sources and skills; rest the mouse on one for its name, right-click Sources or Skills to add one. APIs, MCPs and local folders are now tabs above the list of sources.
+  Pages have a tab of their own, next to Automation, with their folders and drag and drop as before. New Page is in it, the icon of a page tells its
+  kind (static, interactive or live), and a right-click moves a page to a group or deletes it. Coming back to the tab opens the page you had open.
 - Permission prompts that came while the app was closed or had lost its server are shown when it is back. They used to be lost, and the
   chat waited forever.
 - The permission prompt of an agent that works in the background stays when the turn that started it ends. It used to disappear, and the
