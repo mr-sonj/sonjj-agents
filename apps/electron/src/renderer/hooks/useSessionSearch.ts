@@ -41,7 +41,8 @@ export interface CollapsedGroupMeta {
   count: number
 }
 
-export type SessionGroupingMode = 'date' | 'status' | 'unread' | 'project'
+/** A function names the group of a chat itself. */
+export type SessionGroupingMode = 'date' | 'status' | 'unread' | 'project' | ((item: SessionMeta) => string)
 
 export interface UseSessionSearchOptions {
   items: SessionMeta[]
@@ -102,6 +103,7 @@ export interface UseSessionSearchResult {
 // ---------------------------------------------------------------------------
 
 export function getCollapseGroupKey(item: SessionMeta, groupingMode?: SessionGroupingMode): string {
+  if (typeof groupingMode === 'function') return groupingMode(item)
   if (groupingMode === 'status') return `status-${getSessionStatus(item)}`
   if (groupingMode === 'unread') return item.hasUnread ? 'unread-yes' : 'unread-no'
   if (groupingMode === 'project') return `project-${(item as { projectId?: string }).projectId ?? '__none__'}`
@@ -116,7 +118,7 @@ export function getCollapseGroupKey(item: SessionMeta, groupingMode?: SessionGro
  * bounded; `displayLimit` still grows on scroll.
  */
 function paginatesPerGroup(groupingMode?: SessionGroupingMode): boolean {
-  return groupingMode === 'status' || groupingMode === 'unread' || groupingMode === 'project'
+  return typeof groupingMode === 'function' || groupingMode === 'status' || groupingMode === 'unread' || groupingMode === 'project'
 }
 
 /** How many sessions an item stands for (a family view: the family's size) */

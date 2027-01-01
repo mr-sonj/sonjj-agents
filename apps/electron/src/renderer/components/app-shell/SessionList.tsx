@@ -3,10 +3,11 @@ import { Button } from "@/components/ui/button"
 import { useTranslation } from "react-i18next"
 import { useAtomValue, useSetAtom } from "jotai"
 import { runPlacesAtom } from "@/sonjj/automation-runs/places"
+import { runGroupingAtom, runGroups } from "@/sonjj/automation-runs/groups"
 import { isToday, isYesterday, format, startOfDay } from "date-fns"
 import { getDateLocale } from "@craft-agent/shared/i18n"
 import { useAction } from "@/actions"
-import { Inbox, Archive, History } from "lucide-react"
+import { Inbox, Archive, Bot } from "lucide-react"
 
 import { getSessionStatus } from "@/utils/session"
 import { StyledContextMenuItem } from "@/components/ui/styled-context-menu"
@@ -42,7 +43,7 @@ import { useListReorderFlip } from "@/hooks/useListReorderFlip"
 export type { SessionListRow }
 
 /** Grouping mode for chat list */
-export type ChatGroupingMode = 'date' | 'status' | 'unread' | 'project'
+export type ChatGroupingMode = 'date' | 'status' | 'unread' | 'project' | 'automation'
 
 interface SessionListProps {
   items: SessionMeta[]
@@ -168,6 +169,8 @@ export function SessionList({
   activeChatMatchInfo,
 }: SessionListProps) {
   const runPlaces = useAtomValue(runPlacesAtom)
+  const runGrouping = useAtomValue(runGroupingAtom)
+  const grouping = groupingMode === 'automation' ? runGrouping.keyOf : groupingMode
   const { t, i18n } = useTranslation()
   const setSendToWorkspace = useSetAtom(sendToWorkspaceAtom)
 
@@ -303,7 +306,7 @@ export function SessionList({
     shownRuns,
     collapsedGroups,
     collapsedFamilies,
-    groupingMode,
+    groupingMode: grouping,
     scrollViewportRef,
   })
 
@@ -498,6 +501,11 @@ export function SessionList({
       }
     }
 
+    if (groupingMode === 'automation') {
+      const groups = runGroups(rows, families.map(family => family.view), collapsedGroupsMeta, runGrouping, t('runs.deletedAutomations'))
+      return { rows: groups.flatMap(g => g.items), groups }
+    }
+
     // Default: group by date
     const groupsByKey = new Map<string, EntityListGroup<SessionListRow>>()
     const groupDates = new Map<string, Date>()
@@ -549,7 +557,7 @@ export function SessionList({
       rows,
       groups: orderedGroups,
     }
-  }, [isSearchMode, matchingFilterItems, otherResultItems, visibleRows, groupingMode, sessionStatuses, projects, collapsedGroupsMeta, families, t, i18n.resolvedLanguage])
+  }, [isSearchMode, matchingFilterItems, otherResultItems, visibleRows, groupingMode, sessionStatuses, projects, runGrouping, collapsedGroupsMeta, families, t, i18n.resolvedLanguage])
 
   const flatRows = rowData.rows
 
@@ -567,13 +575,15 @@ export function SessionList({
         return pid && knownProjectIds.has(pid) ? `project-${pid}` : 'project-__none__'
       }))
       setCollapsedGroups(allKeys)
+    } else if (groupingMode === 'automation') {
+      setCollapsedGroups(new Set(items.map(runGrouping.keyOf)))
     } else {
       const allKeys = new Set(items.map(item =>
         startOfDay(new Date(item.lastMessageAt || 0)).toISOString()
       ))
       setCollapsedGroups(allKeys)
     }
-  }, [items, groupingMode, projects])
+  }, [items, groupingMode, projects, runGrouping])
   const expandAllGroups = useCallback(() => {
     setCollapsedGroups(new Set())
   }, [])
@@ -583,10 +593,10 @@ export function SessionList({
     if (isSearchMode) return group.items.map(row => row.item.id)
     const known = new Set((projects ?? []).map(p => `project-${p.id}`))
     return families.filter(({ view }) => {
-      const key = getCollapseGroupKey(view, groupingMode)
+      const key = getCollapseGroupKey(view, grouping)
       return (groupingMode === 'project' && !known.has(key) ? 'project-__none__' : key) === group.key
     }).flatMap(({ members }) => members.map(member => member.item.id))
-  }, [isSearchMode, families, groupingMode, projects])
+  }, [isSearchMode, families, groupingMode, grouping, projects])
 
   const rowIndexMap = useMemo(() => {
     const map = new Map<string, number>()
@@ -866,7 +876,7 @@ export function SessionList({
     if (currentFilter?.kind === 'automationRuns') {
       return (
         <EntityListEmptyScreen
-          icon={<History />}
+          icon={<Bot />}
           title={t("runs.empty")}
           description={t("runs.emptyDesc")}
           className="h-full"

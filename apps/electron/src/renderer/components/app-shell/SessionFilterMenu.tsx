@@ -11,6 +11,7 @@ import * as React from "react"
 import { useMemo } from "react"
 import { useTranslation } from "react-i18next"
 import {
+  Bot,
   Calendar,
   Check,
   Flag,
@@ -82,6 +83,8 @@ export interface SessionFilterMenuProps {
   isStateSubView: boolean
   chatGroupingMode: ChatGroupingMode
   setChatGroupingMode: (mode: ChatGroupingMode) => void
+  /** The list holds runs of automations, which can be grouped by automation */
+  hasAutomationGrouping?: boolean
   onOpenSearch: () => void
 }
 
@@ -401,6 +404,7 @@ export function SessionFilterMenu({
   isStateSubView,
   chatGroupingMode,
   setChatGroupingMode,
+  hasAutomationGrouping,
   onOpenSearch,
 }: SessionFilterMenuProps) {
   const { t } = useTranslation()
@@ -882,6 +886,13 @@ export function SessionFilterMenu({
                       <span className="flex-1">{t("sidebar.group")}</span>
                     </StyledDropdownMenuSubTrigger>
                     <StyledDropdownMenuSubContent minWidth="min-w-[140px]">
+                      {hasAutomationGrouping && (
+                        <StyledDropdownMenuItem onClick={() => setChatGroupingMode('automation')}>
+                          <Bot className="h-3.5 w-3.5" />
+                          <span className="flex-1">{t("sidebar.groupByAutomation")}</span>
+                          {chatGroupingMode === 'automation' && <Check className="h-3 w-3 text-tertiary" />}
+                        </StyledDropdownMenuItem>
+                      )}
                       <StyledDropdownMenuItem onClick={() => setChatGroupingMode('date')}>
                         <Calendar className="h-3.5 w-3.5" />
                         <span className="flex-1">{t("sidebar.groupByDate")}</span>

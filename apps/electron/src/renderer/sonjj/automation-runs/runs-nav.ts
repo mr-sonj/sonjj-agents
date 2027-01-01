@@ -1,4 +1,4 @@
-import { History } from 'lucide-react'
+import { Bot } from 'lucide-react'
 import type { TFunction } from 'i18next'
 import type { RunPlaces } from '@craft-agent/shared/sonjj/automation-runs'
 import type { SessionMeta } from '@/atoms/sessions'
@@ -12,7 +12,7 @@ export function runsNavCounts(chats: readonly SessionMeta[], places: RunPlaces):
   }
 }
 
-/** The "Runs" row under Automations. */
+/** The row under All Sessions that lists only the chats automations started. */
 export function runsNavItem({ t, chats, places, active, onOpen, onMarkAllRead }: {
   t: TFunction
   chats: readonly SessionMeta[]
@@ -23,11 +23,11 @@ export function runsNavItem({ t, chats, places, active, onOpen, onMarkAllRead }:
 }): LinkItem {
   const { attention, unread } = runsNavCounts(chats, places)
   return {
-    id: 'nav:automations:runs',
+    id: 'nav:runs',
     title: t('sidebar.runs'),
     label: String(attention),
     dot: unread ? t('runs.unread') : undefined,
-    icon: History,
+    icon: Bot,
     variant: active ? 'default' : 'ghost',
     onClick: onOpen,
     contextMenu: { type: 'runs', onMarkAllRead },

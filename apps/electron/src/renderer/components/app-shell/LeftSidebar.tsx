@@ -368,7 +368,7 @@ interface SortableStatusListProps {
   depth: number
 }
 
-function SortableStatusList({ items, onReorder, getItemProps, focusedItemId: _focusedItemId, trailingItems, depth }: SortableStatusListProps) {
+function SortableStatusList({ items, onReorder, getItemProps, focusedItemId, trailingItems, depth }: SortableStatusListProps) {
   // Filter to LinkItems only (separators don't participate in DnD)
   const linkItems = items.filter(isLinkItem)
 
@@ -450,17 +450,7 @@ function SortableStatusList({ items, onReorder, getItemProps, focusedItemId: _fo
           <div className="py-1.5 pr-2" style={{ paddingLeft: SIDEBAR_ROW_PADDING + depth * SIDEBAR_INDENT }} aria-hidden="true">
             <div className="h-px bg-separator" />
           </div>
-          <div className="grid gap-px">
-            {trailingItems.map(item => (
-              <div key={item.id} className="group/section">
-                <SidebarButton
-                  link={item}
-                  itemProps={getItemProps?.(item.id)}
-                  depth={depth}
-                />
-              </div>
-            ))}
-          </div>
+          <LeftSidebar isCollapsed={false} isNested={true} depth={depth} getItemProps={getItemProps} focusedItemId={focusedItemId} links={trailingItems} />
         </>
       )}
     </div>

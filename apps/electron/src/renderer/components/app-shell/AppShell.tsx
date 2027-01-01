@@ -542,7 +542,7 @@ function AppShellContent({
 
   const chatGroupingMode: ChatGroupingMode = isStateSubView
     ? 'date'
-    : (viewFiltersMap[sessionFilterKey ?? '']?.groupingMode ?? 'date')
+    : (viewFiltersMap[sessionFilterKey ?? '']?.groupingMode ?? (sessionFilter?.kind === 'automationRuns' ? 'automation' : 'date'))
 
   const setChatGroupingMode = useCallback((mode: ChatGroupingMode) => {
     setViewFiltersMap(prev => {
@@ -1624,6 +1624,7 @@ function AppShellContent({
     navigate(routes.view.skills())
   }, [])
 
+  const showRuns = automations.length > 0 || runPlaces.runs.size > 0 || sessionFilter?.kind === 'automationRuns'
   const handleRunsClick = useCallback(() => {
     showWholeList('automationRuns')
     navigate(routes.view.runs())
@@ -1932,6 +1933,7 @@ function AppShellContent({
       result.push({ id: `nav:state:${state.id}`, type: 'nav', action: () => handleSessionStatusClick(state.id) })
     }
     result.push({ id: 'nav:flagged', type: 'nav', action: handleFlaggedClick })
+    if (showRuns) result.push({ id: 'nav:runs', type: 'nav', action: handleRunsClick })
     result.push({ id: 'nav:archived', type: 'nav', action: handleArchivedClick })
 
     // 2. Labels section header + regular label tree for keyboard nav
@@ -1957,7 +1959,7 @@ function AppShellContent({
     result.push({ id: 'nav:whats-new', type: 'nav', action: handleWhatsNewClick })
 
     return result
-  }, [handleAllSessionsClick, handleFlaggedClick, handleArchivedClick, handleSessionStatusClick, filterStatuses, handleLabelClick, labelConfigs, labelTree, viewConfigs, handleViewClick, handleSourcesClick, handleSkillsClick, handleProjectsClick, handlePagesClick, handleAutomationsClick, handleSettingsClick, handleWhatsNewClick])
+  }, [handleAllSessionsClick, handleFlaggedClick, showRuns, handleRunsClick, handleArchivedClick, handleSessionStatusClick, filterStatuses, handleLabelClick, labelConfigs, labelTree, viewConfigs, handleViewClick, handleSourcesClick, handleSkillsClick, handleProjectsClick, handlePagesClick, handleAutomationsClick, handleSettingsClick, handleWhatsNewClick])
 
   // Toggle folder expanded state
   const handleToggleFolder = React.useCallback((path: string) => {
@@ -2279,6 +2281,15 @@ function AppShellContent({
           variant: (sessionFilter?.kind === 'flagged' ? "default" : "ghost") as "default" | "ghost",
           onClick: handleFlaggedClick,
         },
+        // Chats that automations started, for those who have any
+        ...(showRuns ? [runsNavItem({
+          t,
+          chats: activeSessionMetas,
+          places: runPlaces,
+          active: sessionFilter?.kind === 'automationRuns',
+          onOpen: handleRunsClick,
+          onMarkAllRead: () => markAllRead('runs'),
+        })] : []),
         // Archived (trailing, non-sortable)
         {
           id: "nav:archived",
@@ -2434,14 +2445,6 @@ function AppShellContent({
         onAddAutomation: openAddAutomation,
       },
       items: [
-        runsNavItem({
-          t,
-          chats: activeSessionMetas,
-          places: runPlaces,
-          active: sessionFilter?.kind === 'automationRuns',
-          onOpen: handleRunsClick,
-          onMarkAllRead: () => markAllRead('runs'),
-        }),
         {
           id: "nav:automations:scheduled",
           title: t("sidebar.scheduled"),
@@ -2606,6 +2609,7 @@ function AppShellContent({
                         labelConfigs={labelConfigs}
                         chatGroupingMode={chatGroupingMode}
                         setChatGroupingMode={setChatGroupingMode}
+                        hasAutomationGrouping={sessionFilter?.kind === 'automationRuns'}
                         isStateSubView={isStateSubView}
                         onOpenSearch={() => setSearchActive(true)}
                       />
@@ -2626,6 +2630,7 @@ function AppShellContent({
                       isStateSubView={isStateSubView}
                       chatGroupingMode={chatGroupingMode}
                       setChatGroupingMode={setChatGroupingMode}
+                      hasAutomationGrouping={sessionFilter?.kind === 'automationRuns'}
                       onOpenSearch={() => setSearchActive(true)}
                     />
                     )
