@@ -40,8 +40,8 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useAtomValue, useSetAtom, useStore } from 'jotai'
 import { useSession } from '@/hooks/useSession'
-import { inAllSessions, runPlacesAtom } from '@/sonjj/automation-runs'
-import { statusFilterId, statusFromFilter } from '@/sonjj/optional-status'
+import { inAllSessions, inStatusList, isRunOf, runGroupingAtom, runPlacesAtom } from '@/sonjj/automation-runs'
+import { statusFromFilter } from '@/sonjj/optional-status'
 import { useLabels } from '@/hooks/useLabels'
 import { matchesLabelFilter } from '@craft-agent/shared/labels'
 import {
@@ -174,6 +174,7 @@ export function NavigationProvider({
   // Read session metadata directly from atom (reactive to session changes)
   const sessionMetaMap = useAtomValue(sessionMetaMapAtom)
   const runPlaces = useAtomValue(runPlacesAtom)
+  const runGrouping = useAtomValue(runGroupingAtom)
   const sessionMetas = useMemo(() => Array.from(sessionMetaMap.values()), [sessionMetaMap])
   const updateSessionMeta = useSetAtom(updateSessionMetaAtom)
   // Label tree for filter matching (auto-select must agree with the visible list).
@@ -534,6 +535,15 @@ export function NavigationProvider({
     }
   }, [navigationState, setSession, workspaceId, store])
 
+  // A list of runs opens without a chat: let go of what was selected in the list before, or the
+  // shortcuts and batch actions would reach chats that are not on screen
+  const listedRuns = isSessionsNavigation(navigationState) && navigationState.filter.kind === 'automationRuns' && !navigationState.details
+    ? `runs:${navigationState.filter.automationId ?? ''}`
+    : null
+  useEffect(() => {
+    if (listedRuns !== null) setSession({ selected: null })
+  }, [listedRuns, setSession])
+
   // =========================================================================
   // HELPERS
   // =========================================================================
@@ -552,13 +562,13 @@ export function NavigationProvider({
           case 'allSessions':
             return inAllSessions(session, runPlaces)
           case 'automationRuns':
-            return runPlaces.runs.has(session.id)
+            return isRunOf(session, filter.automationId, runPlaces, runGrouping)
           case 'flagged':
             return session.isFlagged === true && session.isArchived !== true
           case 'archived':
             return session.isArchived === true
           case 'state':
-            return statusFilterId(session) === filter.stateId && session.isArchived !== true
+            return inStatusList(session, filter.stateId, runPlaces)
           case 'label': {
             if (session.isArchived === true) return false
             // Shared predicate — descendant-aware and project-scoped, matching
@@ -573,7 +583,7 @@ export function NavigationProvider({
         }
       })
     },
-    [sessionMetas, workspaceId, labelConfigs, runPlaces]
+    [sessionMetas, workspaceId, labelConfigs, runPlaces, runGrouping]
   )
 
   const getFirstSessionId = useCallback(
@@ -648,6 +658,8 @@ export function NavigationProvider({
       if (
         isSessionsNavigation(nextState) &&
         nextState.viewMode !== 'board' &&
+        // Looking at a list of runs is not reading one: opening it clears its unread and failed marks
+        nextState.filter.kind !== 'automationRuns' &&
         !nextState.details &&
         !options?.skipAutoSelect
       ) {
@@ -1240,7 +1252,7 @@ export function NavigationProvider({
         navigate(routes.view.archived(sessionId))
         break
       case 'automationRuns':
-        navigate(routes.view.runs(sessionId))
+        navigate(routes.view.runs(filter.automationId, sessionId))
         break
       case 'state':
         navigate(routes.view.state(filter.stateId, sessionId))

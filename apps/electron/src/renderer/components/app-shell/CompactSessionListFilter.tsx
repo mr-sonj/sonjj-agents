@@ -22,7 +22,6 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-  Bot,
   Calendar,
   Check,
   Flag,
@@ -83,8 +82,6 @@ interface CompactSessionListFilterProps {
   labelConfigs: LabelConfig[]
   chatGroupingMode: ChatGroupingMode
   setChatGroupingMode: (mode: ChatGroupingMode) => void
-  /** The list holds runs of automations, which can be grouped by automation */
-  hasAutomationGrouping?: boolean
   isStateSubView: boolean
   onOpenSearch: () => void
 }
@@ -100,7 +97,6 @@ export function CompactSessionListFilter({
   labelConfigs,
   chatGroupingMode,
   setChatGroupingMode,
-  hasAutomationGrouping,
   isStateSubView,
   onOpenSearch,
 }: CompactSessionListFilterProps) {
@@ -299,14 +295,6 @@ export function CompactSessionListFilter({
 
           {!isSearching && !isStateSubView && (
             <Section title={t('sidebar.group')} icon={<Layers className="h-3.5 w-3.5" />}>
-              {hasAutomationGrouping && (
-                <FilterRow
-                  icon={<Bot className="h-4 w-4" />}
-                  label={t('sidebar.groupByAutomation')}
-                  radioSelected={chatGroupingMode === 'automation'}
-                  onTap={() => setChatGroupingMode('automation')}
-                />
-              )}
               <FilterRow
                 icon={<Calendar className="h-4 w-4" />}
                 label={t('sidebar.groupByDate')}

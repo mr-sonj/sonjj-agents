@@ -10,6 +10,11 @@ export function bucketOf(chat: Pick<SessionMeta, 'isArchived' | 'sessionStatus'>
   return chat.isArchived ? ARCHIVED : getSessionStatus(chat)
 }
 
+/** The chats to pick from by status. Without the quiet runs of automations that have none: no list but that of the runs shows them. */
+export function pickable(chats: readonly SessionMeta[], quietRuns: ReadonlySet<string>): SessionMeta[] {
+  return chats.filter(chat => bucketOf(chat) !== '' || !quietRuns.has(chat.id))
+}
+
 /** Midnight `days` days before today, in local time (days are not always 24 hours long). */
 function midnight(now: number, days: number): number {
   const date = new Date(now)

@@ -81,7 +81,7 @@ Send a prompt to Craft Agent (creates a new session for scheduled prompts).
 **Features:**
 - Use `@mentions` to reference sources or skills
 - The event's `CRAFT_*` variables are expanded (e.g., `$CRAFT_LABEL`); no other environment variables, so `$HOME` or an API key expands to nothing
-- The session is listed under **All Sessions > Automation**, grouped by automation, and not in the All Sessions list itself. It also shows in All Sessions while it waits for a permission or a plan, and until the user opens it when it failed or stopped for a sign-in, and for good once the user writes in it. Runs that go well send no notification
+- The session is listed in the **Automation** tab of the sidebar, under the name of its automation, and not in All Sessions or No status. It also shows there while it waits for a permission or a plan, and until the user opens it when it failed or stopped for a sign-in, and for good once the user writes in it. Runs that go well send no notification
 - The session starts in the working directory of the automation's project (see [Projects](#projects-for-prompt-actions)); without one, in the folder the user last picked in a chat, else in the workspace's working directory. Auto working directory never moves it. When the folder matters, set `projectId` or give the absolute path in the prompt
 
 **LLM Connection & Model:** Optionally specify which AI provider and model to use for the created session. If omitted, the workspace default connection and model are used.

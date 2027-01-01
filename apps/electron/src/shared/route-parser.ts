@@ -262,6 +262,10 @@ export function parseCompoundRoute(route: string): ParsedCompoundRoute | null {
     case 'runs':
       sessionFilter = { kind: 'automationRuns' }
       detailsStartIndex = 1
+      if (segments[1] === 'automation' && segments[2]) {
+        sessionFilter = { kind: 'automationRuns', automationId: decodeURIComponent(segments[2]) }
+        detailsStartIndex = 3
+      }
       break
     case 'state':
       if (!segments[1]) return null
@@ -367,7 +371,7 @@ export function buildCompoundRoute(parsed: ParsedCompoundRoute): string {
       base = 'archived'
       break
     case 'automationRuns':
-      base = 'runs'
+      base = filter.automationId ? `runs/automation/${encodeURIComponent(filter.automationId)}` : 'runs'
       break
     case 'state':
       base = `state/${filter.stateId}`

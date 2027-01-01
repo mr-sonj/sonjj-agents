@@ -942,8 +942,8 @@ export type SessionFilter =
   | { kind: 'label'; labelId: string }
   | { kind: 'view'; viewId: string }
   | { kind: 'archived' }
-  /** Chats that automations started */
-  | { kind: 'automationRuns' }
+  /** Chats that automations started: all of them, or those of one automation */
+  | { kind: 'automationRuns'; automationId?: string }
 
 /**
  * Settings subpage options - re-exported from settings-registry (single source of truth)
@@ -1134,6 +1134,7 @@ export const getNavigationStateKey = (state: NavigationState): string => {
   if (f.kind === 'state') base = `state:${f.stateId}`
   else if (f.kind === 'label') base = `label:${f.labelId}`
   else if (f.kind === 'view') base = `view:${f.viewId}`
+  else if (f.kind === 'automationRuns' && f.automationId) base = `automationRuns:${f.automationId}`
   else base = f.kind
   if (state.details) {
     return `${base}/chat/${state.details.sessionId}`
@@ -1208,6 +1209,7 @@ export const parseNavigationStateKey = (key: string): NavigationState | null => 
     else if (filterKey === 'flagged') filter = { kind: 'flagged' }
     else if (filterKey === 'archived') filter = { kind: 'archived' }
     else if (filterKey === 'automationRuns') filter = { kind: 'automationRuns' }
+    else if (filterKey.startsWith('automationRuns:')) filter = { kind: 'automationRuns', automationId: filterKey.slice(15) }
     else if (filterKey.startsWith('state:')) {
       const stateId = filterKey.slice(6)
       if (!stateId) return null

@@ -356,6 +356,9 @@ A workspace that auto-tags Linear issues, deadlines, contacts, and budgets:
 Labels appear in the left sidebar as a multi-level expandable section:
 
 ```
+[ Home | Automation ]   (tabs)
+
+Home:
 All Sessions (expandable, total count)
   ├─ No status   (chats without a status)
   ├─ Todo, …     (one row per status)
@@ -369,7 +372,18 @@ Sources      (expandable → APIs/MCPs/Local Folders)
 Skills
 Projects
 Pages
-Automations  (expandable → Scheduled/Event-based/Agentic)
+────────────
+Settings
+What's New
+
+Automation:
+All Automations
+Scheduled
+Event-based
+Agentic
+────────────
+All runs     (chats that automations started)
+  One row per automation
 ────────────
 Settings
 What's New

@@ -3,8 +3,8 @@ import { Button } from "@/components/ui/button"
 import { useTranslation } from "react-i18next"
 import { useAtomValue, useSetAtom } from "jotai"
 import { runPlacesAtom } from "@/sonjj/automation-runs/places"
-import { runGroupingAtom, runGroups } from "@/sonjj/automation-runs/groups"
-import { isToday, isYesterday, format, startOfDay } from "date-fns"
+import { listedAutomation, DELETED, runGroupingAtom, runStartedAt } from "@/sonjj/automation-runs/groups"
+import { isSameDay, isToday, isYesterday, format, startOfDay } from "date-fns"
 import { getDateLocale } from "@craft-agent/shared/i18n"
 import { useAction } from "@/actions"
 import { Inbox, Archive, Bot } from "lucide-react"
@@ -43,7 +43,7 @@ import { useListReorderFlip } from "@/hooks/useListReorderFlip"
 export type { SessionListRow }
 
 /** Grouping mode for chat list */
-export type ChatGroupingMode = 'date' | 'status' | 'unread' | 'project' | 'automation'
+export type ChatGroupingMode = 'date' | 'status' | 'unread' | 'project'
 
 interface SessionListProps {
   items: SessionMeta[]
@@ -170,7 +170,6 @@ export function SessionList({
 }: SessionListProps) {
   const runPlaces = useAtomValue(runPlacesAtom)
   const runGrouping = useAtomValue(runGroupingAtom)
-  const grouping = groupingMode === 'automation' ? runGrouping.keyOf : groupingMode
   const { t, i18n } = useTranslation()
   const setSendToWorkspace = useSetAtom(sendToWorkspaceAtom)
 
@@ -194,6 +193,16 @@ export function SessionList({
   // Get current filter from navigation state (for preserving context in tab routes)
   const currentFilter = isSessionsNavigation(navState) ? navState.filter : undefined
 
+  // In the list of one automation every run would have the same title: show when it started instead
+  const ofOneAutomation = currentFilter?.kind === 'automationRuns' && !!currentFilter.automationId && listedAutomation(currentFilter.automationId, runGrouping) !== DELETED
+  const startOfRun = ({ item: chat, groupItem }: SessionListRow): string | undefined => {
+    const at = ofOneAutomation && !searchActive ? runStartedAt(chat) : undefined
+    if (!at) return undefined
+    const time = format(at, 'HH:mm')
+    const underItsDay = groupingMode === 'date' && isSameDay(at, groupItem.lastMessageAt ?? 0)
+    return underItsDay ? time : `${formatDateGroupLabel(new Date(at), t, i18n.resolvedLanguage ?? 'en')}, ${time}`
+  }
+
   const [renameDialogOpen, setRenameDialogOpen] = useState(false)
   const [renameSessionId, setRenameSessionId] = useState<string | null>(null)
   const [renameName, setRenameName] = useState("")
@@ -214,6 +223,7 @@ export function SessionList({
     currentFilter && 'stateId' in currentFilter ? currentFilter.stateId : undefined,
     currentFilter && 'labelId' in currentFilter ? currentFilter.labelId : undefined,
     currentFilter && 'viewId' in currentFilter ? currentFilter.viewId : undefined,
+    currentFilter?.kind === 'automationRuns' ? currentFilter.automationId : undefined,
   ])
 
   const readCollapsedGroupsForScope = useCallback((scopeSuffix: string): Set<string> => {
@@ -303,10 +313,11 @@ export function SessionList({
     labelFilterMap,
     labelConfigs: labels,
     runPlaces,
+    runGrouping,
     shownRuns,
     collapsedGroups,
     collapsedFamilies,
-    groupingMode: grouping,
+    groupingMode,
     scrollViewportRef,
   })
 
@@ -501,11 +512,6 @@ export function SessionList({
       }
     }
 
-    if (groupingMode === 'automation') {
-      const groups = runGroups(rows, families.map(family => family.view), collapsedGroupsMeta, runGrouping, t('runs.deletedAutomations'))
-      return { rows: groups.flatMap(g => g.items), groups }
-    }
-
     // Default: group by date
     const groupsByKey = new Map<string, EntityListGroup<SessionListRow>>()
     const groupDates = new Map<string, Date>()
@@ -557,7 +563,7 @@ export function SessionList({
       rows,
       groups: orderedGroups,
     }
-  }, [isSearchMode, matchingFilterItems, otherResultItems, visibleRows, groupingMode, sessionStatuses, projects, runGrouping, collapsedGroupsMeta, families, t, i18n.resolvedLanguage])
+  }, [isSearchMode, matchingFilterItems, otherResultItems, visibleRows, groupingMode, sessionStatuses, projects, collapsedGroupsMeta, families, t, i18n.resolvedLanguage])
 
   const flatRows = rowData.rows
 
@@ -575,15 +581,13 @@ export function SessionList({
         return pid && knownProjectIds.has(pid) ? `project-${pid}` : 'project-__none__'
       }))
       setCollapsedGroups(allKeys)
-    } else if (groupingMode === 'automation') {
-      setCollapsedGroups(new Set(items.map(runGrouping.keyOf)))
     } else {
       const allKeys = new Set(items.map(item =>
         startOfDay(new Date(item.lastMessageAt || 0)).toISOString()
       ))
       setCollapsedGroups(allKeys)
     }
-  }, [items, groupingMode, projects, runGrouping])
+  }, [items, groupingMode, projects])
   const expandAllGroups = useCallback(() => {
     setCollapsedGroups(new Set())
   }, [])
@@ -593,10 +597,10 @@ export function SessionList({
     if (isSearchMode) return group.items.map(row => row.item.id)
     const known = new Set((projects ?? []).map(p => `project-${p.id}`))
     return families.filter(({ view }) => {
-      const key = getCollapseGroupKey(view, grouping)
+      const key = getCollapseGroupKey(view, groupingMode)
       return (groupingMode === 'project' && !known.has(key) ? 'project-__none__' : key) === group.key
     }).flatMap(({ members }) => members.map(member => member.item.id))
-  }, [isSearchMode, families, groupingMode, grouping, projects])
+  }, [isSearchMode, families, groupingMode, projects])
 
   const rowIndexMap = useMemo(() => {
     const map = new Map<string, number>()
@@ -921,6 +925,7 @@ export function SessionList({
           return (
             <SessionItem
               item={row.item}
+              shownTitle={startOfRun(row)}
               index={flatIndex}
               itemProps={rowProps.buttonProps as Record<string, unknown>}
               isSelected={rowProps.isSelected}

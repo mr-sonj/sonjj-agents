@@ -57,6 +57,7 @@ by hand.
 - A click on a list in the sidebar (**All Sessions**, a status, a label, …) shows all of its chats: filters and search left from
   before are cleared. A click on a project shows all of that project's chats.
 - When a chat seems to be missing, have the user click **All Sessions**; archived chats are under **Archived**.
+  Chats that an automation started are in the **Automation** tab at the top of the sidebar, under the name of the automation.
 - The project of a chat is shown next to its title: a click changes or opens it. A new chat without one says *No project*. It is
   not there on a narrow, phone-like window.
 
@@ -67,6 +68,8 @@ lists the chats that go and asks before it deletes them for good:
 
 - **Delete chats…** in the filter menu of the chat list, or on a right-click on **All Sessions** or a status in the
   sidebar: choose by status and age.
+- For the chats that automations started: a right-click on **All runs** or on one automation in the **Automation** tab of the
+  sidebar. The ones without a status are only offered there, unless they need the user.
 - A right-click on a group heading in the chat list (a day, a status, a project): all chats under it.
 - Select several chats, then **Delete**.
 

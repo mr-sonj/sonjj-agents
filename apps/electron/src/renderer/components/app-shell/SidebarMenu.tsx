@@ -64,6 +64,8 @@ export interface SidebarMenuProps {
   viewId?: string
   /** Handler for "Delete View" action */
   onDeleteView?: (id: string) => void
+  /** The chats of the row, for runs of one automation */
+  chatIds?: string[]
 }
 
 /**
@@ -87,6 +89,7 @@ export function SidebarMenu({
   onConfigureViews,
   viewId,
   onDeleteView,
+  chatIds,
 }: SidebarMenuProps) {
   const { t } = useTranslation()
 
@@ -107,12 +110,16 @@ export function SidebarMenu({
   if (type === 'runs') {
     return (
       <>
-        <MenuItem onClick={onMarkAllRead}>
-          <CheckCheck className="h-3.5 w-3.5" />
-          <span className="flex-1">{t("sidebarMenu.markAllRead")}</span>
-        </MenuItem>
-        <Separator />
-        <DeleteChatsMenuItem request={{ runs: true }} MenuItem={MenuItem} />
+        {onMarkAllRead && (
+          <>
+            <MenuItem onClick={onMarkAllRead}>
+              <CheckCheck className="h-3.5 w-3.5" />
+              <span className="flex-1">{t("sidebarMenu.markAllRead")}</span>
+            </MenuItem>
+            <Separator />
+          </>
+        )}
+        <DeleteChatsMenuItem request={chatIds ? { ids: chatIds } : { runs: true }} MenuItem={MenuItem} />
       </>
     )
   }

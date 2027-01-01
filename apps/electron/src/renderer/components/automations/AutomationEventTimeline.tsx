@@ -11,7 +11,7 @@ import { useTranslation } from 'react-i18next'
 import { CheckCircle2, XCircle, ShieldAlert, CircleSlash, ChevronDown, Copy, Check } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { IconButton } from '@/components/ui/button'
-import { useNavigation } from '@/contexts/NavigationContext'
+import { navigate, routes } from '@/lib/navigate'
 import { type ExecutionEntry, type ExecutionStatus } from './types'
 import { formatShortRelativeTime } from './utils'
 
@@ -89,7 +89,6 @@ function CopyButton({ details }: { details: import('./types').WebhookDetails }) 
 
 export function AutomationEventTimeline({ entries, className, onReplay }: AutomationEventTimelineProps) {
   const { t } = useTranslation()
-  const { navigateToSession } = useNavigation()
   const [expandedId, setExpandedId] = useState<string | null>(null)
 
   if (entries.length === 0) {
@@ -145,7 +144,7 @@ export function AutomationEventTimeline({ entries, className, onReplay }: Automa
               {entry.sessionId && (
                 <button
                   className="shrink-0 cursor-pointer rounded-xs text-label-sm text-accent hover:underline"
-                  onClick={(e) => { e.stopPropagation(); navigateToSession(entry.sessionId!) }}
+                  onClick={(e) => { e.stopPropagation(); navigate(routes.view.runs(entry.automationId, entry.sessionId)) }}
                 >
                   {t('automations.openSession')}
                 </button>

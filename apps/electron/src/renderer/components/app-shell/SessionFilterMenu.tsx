@@ -11,7 +11,6 @@ import * as React from "react"
 import { useMemo } from "react"
 import { useTranslation } from "react-i18next"
 import {
-  Bot,
   Calendar,
   Check,
   Flag,
@@ -25,7 +24,7 @@ import {
   Trash2,
   X,
 } from "lucide-react"
-import { DeleteChatsMenuItem } from '@/sonjj/delete-chats'
+import { DeleteChatsMenuItem, type DeleteChatsRequest } from '@/sonjj/delete-chats'
 import { Tooltip, TooltipTrigger, TooltipContent } from "@craft-agent/ui"
 import { cn } from "@/lib/utils"
 import { isMac } from "@/lib/platform"
@@ -83,9 +82,9 @@ export interface SessionFilterMenuProps {
   isStateSubView: boolean
   chatGroupingMode: ChatGroupingMode
   setChatGroupingMode: (mode: ChatGroupingMode) => void
-  /** The list holds runs of automations, which can be grouped by automation */
-  hasAutomationGrouping?: boolean
   onOpenSearch: () => void
+  /** What "Delete chats…" offers to delete */
+  deleteRequest: DeleteChatsRequest
 }
 
 const altClickTooltipLabel = isMac ? '⌥ click to exclude' : 'Alt click to exclude'
@@ -404,8 +403,8 @@ export function SessionFilterMenu({
   isStateSubView,
   chatGroupingMode,
   setChatGroupingMode,
-  hasAutomationGrouping,
   onOpenSearch,
+  deleteRequest,
 }: SessionFilterMenuProps) {
   const { t } = useTranslation()
 
@@ -886,13 +885,6 @@ export function SessionFilterMenu({
                       <span className="flex-1">{t("sidebar.group")}</span>
                     </StyledDropdownMenuSubTrigger>
                     <StyledDropdownMenuSubContent minWidth="min-w-[140px]">
-                      {hasAutomationGrouping && (
-                        <StyledDropdownMenuItem onClick={() => setChatGroupingMode('automation')}>
-                          <Bot className="h-3.5 w-3.5" />
-                          <span className="flex-1">{t("sidebar.groupByAutomation")}</span>
-                          {chatGroupingMode === 'automation' && <Check className="h-3 w-3 text-tertiary" />}
-                        </StyledDropdownMenuItem>
-                      )}
                       <StyledDropdownMenuItem onClick={() => setChatGroupingMode('date')}>
                         <Calendar className="h-3.5 w-3.5" />
                         <span className="flex-1">{t("sidebar.groupByDate")}</span>
@@ -1121,7 +1113,7 @@ export function SessionFilterMenu({
           {!filterDropdownQuery.trim() && (
             <>
               <StyledDropdownMenuSeparator />
-              <DeleteChatsMenuItem request={{}} MenuItem={StyledDropdownMenuItem} />
+              <DeleteChatsMenuItem request={deleteRequest} MenuItem={StyledDropdownMenuItem} />
             </>
           )}
         </StyledDropdownMenuContent>

@@ -22,6 +22,10 @@ interface SidebarPaneProps {
   /** Sidebar is the active keyboard zone (roving tab stop) */
   focused: boolean
   onKeyDown: React.KeyboardEventHandler<HTMLDivElement>
+  /** Between New session and the navigation */
+  tabs?: React.ReactNode
+  /** Rows that stay in place above the scrolling navigation */
+  pinnedLinks?: SidebarItem[]
   /** Scrolling navigation */
   links: SidebarItem[]
   /** Pinned below the scrolling navigation */
@@ -39,6 +43,8 @@ export function SidebarPane({
   width,
   focused,
   onKeyDown,
+  tabs,
+  pinnedLinks,
   links,
   footerLinks,
   getItemProps,
@@ -84,8 +90,24 @@ export function SidebarPane({
           </ContextMenu>
         </div>
 
+        {tabs}
+
+        {pinnedLinks && (
+          <div className="shrink-0">
+            <LeftSidebar
+              isCollapsed={false}
+              getItemProps={getItemProps}
+              focusedItemId={focusedItemId}
+              links={pinnedLinks}
+              className="pt-0 pb-1.5"
+            />
+            <div className="mx-4 h-px bg-separator" aria-hidden="true" />
+          </div>
+        )}
+
         {/* Navigation. pb-4 keeps the last row clear of the mask-fade-bottom gradient. */}
-        <div className="flex-1 overflow-y-auto min-h-0 mask-fade-bottom pb-4 scrollbar-hide">
+        {/* The key starts each tab at its top: the scroll position of one means nothing in the other */}
+        <div key={pinnedLinks ? 'below-pinned' : 'whole'} className="flex-1 overflow-y-auto min-h-0 mask-fade-bottom pb-4 scrollbar-hide">
           <LeftSidebar
             isCollapsed={false}
             getItemProps={getItemProps}

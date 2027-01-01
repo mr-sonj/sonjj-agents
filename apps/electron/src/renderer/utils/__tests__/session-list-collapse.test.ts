@@ -15,6 +15,7 @@ describe('serializeSessionFilterForScope', () => {
     expect(serializeSessionFilterForScope({ kind: 'state', stateId: 'in-progress' })).toBe('state:in-progress')
     expect(serializeSessionFilterForScope({ kind: 'label', labelId: 'priority/high' })).toBe('label:priority%2Fhigh')
     expect(serializeSessionFilterForScope({ kind: 'view', viewId: 'mine+active' })).toBe('view:mine%2Bactive')
+    expect(serializeSessionFilterForScope({ kind: 'automationRuns', automationId: 'm1' })).toBe('automationRuns:m1')
   })
 })
 

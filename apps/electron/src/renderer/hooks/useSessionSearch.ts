@@ -7,7 +7,8 @@ import type { LabelConfig } from "@craft-agent/shared/labels"
 import { fuzzyScore } from "@craft-agent/shared/search"
 import { getSessionTitle, getSessionStatus } from "@/utils/session"
 import { statusFilterId } from "@/sonjj/optional-status"
-import { inAllSessions } from "@/sonjj/automation-runs/places"
+import { inAllSessions, inStatusList } from "@/sonjj/automation-runs/places"
+import { isRunOf, type RunGrouping } from '@/sonjj/automation-runs/groups'
 import type { RunPlaces } from "@craft-agent/shared/sonjj/automation-runs"
 import { buildSessionFamilies, flatRow, flattenFamilies, type SessionFamily, type SessionListRow } from "@/utils/session-tree"
 import type { SessionMeta } from "@/atoms/sessions"
@@ -41,8 +42,7 @@ export interface CollapsedGroupMeta {
   count: number
 }
 
-/** A function names the group of a chat itself. */
-export type SessionGroupingMode = 'date' | 'status' | 'unread' | 'project' | ((item: SessionMeta) => string)
+export type SessionGroupingMode = 'date' | 'status' | 'unread' | 'project'
 
 export interface UseSessionSearchOptions {
   items: SessionMeta[]
@@ -57,6 +57,7 @@ export interface UseSessionSearchOptions {
   labelConfigs?: LabelConfig[]
   /** Which chats are runs of automations (see inAllSessions) */
   runPlaces?: RunPlaces
+  runGrouping?: RunGrouping
   shownRuns?: ReadonlySet<string>
   /** Collapsed group keys — collapsed items are excluded from pagination and rows */
   collapsedGroups?: Set<string>
@@ -103,7 +104,6 @@ export interface UseSessionSearchResult {
 // ---------------------------------------------------------------------------
 
 export function getCollapseGroupKey(item: SessionMeta, groupingMode?: SessionGroupingMode): string {
-  if (typeof groupingMode === 'function') return groupingMode(item)
   if (groupingMode === 'status') return `status-${getSessionStatus(item)}`
   if (groupingMode === 'unread') return item.hasUnread ? 'unread-yes' : 'unread-no'
   if (groupingMode === 'project') return `project-${(item as { projectId?: string }).projectId ?? '__none__'}`
@@ -118,7 +118,7 @@ export function getCollapseGroupKey(item: SessionMeta, groupingMode?: SessionGro
  * bounded; `displayLimit` still grows on scroll.
  */
 function paginatesPerGroup(groupingMode?: SessionGroupingMode): boolean {
-  return typeof groupingMode === 'function' || groupingMode === 'status' || groupingMode === 'unread' || groupingMode === 'project'
+  return groupingMode === 'status' || groupingMode === 'unread' || groupingMode === 'project'
 }
 
 /** How many sessions an item stands for (a family view: the family's size) */
@@ -240,6 +240,7 @@ interface FilterMatchOptions {
   labelFilterMap?: Map<string, 'include' | 'exclude'>
   labelConfigs?: LabelConfig[]
   runPlaces?: RunPlaces
+  runGrouping?: RunGrouping
   /** Runs that All Sessions lists although they need nothing */
   shownRuns?: ReadonlySet<string>
 }
@@ -249,7 +250,7 @@ export function sessionMatchesCurrentFilter(
   currentFilter: SessionFilter | undefined,
   options: FilterMatchOptions = {}
 ): boolean {
-  const { evaluateViews, statusFilter, labelFilterMap, labelConfigs, runPlaces, shownRuns } = options
+  const { evaluateViews, statusFilter, labelFilterMap, labelConfigs, runPlaces, runGrouping, shownRuns } = options
 
   const passesStatusFilter = (): boolean => {
     if (!statusFilter || statusFilter.size === 0) return true
@@ -292,7 +293,7 @@ export function sessionMatchesCurrentFilter(
       return runPlaces ? inAllSessions(session, runPlaces, shownRuns) : session.isArchived !== true
 
     case 'automationRuns':
-      return runPlaces?.runs.has(session.id) === true
+      return !!runPlaces && !!runGrouping && isRunOf(session, currentFilter.automationId, runPlaces, runGrouping)
 
     case 'flagged':
       return session.isFlagged === true && session.isArchived !== true
@@ -301,7 +302,9 @@ export function sessionMatchesCurrentFilter(
       return session.isArchived === true
 
     case 'state':
-      return statusFilterId(session) === currentFilter.stateId && session.isArchived !== true
+      return runPlaces
+        ? inStatusList(session, currentFilter.stateId, runPlaces, shownRuns)
+        : statusFilterId(session) === currentFilter.stateId && session.isArchived !== true
 
     case 'label': {
       if (session.isArchived === true) return false
@@ -338,6 +341,7 @@ export function useSessionSearch({
   labelFilterMap,
   labelConfigs,
   runPlaces,
+  runGrouping,
   shownRuns,
   collapsedGroups,
   collapsedFamilies,
@@ -445,7 +449,7 @@ export function useSessionSearch({
   const searchFilteredItems = useMemo(() => {
     if (!isSearchMode) {
       return sortedItems.filter(item =>
-        sessionMatchesCurrentFilter(item, currentFilter, { evaluateViews, statusFilter, labelFilterMap, labelConfigs, runPlaces, shownRuns })
+        sessionMatchesCurrentFilter(item, currentFilter, { evaluateViews, statusFilter, labelFilterMap, labelConfigs, runPlaces, runGrouping, shownRuns })
       )
     }
 
@@ -463,7 +467,7 @@ export function useSessionSearch({
         const countB = contentSearchResults.get(b.id)?.matchCount || 0
         return countB - countA
       })
-  }, [sortedItems, isSearchMode, searchQuery, contentSearchResults, currentFilter, evaluateViews, statusFilter, labelFilterMap, labelConfigs, runPlaces, shownRuns])
+  }, [sortedItems, isSearchMode, searchQuery, contentSearchResults, currentFilter, evaluateViews, statusFilter, labelFilterMap, labelConfigs, runPlaces, runGrouping, shownRuns])
 
   // Split search results: matching current filter vs others
   const { matchingFilterItems, otherResultItems, exceededSearchLimit } = useMemo(() => {
@@ -498,7 +502,7 @@ export function useSessionSearch({
     for (const item of searchFilteredItems) {
       if (matching.length + others.length >= MAX_SEARCH_RESULTS) break
 
-      const matches = sessionMatchesCurrentFilter(item, currentFilter, { evaluateViews, statusFilter, labelFilterMap, labelConfigs, runPlaces, shownRuns })
+      const matches = sessionMatchesCurrentFilter(item, currentFilter, { evaluateViews, statusFilter, labelFilterMap, labelConfigs, runPlaces, runGrouping, shownRuns })
       if (matches) {
         matching.push(item)
       } else {
@@ -515,7 +519,7 @@ export function useSessionSearch({
     }
 
     return { matchingFilterItems: matching, otherResultItems: others, exceededSearchLimit: exceeded }
-  }, [searchFilteredItems, currentFilter, evaluateViews, isSearchMode, statusFilter, labelFilterMap, labelConfigs, runPlaces, shownRuns, searchQuery])
+  }, [searchFilteredItems, currentFilter, evaluateViews, isSearchMode, statusFilter, labelFilterMap, labelConfigs, runPlaces, runGrouping, shownRuns, searchQuery])
 
   // --- Pagination ---
 

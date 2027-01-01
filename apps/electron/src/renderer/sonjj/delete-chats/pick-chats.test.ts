@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import type { SessionMeta } from '@/atoms/sessions'
 import { deleteEach } from './delete-each'
-import { ARCHIVED, filterChats, runningChats, splitChats, type Age } from './pick-chats'
+import { ARCHIVED, filterChats, pickable, runningChats, splitChats, type Age } from './pick-chats'
 
 const now = new Date(2026, 11, 28, 10).getTime()
 const at = (day: number, hour = 12) => new Date(2026, 11, day, hour).getTime()
@@ -33,6 +33,11 @@ describe('filterChats', () => {
     expect(picked('month')).toEqual(['never-used'])
     expect(picked('quarter')).toEqual(['never-used'])
   })
+})
+
+it('does not offer quiet runs of automations, unless they have a status or are archived', () => {
+  const chats = [chat('mine'), chat('run'), chat('done', { sessionStatus: 'done' }), chat('old', { isArchived: true })]
+  expect(ids(pickable(chats, new Set(['run', 'done', 'old'])))).toEqual(['mine', 'done', 'old'])
 })
 
 it('keeps running chats always, and flagged ones unless asked', () => {

@@ -3,7 +3,7 @@ import type { SessionFilter } from '../../shared/types'
 export interface CollapsedGroupScopeOptions {
   workspaceId?: string
   currentFilter?: SessionFilter
-  groupingMode: 'date' | 'status' | 'unread' | 'project' | 'automation'
+  groupingMode: 'date' | 'status' | 'unread' | 'project'
 }
 
 export function serializeSessionFilterForScope(filter?: SessionFilter): string {
@@ -16,6 +16,8 @@ export function serializeSessionFilterForScope(filter?: SessionFilter): string {
       return `label:${encodeURIComponent(filter.labelId)}`
     case 'view':
       return `view:${encodeURIComponent(filter.viewId)}`
+    case 'automationRuns':
+      return filter.automationId ? `automationRuns:${encodeURIComponent(filter.automationId)}` : filter.kind
     default:
       return filter.kind
   }

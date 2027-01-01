@@ -13,7 +13,7 @@ import { useState, useCallback, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSetAtom } from 'jotai'
 import { toast } from 'sonner'
-import { automationsAtom, automationLoadIssuesAtom } from '@/atoms/automations'
+import { automationsAtom, automationLoadIssuesAtom, automationsCompleteAtom } from '@/atoms/automations'
 import { parseAutomationsConfig, getUnattachedLoadIssues, type AutomationListItem, type TestResult, type ExecutionEntry } from '@/components/automations/types'
 
 async function loadAutomationsFromServer(workspaceId: string): Promise<{ items: AutomationListItem[]; fileIssues: string[] }> {
@@ -45,14 +45,17 @@ export function useAutomations(
 ): UseAutomationsResult {
   const { t } = useTranslation()
   const [automations, setAutomations] = useState<AutomationListItem[]>([])
+  const [complete, setComplete] = useState(false)
   const [automationTestResults, setAutomationTestResults] = useState<Record<string, TestResult>>({})
   const [automationPendingDelete, setAutomationPendingDelete] = useState<string | null>(null)
 
   // Sync automations to Jotai atom for cross-component access (MainContentPanel)
   const setAutomationsAtom = useSetAtom(automationsAtom)
+  const setCompleteAtom = useSetAtom(automationsCompleteAtom)
   useEffect(() => {
     setAutomationsAtom(automations)
-  }, [automations, setAutomationsAtom])
+    setCompleteAtom(complete)
+  }, [automations, complete, setAutomationsAtom, setCompleteAtom])
 
   // Load automations from server and hydrate lastExecutedAt from history in one step.
   // This avoids the race where a config reload wipes timestamps before the
@@ -69,15 +72,18 @@ export function useAutomations(
         }
       } catch { /* history unavailable — timestamps stay undefined */ }
       setAutomations(items)
+      setComplete(fileIssues.length === 0)
       setLoadIssues(fileIssues)
     } catch {
       setAutomations([])
+      setComplete(false)
       setLoadIssues([])
     }
   }, [activeWorkspaceId, setLoadIssues])
 
   // Initial load
   useEffect(() => {
+    setComplete(false) // those of another workspace, until loaded
     loadAndHydrate()
   }, [loadAndHydrate])
 

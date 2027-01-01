@@ -1,11 +1,12 @@
 import { expect, it } from 'bun:test'
 import type { SessionMeta } from '@/atoms/sessions'
-import { paginateFamilies } from '@/hooks/useSessionSearch'
-import { buildSessionFamilies } from '@/utils/session-tree'
-import { groupByAutomation, runGroups } from './groups'
+import { sessionMatchesCurrentFilter } from '@/hooks/useSessionSearch'
+import { placeRuns } from '@craft-agent/shared/sonjj/automation-runs'
+import { DELETED, groupByAutomation, listAutomationRuns, runStartedAt } from './groups'
 
 const chat = (id: string, lastMessageAt: number, more: Partial<SessionMeta> = {}): SessionMeta => ({ id, workspaceId: 'ws', lastMessageAt, ...more })
-const automations = [{ id: 'm1', name: 'Report' }, { id: 'm2', name: 'Inbox' }]
+const prompt = [{ type: 'prompt' }]
+const automations = [{ id: 'm1', name: 'Report', actions: prompt }, { id: 'm2', name: 'Inbox', actions: prompt }]
 const list = [
   chat('gone', 9, { triggeredBy: { automationId: 'old', automationName: 'Old' } }),
   chat('i1', 8, { triggeredBy: { automationId: 'm2', automationName: 'Former name' } }),
@@ -14,28 +15,41 @@ const list = [
   chat('nested', 5, { parentSessionId: 'i1' }),
 ]
 
-/** The groups as the list shows them. */
-function shown(chats: SessionMeta[], collapsed: string[] = [], limit = 20) {
-  const grouping = groupByAutomation(automations, new Map(list.map(c => [c.id, c])))
-  const families = buildSessionFamilies(chats)
-  const page = paginateFamilies(families, limit, new Set(collapsed), grouping.keyOf, new Set())
-  return runGroups(page.rows, families.map(family => family.view), page.collapsedGroupsMeta, grouping, 'Deleted')
-    .map(group => [group.label, group.items.map(row => row.item.id).join(), group.collapsedCount ?? null, group.collapsible])
-}
+const grouping = groupByAutomation(automations, new Map(list.map(c => [c.id, c])))
+const rows = (chats: SessionMeta[], more: typeof automations = [], waiting: string[] = []) =>
+  listAutomationRuns([...automations, ...more], chats, placeRuns(chats, id => waiting.includes(id)), grouping)
 
-it('lists the runs under their automation, the last one that ran first, deleted ones at the end', () => {
-  expect(shown(list)).toEqual([
-    ['Inbox', 'i1,nested', null, true],
-    ['Report', 'r1,test', null, true],
-    ['Deleted', 'gone', null, true],
+it('lists the automations in their own order with their runs, deleted ones at the end', () => {
+  expect(rows(list).map(row => [row.automationId, row.chatIds.join()])).toEqual([['m1', 'r1,test'], ['m2', 'i1,nested'], [DELETED, 'gone']])
+})
+it('lists an automation that never ran when it can start a chat', () => {
+  const more = [{ id: 'm3', name: 'New', actions: prompt }, { id: 'm4', name: 'Hook', actions: [{ type: 'webhook' }] }]
+  expect(rows(list, more).map(row => row.automationId)).toEqual(['m1', 'm2', 'm3', DELETED])
+})
+it('tells what the runs of an automation hold', () => {
+  const chats = [...list, chat('bad', 1, { triggeredBy: { automationId: 'm1', failed: true }, hasUnread: true })]
+  expect(rows(chats)[0]).toEqual({ automationId: 'm1', chatIds: ['r1', 'test', 'bad'], attention: 1, unread: true })
+})
+it('filters the chats of one automation, with the chats nested in its runs', () => {
+  const runPlaces = placeRuns(list, () => false)
+  const of = (automationId?: string) => list.filter(c => sessionMatchesCurrentFilter(c, { kind: 'automationRuns', automationId }, { runPlaces, runGrouping: grouping })).map(c => c.id)
+  expect(of('m2')).toEqual(['i1', 'nested'])
+  expect(of(DELETED)).toEqual(['gone'])
+  // The list of an automation that was deleted while it was open
+  expect(of('old')).toEqual(['gone'])
+  expect(of()).toHaveLength(list.length)
+})
+it('keeps the names of runs apart from the deleted ones while the automations could not be read', () => {
+  const chats = [...list, chat('test2', 4, { triggeredBy: { automationName: 'Only tested' } })]
+  const unread = groupByAutomation([], new Map(chats.map(c => [c.id, c])), false)
+  const found = listAutomationRuns([], chats, placeRuns(chats, () => false), unread)
+  expect(found.map(row => [unread.nameOf(row.automationId), row.chatIds.join()])).toEqual([
+    ['Old', 'gone'], ['Former name', 'i1,nested'], ['m1', 'r1'], ['Report', 'test'], ['Only tested', 'test2'],
   ])
 })
-it('keeps a collapsed automation in its place, with its count', () => {
-  expect(shown(list, ['automation-m2']).slice(0, 2)).toEqual([['Inbox', '', 2, true], ['Report', 'r1,test', null, true]])
-})
-it('shows each automation before the list is scrolled', () => {
-  expect(shown(list, [], 1).map(([label]) => label)).toEqual(['Inbox', 'Report', 'Deleted'])
-})
-it('knows the automation of a nested chat whose run is filtered out', () => {
-  expect(shown(list.slice(4))).toEqual([['Inbox', 'nested', null, false]])
+it('tells runs apart by when they started, unless the user named them', () => {
+  const run = (name: string) => chat('a', 9, { name, createdAt: 5, triggeredBy: { automationName: 'Report', timestamp: 6 } })
+  expect(runStartedAt(run('Report'))).toBe(6)
+  expect(runStartedAt(run('My name'))).toBeUndefined()
+  expect(runStartedAt(chat('mine', 9, { name: 'Mine' }))).toBeUndefined()
 })

@@ -39,6 +39,8 @@ function PlanReadyIcon({ className }: { className?: string }) {
 }
 
 export interface SessionItemProps {
+  /** In place of the title and the preview, where those say the same in every row */
+  shownTitle?: string
   item: SessionMeta
   index: number
   itemProps: Record<string, unknown>
@@ -80,6 +82,7 @@ export function SessionItem({
   guides,
   inheritedLabels,
   subSessions,
+  shownTitle,
 }: SessionItemProps) {
   const { t } = useTranslation()
   const ctx = useSessionListContext()
@@ -119,7 +122,7 @@ export function SessionItem({
   // One line, one subject: run state, else labels (full width), else the preview. Squeezing the preview
   // and the chips into one line truncated both into fragments ("Run `gh issu…" · "Schedul…"). A nested
   // row skips the preview (its prompt, which its parent wrote), so a family stays compact.
-  const previewText = runState || hasLabels || depth > 0 ? null : getSessionPreviewText(item)
+  const previewText = runState || hasLabels || depth > 0 || shownTitle ? null : getSessionPreviewText(item)
 
   // Resolve the bound project so the row can show a project-themed stripe /
   // tint and reveal the project name on hover. Treatment is a user preference
@@ -292,7 +295,7 @@ export function SessionItem({
         />
       )}
       icon={<SessionStatusIcon item={item} />}
-      title={ctx.searchQuery ? highlightMatch(title, ctx.searchQuery) : title}
+      title={ctx.searchQuery ? highlightMatch(title, ctx.searchQuery) : shownTitle ?? title}
       titleClassName={cn(isUnread && "font-semibold", item.isAsyncOperationOngoing && "animate-shimmer-text")}
       subtitle={subtitle ?? subSessionCount}
       subtitleLeading={subSessionToggle}

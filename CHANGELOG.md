@@ -7,9 +7,11 @@ differently. Each feature is described in [FEATURES.md](FEATURES.md).
 
 ## 1.8.3
 
-- **Chats that automations start have a list of their own: Automation, under All Sessions, grouped by automation.** All Sessions lists your own chats, and a run only
-  while it needs you: it failed, waits for a permission or has a plan to approve. Runs that went well no longer send a notification or
-  count as unread; a dot next to Automation says there is something new to read. Write in a run and it stays in All Sessions as a chat of yours.
+- **Chats that automations start have a tab of their own in the sidebar: Automation, next to Home.** It lists your automations; click
+  one to see its chats. Automations themselves (Scheduled, Event-based, Agentic) are in that tab too. All Sessions lists your own chats,
+  and a run only while it needs you: it failed, waits for a permission or has a plan to approve. Runs that went well no longer send a
+  notification or count as unread; a dot on the Automation tab says there is something new to read. Write in a run and it stays in All
+  Sessions as a chat of yours. No status leaves out the same runs.
   For a workspace on a server, update the server too.
 - Permission prompts that came while the app was closed or had lost its server are shown when it is back. They used to be lost, and the
   chat waited forever.

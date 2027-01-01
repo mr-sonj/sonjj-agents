@@ -145,7 +145,7 @@ import { NewProjectDialog, newSessionParams, shownProject, watchSkills } from "@
 import { FilePane, FilesNavigator, FilesTabs, filesShownAtom } from "@/sonjj/files"
 import { useFilesRequested } from "@/sonjj/files"
 import { DeleteChatsDialog } from "@/sonjj/delete-chats"
-import { inAllSessions, markChatsReadAtom, runPlacesAtom, runsNavItem } from "@/sonjj/automation-runs"
+import { inAllSessions, inStatusList, isRunOf, listAutomationRuns, listedAutomation, markChatsReadAtom, runGroupingAtom, runPlacesAtom, runsNavItems, SIDEBAR_TABS_ID, SidebarTabs } from "@/sonjj/automation-runs"
 import { countsAsUnread } from "@craft-agent/shared/sonjj/automation-runs"
 import { TasksNavigator } from "@/sonjj/note-tasks"
 import { TeamHost } from "@/sonjj/team"
@@ -542,7 +542,7 @@ function AppShellContent({
 
   const chatGroupingMode: ChatGroupingMode = isStateSubView
     ? 'date'
-    : (viewFiltersMap[sessionFilterKey ?? '']?.groupingMode ?? (sessionFilter?.kind === 'automationRuns' ? 'automation' : 'date'))
+    : (viewFiltersMap[sessionFilterKey ?? '']?.groupingMode ?? 'date')
 
   const setChatGroupingMode = useCallback((mode: ChatGroupingMode) => {
     setViewFiltersMap(prev => {
@@ -1198,6 +1198,7 @@ function AppShellContent({
   }, [workspaceSessionMetas])
 
   const runPlaces = useAtomValue(runPlacesAtom)
+  const runGrouping = useAtomValue(runGroupingAtom)
   const openSessionIds = useAtomValue(visibleSessionIdsAtom)
 
   const refreshWorkspaceUnreadMap = useCallback(async () => {
@@ -1282,11 +1283,12 @@ function AppShellContent({
     // Count sessions
     for (const s of activeSessionMetas) {
       const state = statusFilterId(s)
+      if (!inStatusList(s, state, runPlaces)) continue
       // Increment count (initialize to 0 if status not in effectiveSessionStatuses yet)
       counts[state] = (counts[state] || 0) + 1
     }
     return counts
-  }, [activeSessionMetas, effectiveSessionStatuses])
+  }, [activeSessionMetas, effectiveSessionStatuses, runPlaces])
 
   const noStatus = useMemo(() => noStatusEntry(t("status.none")), [t])
   const filterStatuses = useMemo(() => [noStatus, ...effectiveSessionStatuses], [noStatus, effectiveSessionStatuses])
@@ -1333,7 +1335,7 @@ function AppShellContent({
         result = activeSessionMetas.filter(s => inAllSessions(s, runPlaces, shownRuns))
         break
       case 'automationRuns':
-        result = activeSessionMetas.filter(s => runPlaces.runs.has(s.id))
+        result = activeSessionMetas.filter(s => isRunOf(s, sessionFilter.automationId, runPlaces, runGrouping))
         break
       case 'flagged':
         result = activeSessionMetas.filter(s => s.isFlagged)
@@ -1344,7 +1346,7 @@ function AppShellContent({
         break
       case 'state':
         // Filter by specific todo state (excludes archived)
-        result = activeSessionMetas.filter(s => statusFilterId(s) === sessionFilter.stateId)
+        result = activeSessionMetas.filter(s => inStatusList(s, sessionFilter.stateId, runPlaces, shownRuns))
         break
       case 'label': {
         // Shared predicate (handles '__all__', descendant labels, and the optional
@@ -1434,7 +1436,7 @@ function AppShellContent({
     }
 
     return result
-  }, [workspaceSessionMetas, activeSessionMetas, sessionFilter, listFilter, labelFilter, projectFilter, labelConfigs, runPlaces, shownRuns])
+  }, [workspaceSessionMetas, activeSessionMetas, sessionFilter, listFilter, labelFilter, projectFilter, labelConfigs, runPlaces, runGrouping, shownRuns])
 
   // Derive "pinned" (non-removable) filters from the current sessionFilter path.
   // These represent filters that are implicit in the current deeplink/route and
@@ -1624,11 +1626,14 @@ function AppShellContent({
     navigate(routes.view.skills())
   }, [])
 
-  const showRuns = automations.length > 0 || runPlaces.runs.size > 0 || sessionFilter?.kind === 'automationRuns'
-  const handleRunsClick = useCallback(() => {
+  const showsRuns = sessionFilter?.kind === 'automationRuns'
+  const inAutomationTab = showsRuns || isAutomationsNavigation(navState)
+  const automationRuns = useMemo(() => listAutomationRuns(automations, activeSessionMetas, runPlaces, runGrouping), [automations, activeSessionMetas, runPlaces, runGrouping])
+  const openRuns = useCallback((automationId?: string) => {
     showWholeList('automationRuns')
-    navigate(routes.view.runs())
+    navigate(routes.view.runs(automationId))
   }, [showWholeList])
+  const runsOfAutomation = showsRuns && sessionFilter.automationId ? listedAutomation(sessionFilter.automationId, runGrouping) : undefined
 
   /** "Mark all as read" on All Sessions (`chats`, all but the runs it leaves out) or on Runs. */
   const markAllRead = useCallback((which: 'chats' | 'runs') => {
@@ -1639,11 +1644,6 @@ function AppShellContent({
     window.electronAPI.markAllSessionsRead(activeWorkspaceId, which)
   }, [activeWorkspaceId, activeSessionMetas, runPlaces, markChatsRead])
 
-  // Handlers for automations view
-  const handleAutomationsClick = useCallback(() => {
-    navigate(routes.view.automations())
-  }, [])
-
   // Handler for projects view
   const handleProjectsClick = useCallback(() => {
     navigate(routes.view.projects())
@@ -1652,6 +1652,10 @@ function AppShellContent({
   // Handler for pages view
   const handlePagesClick = useCallback(() => {
     navigate(routes.view.pages())
+  }, [])
+
+  const handleAutomationsClick = useCallback(() => {
+    navigate(routes.view.automations())
   }, [])
 
   const handleAutomationsScheduledClick = useCallback(() => {
@@ -1925,7 +1929,19 @@ function AppShellContent({
   }
 
   const unifiedSidebarItems = React.useMemo((): SidebarItem[] => {
-    const result: SidebarItem[] = []
+    const result: SidebarItem[] = [{ id: SIDEBAR_TABS_ID, type: 'nav' }]
+
+    if (inAutomationTab) {
+      result.push({ id: 'nav:automations', type: 'nav', action: handleAutomationsClick })
+      result.push({ id: 'nav:automations:scheduled', type: 'nav', action: handleAutomationsScheduledClick })
+      result.push({ id: 'nav:automations:event', type: 'nav', action: handleAutomationsEventClick })
+      result.push({ id: 'nav:automations:agentic', type: 'nav', action: handleAutomationsAgenticClick })
+      result.push({ id: 'nav:runs', type: 'nav', action: () => openRuns() })
+      for (const { automationId } of automationRuns) result.push({ id: `nav:runs:${automationId}`, type: 'nav', action: () => openRuns(automationId) })
+      result.push({ id: 'nav:settings', type: 'nav', action: () => handleSettingsClick() })
+      result.push({ id: 'nav:whats-new', type: 'nav', action: handleWhatsNewClick })
+      return result
+    }
 
     // 1. Sessions section: All Sessions (expandable) with status items, Flagged, Archived as children
     result.push({ id: 'nav:allSessions', type: 'nav', action: handleAllSessionsClick })
@@ -1933,7 +1949,6 @@ function AppShellContent({
       result.push({ id: `nav:state:${state.id}`, type: 'nav', action: () => handleSessionStatusClick(state.id) })
     }
     result.push({ id: 'nav:flagged', type: 'nav', action: handleFlaggedClick })
-    if (showRuns) result.push({ id: 'nav:runs', type: 'nav', action: handleRunsClick })
     result.push({ id: 'nav:archived', type: 'nav', action: handleArchivedClick })
 
     // 2. Labels section header + regular label tree for keyboard nav
@@ -1949,17 +1964,16 @@ function AppShellContent({
     }
     flattenTree(labelTree)
 
-    // 3. Sources, Skills, Projects, Pages, Automations, Settings (visual order)
+    // 3. Sources, Skills, Projects, Pages, Settings (visual order)
     result.push({ id: 'nav:sources', type: 'nav', action: handleSourcesClick })
     result.push({ id: 'nav:skills', type: 'nav', action: handleSkillsClick })
     result.push({ id: 'nav:projects', type: 'nav', action: handleProjectsClick })
     result.push({ id: 'nav:pages', type: 'nav', action: handlePagesClick })
-    result.push({ id: 'nav:automations', type: 'nav', action: handleAutomationsClick })
     result.push({ id: 'nav:settings', type: 'nav', action: () => handleSettingsClick() })
     result.push({ id: 'nav:whats-new', type: 'nav', action: handleWhatsNewClick })
 
     return result
-  }, [handleAllSessionsClick, handleFlaggedClick, showRuns, handleRunsClick, handleArchivedClick, handleSessionStatusClick, filterStatuses, handleLabelClick, labelConfigs, labelTree, viewConfigs, handleViewClick, handleSourcesClick, handleSkillsClick, handleProjectsClick, handlePagesClick, handleAutomationsClick, handleSettingsClick, handleWhatsNewClick])
+  }, [handleAllSessionsClick, handleFlaggedClick, inAutomationTab, automationRuns, openRuns, handleArchivedClick, handleSessionStatusClick, filterStatuses, handleLabelClick, labelConfigs, labelTree, viewConfigs, handleViewClick, handleSourcesClick, handleSkillsClick, handleProjectsClick, handlePagesClick, handleAutomationsClick, handleAutomationsScheduledClick, handleAutomationsEventClick, handleAutomationsAgenticClick, handleSettingsClick, handleWhatsNewClick])
 
   // Toggle folder expanded state
   const handleToggleFolder = React.useCallback((path: string) => {
@@ -1974,10 +1988,18 @@ function AppShellContent({
     })
   }, [])
 
+  // The row that takes the focus. The other tab of the sidebar has other rows: start at its first one, below the tabs.
+  const firstRowId = unifiedSidebarItems.find(item => item.id !== SIDEBAR_TABS_ID)?.id ?? null
+  const rovingItemId = focusedSidebarItemId === null || unifiedSidebarItems.some(item => item.id === focusedSidebarItemId)
+    ? focusedSidebarItemId
+    : firstRowId
+  const rowToFocusRef = React.useRef<string | null>(null)
+  rowToFocusRef.current = rovingItemId ?? firstRowId
+
   // Get props for any sidebar item (unified roving tabindex pattern)
   const getSidebarItemProps = React.useCallback((id: string) => ({
-    tabIndex: focusedSidebarItemId === id ? 0 : -1,
-    'data-focused': focusedSidebarItemId === id,
+    tabIndex: rovingItemId === id ? 0 : -1,
+    'data-focused': rovingItemId === id,
     ref: (el: HTMLElement | null) => {
       if (el) {
         sidebarItemRefs.current.set(id, el)
@@ -1985,13 +2007,18 @@ function AppShellContent({
         sidebarItemRefs.current.delete(id)
       }
     },
-  }), [focusedSidebarItemId])
+  }), [rovingItemId])
+
+  const sidebarTabRef = React.useCallback((tab: HTMLElement | null) => {
+    if (tab) sidebarItemRefs.current.set(SIDEBAR_TABS_ID, tab)
+    else sidebarItemRefs.current.delete(SIDEBAR_TABS_ID)
+  }, [])
 
   // Unified sidebar keyboard navigation
   const handleSidebarKeyDown = React.useCallback((e: React.KeyboardEvent) => {
     if (!sidebarFocused || unifiedSidebarItems.length === 0) return
 
-    const currentIndex = unifiedSidebarItems.findIndex(item => item.id === focusedSidebarItemId)
+    const currentIndex = unifiedSidebarItems.findIndex(item => item.id === rovingItemId)
     const currentItem = currentIndex >= 0 ? unifiedSidebarItems[currentIndex] : null
 
     switch (e.key) {
@@ -2049,13 +2076,14 @@ function AppShellContent({
         break
       }
     }
-  }, [sidebarFocused, unifiedSidebarItems, focusedSidebarItemId, focusZone])
+  }, [sidebarFocused, unifiedSidebarItems, rovingItemId, focusZone])
 
-  // Focus sidebar item when sidebar zone gains focus
+  // Focus sidebar item when sidebar zone gains focus. Not when the rows change: they do with every
+  // chat update in the Automation tab, and that would pull the focus back from where the user took it.
   React.useEffect(() => {
-    if (sidebarFocused && unifiedSidebarItems.length > 0) {
+    const itemId = rowToFocusRef.current
+    if (sidebarFocused && itemId) {
       // Set focused item if not already set
-      const itemId = focusedSidebarItemId || unifiedSidebarItems[0].id
       if (!focusedSidebarItemId) {
         setFocusedSidebarItemId(itemId)
       }
@@ -2064,7 +2092,7 @@ function AppShellContent({
         sidebarItemRefs.current.get(itemId)?.focus()
       })
     }
-  }, [sidebarFocused, focusedSidebarItemId, unifiedSidebarItems])
+  }, [sidebarFocused, focusedSidebarItemId])
 
   // The one project the chat list is filtered to
   const listedProject = useMemo(() => {
@@ -2117,7 +2145,8 @@ function AppShellContent({
       case 'flagged':
         return t("sidebar.flagged")
       case 'automationRuns':
-        return t("sidebar.runs")
+        if (!sessionFilter.automationId) return t("sidebar.runs")
+        return runGrouping.nameOf(sessionFilter.automationId) ?? t("runs.deletedAutomations")
       case 'state': {
         const state = filterStatuses.find(s => s.id === sessionFilter.stateId)
         return state ? t(`status.${state.id}`, state.label) : t("sidebar.allSessions")
@@ -2129,7 +2158,7 @@ function AppShellContent({
       default:
         return t("sidebar.allSessions")
     }
-  }, [navState, t, sessionFilter, automationFilter, labelConfigs, viewConfigs, filterStatuses, listedProject])
+  }, [navState, t, sessionFilter, automationFilter, labelConfigs, viewConfigs, filterStatuses, listedProject, runGrouping])
 
   // Build recursive sidebar items from the shared display-sorted label tree.
   // Each node renders with condensed height (compact: true) since many labels expected.
@@ -2281,15 +2310,6 @@ function AppShellContent({
           variant: (sessionFilter?.kind === 'flagged' ? "default" : "ghost") as "default" | "ghost",
           onClick: handleFlaggedClick,
         },
-        // Chats that automations started, for those who have any
-        ...(showRuns ? [runsNavItem({
-          t,
-          chats: activeSessionMetas,
-          places: runPlaces,
-          active: sessionFilter?.kind === 'automationRuns',
-          onOpen: handleRunsClick,
-          onMarkAllRead: () => markAllRead('runs'),
-        })] : []),
         // Archived (trailing, non-sortable)
         {
           id: "nav:archived",
@@ -2430,51 +2450,56 @@ function AppShellContent({
       dnd: SIDEBAR_PAGES_ROOT_DND,
       items: pagesNavItems,
     },
+  ]
+  // The Automation tab: the automations themselves stay in place, the chats they started scroll below
+  const automationsLinks: SidebarNavItem[] = [
+    // The only list with automations under an event that does not exist, which the three types leave out
     {
       id: "nav:automations",
-      title: t("sidebar.automations"),
+      title: t("sidebar.allAutomations"),
       label: String(automations.length),
       icon: ListTodo,
       variant: (isAutomationsNavigation(navState) && !automationFilter) ? "default" : "ghost",
       onClick: handleAutomationsClick,
-      expandable: true,
-      expanded: isExpanded('nav:automations'),
-      onToggle: () => toggleExpanded('nav:automations'),
-      contextMenu: {
-        type: 'automations' as const,
-        onAddAutomation: openAddAutomation,
-      },
-      items: [
-        {
-          id: "nav:automations:scheduled",
-          title: t("sidebar.scheduled"),
-          label: String(automationTypeCounts.scheduled),
-          icon: Clock,
-          variant: (automationFilter?.kind === 'type' && automationFilter.automationType === 'scheduled') ? "default" : "ghost",
-          onClick: handleAutomationsScheduledClick,
-          contextMenu: { type: 'automations' as const, onAddAutomation: openAddAutomation },
-        },
-        {
-          id: "nav:automations:event",
-          title: t("sidebar.eventBased"),
-          label: String(automationTypeCounts.event),
-          icon: Radio,
-          variant: (automationFilter?.kind === 'type' && automationFilter.automationType === 'event') ? "default" : "ghost",
-          onClick: handleAutomationsEventClick,
-          contextMenu: { type: 'automations' as const, onAddAutomation: openAddAutomation },
-        },
-        {
-          id: "nav:automations:agentic",
-          title: t("sidebar.agentic"),
-          label: String(automationTypeCounts.agentic),
-          icon: Bot,
-          variant: (automationFilter?.kind === 'type' && automationFilter.automationType === 'agentic') ? "default" : "ghost",
-          onClick: handleAutomationsAgenticClick,
-          contextMenu: { type: 'automations' as const, onAddAutomation: openAddAutomation },
-        },
-      ],
+      contextMenu: { type: 'automations' as const, onAddAutomation: openAddAutomation },
+    },
+    {
+      id: "nav:automations:scheduled",
+      title: t("sidebar.scheduled"),
+      label: String(automationTypeCounts.scheduled),
+      icon: Clock,
+      variant: (automationFilter?.kind === 'type' && automationFilter.automationType === 'scheduled') ? "default" : "ghost",
+      onClick: handleAutomationsScheduledClick,
+      contextMenu: { type: 'automations' as const, onAddAutomation: openAddAutomation },
+    },
+    {
+      id: "nav:automations:event",
+      title: t("sidebar.eventBased"),
+      label: String(automationTypeCounts.event),
+      icon: Radio,
+      variant: (automationFilter?.kind === 'type' && automationFilter.automationType === 'event') ? "default" : "ghost",
+      onClick: handleAutomationsEventClick,
+      contextMenu: { type: 'automations' as const, onAddAutomation: openAddAutomation },
+    },
+    {
+      id: "nav:automations:agentic",
+      title: t("sidebar.agentic"),
+      label: String(automationTypeCounts.agentic),
+      icon: Bot,
+      variant: (automationFilter?.kind === 'type' && automationFilter.automationType === 'agentic') ? "default" : "ghost",
+      onClick: handleAutomationsAgenticClick,
+      contextMenu: { type: 'automations' as const, onAddAutomation: openAddAutomation },
     },
   ]
+  const runsLinks: SidebarNavItem[] = runsNavItems({
+    t,
+    rows: automationRuns,
+    automations,
+    nameOf: runGrouping.nameOf,
+    listed: showsRuns ? { automationId: runsOfAutomation } : null,
+    onOpen: openRuns,
+    onMarkAllRead: () => markAllRead('runs'),
+  })
   const sidebarFooterLinks: SidebarNavItem[] = [
     // --- Settings ---
     {
@@ -2547,10 +2572,21 @@ function AppShellContent({
                 width={sidebarWidth}
                 focused={sidebarFocused}
                 onKeyDown={handleSidebarKeyDown}
-                links={sidebarLinks}
+                tabs={(
+                  <SidebarTabs
+                    tab={inAutomationTab ? 'automation' : 'home'}
+                    attention={automationRuns.reduce((count, runs) => count + runs.attention, 0)}
+                    unread={automationRuns.some(runs => runs.unread)}
+                    activeTabRef={sidebarTabRef}
+                    onFocus={() => setFocusedSidebarItemId(SIDEBAR_TABS_ID)}
+                    onChange={tab => tab === 'automation' ? openRuns() : handleAllSessionsClick()}
+                  />
+                )}
+                pinnedLinks={inAutomationTab ? automationsLinks : undefined}
+                links={inAutomationTab ? runsLinks : sidebarLinks}
                 footerLinks={sidebarFooterLinks}
                 getItemProps={getSidebarItemProps}
-                focusedItemId={focusedSidebarItemId}
+                focusedItemId={rovingItemId}
                 onNewSession={(openInNewWindow) => handleNewChat(openInNewWindow)}
                 newSessionLabel={t("session.newSession")}
                 newSessionHotkey={newChatHotkey}
@@ -2609,13 +2645,14 @@ function AppShellContent({
                         labelConfigs={labelConfigs}
                         chatGroupingMode={chatGroupingMode}
                         setChatGroupingMode={setChatGroupingMode}
-                        hasAutomationGrouping={sessionFilter?.kind === 'automationRuns'}
                         isStateSubView={isStateSubView}
                         onOpenSearch={() => setSearchActive(true)}
                       />
                     ) : (
                     <SessionFilterMenu
                       key={activeWorkspaceId ?? undefined}
+                      deleteRequest={!showsRuns ? {} : !runsOfAutomation ? { runs: true }
+                        : { ids: automationRuns.find(runs => runs.automationId === runsOfAutomation)?.chatIds ?? [] }}
                       listFilter={listFilter}
                       setListFilter={setListFilter}
                       labelFilter={labelFilter}
@@ -2630,7 +2667,6 @@ function AppShellContent({
                       isStateSubView={isStateSubView}
                       chatGroupingMode={chatGroupingMode}
                       setChatGroupingMode={setChatGroupingMode}
-                      hasAutomationGrouping={sessionFilter?.kind === 'automationRuns'}
                       onOpenSearch={() => setSearchActive(true)}
                     />
                     )
@@ -2751,7 +2787,7 @@ function AppShellContent({
                 {/* SessionList: Scrollable list of session cards */}
                 {/* Key on sidebarMode forces full remount when switching views, skipping animations */}
                 <SessionList
-                  key={sessionFilter?.kind}
+                  key={runsOfAutomation ?? sessionFilter?.kind}
                   items={searchActive ? workspaceSessionMetas : filteredSessionMetas}
                   onDelete={handleDeleteSession}
                   onFlag={onFlagSession}

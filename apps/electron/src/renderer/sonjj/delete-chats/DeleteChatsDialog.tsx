@@ -12,9 +12,10 @@ import { statusDisplayLabel, type SessionStatus } from '@/components/ui/session-
 import { useRegisterModal } from '@/context/ModalContext'
 import { useSessionSelection } from '@/hooks/useSession'
 import { cn } from '@/lib/utils'
+import { runPlacesAtom } from '@/sonjj/automation-runs/places'
 import { getSessionTitle } from '@/utils/session'
 import { deleteEach } from './delete-each'
-import { AGES, ARCHIVED, bucketOf, filterChats, runningChats, splitChats, type Age } from './pick-chats'
+import { AGES, ARCHIVED, bucketOf, filterChats, pickable, runningChats, splitChats, type Age } from './pick-chats'
 import { deleteChatsAtom, type DeleteChatsRequest } from './request'
 
 /** Titles shown before "and N more" */
@@ -55,12 +56,14 @@ function OpenDialog({ chats: everyChat, statuses, onDelete, request, onClose }: 
   const given = 'ids' in request ? request.ids : null
   const status = 'status' in request ? request.status : undefined
   const onlyRuns = 'runs' in request
+  const places = useAtomValue(runPlacesAtom)
   // Archived runs too, which the places leave out
   const chats = React.useMemo(() => {
-    if (!onlyRuns) return everyChat
+    if (given) return everyChat
+    if (!onlyRuns) return pickable(everyChat, places.quiet)
     const { runs } = placeRuns(everyChat, () => false)
     return everyChat.filter(chat => runs.has(chat.id))
-  }, [everyChat, onlyRuns])
+  }, [everyChat, given, onlyRuns, places])
 
   const buckets = React.useMemo(() => {
     const counts = new Map<string, number>()

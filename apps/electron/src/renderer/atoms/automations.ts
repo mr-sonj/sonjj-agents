@@ -21,3 +21,9 @@ export const automationsAtom = atom<AutomationListItem[]>([])
  * AutomationListItem.issues. The list panel shows these in its banner.
  */
 export const automationLoadIssuesAtom = atom<string[]>([])
+
+/**
+ * Whether automationsAtom holds every automation of the workspace. False until it was read, and while
+ * automations.json or a part of it can't be: one that is missing then may still exist.
+ */
+export const automationsCompleteAtom = atom(false)

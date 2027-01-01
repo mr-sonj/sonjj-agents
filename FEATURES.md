@@ -169,8 +169,8 @@ Main files: `sonjj/note-tasks/` in `packages/shared/src`, `packages/server-core/
 
 ## Runs of automations in a list of their own
 
-Each time an automation runs a prompt, it starts a chat. These chats are listed under All Sessions > Automation, grouped by
-automation, instead of between your own. One that needs you also shows in All Sessions: a failed one, or one that stopped for a sign-in, until you open it, and
+Each time an automation runs a prompt, it starts a chat. The sidebar has two tabs, Home and Automation. Automation holds the settings of the automations and lists them; click one
+to see its chats. They are not listed between your own. One that needs you also shows in All Sessions: a failed one, or one that stopped for a sign-in, until you open it, and
 one that waits for a permission or a plan until you answer. Write in a run and it stays there as a chat of yours. Only runs that need you send a notification.
 
 Permission prompts that came while the app was closed are shown when you open it, in every chat.
