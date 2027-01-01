@@ -2,7 +2,7 @@
 
 import * as React from 'react'
 import { useAtomValue } from 'jotai'
-import { ChevronRight, FolderTree } from 'lucide-react'
+import { ChevronRight, Folder, FolderOpen, FolderTree } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { FileEntry } from '@craft-agent/shared/sonjj/files/types'
 import { focusedSessionIdAtom } from '@/atoms/panel-stack'
@@ -25,6 +25,9 @@ const HEIGHT_KEY = 'sonjj-files-chat-height'
 const CLOSED_KEY = 'sonjj-files-chat-closed'
 const USUAL_HEIGHT = 260
 const MIN_HEIGHT = 96
+
+/** The arrows are below the icons of the chats, and the names below their names */
+const AS_CHATS = { '--tree-left': '11px', '--tree-gap': '11px', '--tree-text': '31px' } as React.CSSProperties
 
 /** At the end of the list column, and only there with the chats. */
 export function ChatFiles() {
@@ -153,25 +156,29 @@ function Panel({ store, workspaceId, isRemote, sessionId, folder }: {
 
   return (
     <>
-      <div ref={setPanel} className={cn('flex shrink-0 flex-col transition-opacity', isStale && 'opacity-50 delay-200')} style={{ maxHeight: isClosed || path === null ? '70%' : `min(${height}px, 70%)` }}>
+      <div ref={setPanel} className={cn('flex shrink-0 flex-col bg-foreground/5 transition-opacity', isStale && 'opacity-50 delay-200')} style={{ ...AS_CHATS, maxHeight: isClosed || path === null ? '70%' : `min(${height}px, 70%)` }}>
         {isClosed || path === null ? <div className="h-px shrink-0 bg-border" /> : <HorizontalResizeHandle onResize={resize} />}
-        <div className="flex shrink-0 items-center gap-1 px-2 py-1">
+        <div className="flex shrink-0 items-center gap-1 py-1 pl-2.5 pr-2">
           <button
             type="button"
             aria-expanded={!isClosed}
             title={path ?? place.folder}
             onClick={toggle}
-            className="flex h-7 min-w-0 flex-1 items-center gap-1 rounded-md px-1.5 text-left text-label font-medium outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
+            className="group flex h-7 min-w-0 flex-1 items-center gap-2.5 rounded-md px-1.5 text-left text-label font-medium outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
           >
-            <ChevronRight className={cn('size-3.5 shrink-0 text-tertiary transition-transform duration-micro', !isClosed && 'rotate-90')} />
+            {/* One icon, as a chat has; the arrow says what a click does */}
+            <span className="grid size-4 shrink-0 place-items-center text-secondary">
+              {isClosed ? <Folder className="size-4 group-hover:hidden group-focus-visible:hidden" /> : <FolderOpen className="size-4 group-hover:hidden group-focus-visible:hidden" />}
+              <ChevronRight className={cn('hidden size-3.5 group-hover:block group-focus-visible:block', !isClosed && 'rotate-90')} />
+            </span>
             <span className={cn('truncate', above && 'max-w-[70%] shrink-0')}>{nameOf(path ?? tidyPath(place.folder)) || place.folder}</span>
-            {above && <span className="min-w-0 flex-1 truncate pl-1 text-label-sm font-normal text-tertiary">{above}</span>}
+            {above && <span className="min-w-0 flex-1 truncate text-label-sm font-normal text-tertiary">{above}</span>}
           </button>
           {path !== null && !isClosed && <NewButton folder={path} tree={tree} />}
           {path !== null && <HeaderIconButton icon={<FolderTree className="h-3.5 w-3.5" />} tooltip={t('sonjjFiles.showInFiles')} onClick={() => showInFiles(path)} />}
         </div>
         {!isClosed && (path === null
-          ? <p className="px-4 pb-3 text-label-sm text-tertiary [overflow-wrap:anywhere]">{t(belongsIn(root.path, place.folder) ? 'sonjjFiles.chatFolderGone' : 'sonjjFiles.chatElsewhere', { folder: place.folder })}</p>
+          ? <p className="pb-3 pl-[42px] pr-4 text-label-sm text-tertiary [overflow-wrap:anywhere]">{t(belongsIn(root.path, place.folder) ? 'sonjjFiles.chatFolderGone' : 'sonjjFiles.chatElsewhere', { folder: place.folder })}</p>
           : <WholeFolder key={path} path={path} name={nameOf(path)} tree={tree} known={place.entries} />)}
       </div>
       {dialogs}

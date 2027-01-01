@@ -352,11 +352,11 @@ export function WholeFolder({ path, name, tree, known }: { path: string; name: s
   )
 }
 
-/** `props`: the menu's, which opens on it */
+/** `props`: the menu's, which opens on it. What is around it may set `--tree-left`, `--tree-gap` and `--tree-text` to line it up */
 const RootFolder = React.forwardRef<HTMLDivElement, React.ComponentProps<'div'> & { path: string; tree: Tree; known?: FileEntry[] }>(function RootFolder({ path, tree, known, ...props }, ref) {
   const { isOver, handlers } = useDropFolder(path, tree.move)
   return (
-    <div {...props} {...handlers} ref={ref} className={cn('min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 pb-4', isOver && 'bg-fill-hover')}>
+    <div {...props} {...handlers} ref={ref} className={cn('min-h-0 flex-1 overflow-y-auto overflow-x-hidden pl-(--tree-left,8px) pr-2 pb-4', isOver && 'bg-fill-hover')}>
       <Folder path={path} tree={tree} known={known} />
     </div>
   )
@@ -389,10 +389,10 @@ const Folder = React.memo(function Folder({ path, tree, known }: { path: string;
     return () => { stale = true }
   }, [store, path, looks, onDotNames])
 
-  if (error) return <p className="px-2 py-1 text-label-sm text-tertiary [overflow-wrap:anywhere]">{error}</p>
+  if (error) return <p className="py-1 pl-(--tree-text,8px) pr-2 text-label-sm text-tertiary [overflow-wrap:anywhere]">{error}</p>
   if (!entries) return null
   const visible = entries.filter(entry => !entry.name.startsWith('.') || shownDots.has(entry.name) || (revealed !== null && isIn(revealed, entry.path)))
-  if (visible.length === 0) return <p className="px-2 py-1 text-label-sm text-tertiary">{t('sonjjFiles.emptyFolder')}</p>
+  if (visible.length === 0) return <p className="py-1 pl-(--tree-text,8px) pr-2 text-label-sm text-tertiary">{t('sonjjFiles.emptyFolder')}</p>
   return visible.map(entry => <Item key={entry.path} entry={entry} tree={tree} />)
 })
 
@@ -422,7 +422,7 @@ const Item = React.memo(function Item({ entry, tree }: { entry: FileEntry; tree:
             aria-expanded={isFolder ? isOpen : undefined}
             onClick={() => isFolder ? store.toggleFolder(entry.path) : isPage ? tree.show(entry.path) : tree.open(entry.path)}
             className={cn(
-              'flex h-7 w-full min-w-0 items-center gap-1 rounded-md px-1.5 text-left text-label outline-none',
+              'flex h-7 w-full min-w-0 items-center gap-(--tree-gap,4px) rounded-md px-1.5 text-left text-label outline-none',
               'hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring data-[state=open]:bg-fill-hover',
               holdsActive || revealed ? 'bg-fill-selected text-foreground' : 'text-secondary',
             )}
