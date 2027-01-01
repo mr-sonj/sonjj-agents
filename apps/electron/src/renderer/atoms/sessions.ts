@@ -11,6 +11,7 @@
 import { atom } from 'jotai'
 import type { Getter, Setter } from 'jotai/vanilla'
 import { atomFamily } from 'jotai-family'
+import type { AutomationOrigin } from '@craft-agent/shared/sonjj/automation-runs'
 import type { Session, Message } from '../../shared/types'
 
 /**
@@ -79,6 +80,8 @@ export interface SessionMeta {
   archivedAt?: number
   /** Workspace-scoped project id this session is bound to (undefined = unbound) */
   projectId?: string
+  /** Set on a chat an automation started */
+  triggeredBy?: AutomationOrigin
   /** Parent session id — when set, this session is a subtask of the parent (undefined = top-level task) */
   parentSessionId?: string
   /** Id of the session this one was branched from (undefined = not a branch) */

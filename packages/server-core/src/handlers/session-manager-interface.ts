@@ -17,6 +17,7 @@ import type {
   CreateSessionOptions,
   FileAttachment,
   SendMessageOptions,
+  PermissionRequest,
   PermissionResponseOptions,
   CredentialResponse,
   PermissionModeState,
@@ -97,7 +98,9 @@ export interface ISessionManager {
   setSessionStatus(sessionId: string, status: SessionStatus): Promise<void>
   markSessionRead(sessionId: string): Promise<void>
   markSessionUnread(sessionId: string): Promise<void>
-  markAllSessionsRead(workspaceId: string): Promise<void>
+  markAllSessionsRead(workspaceId: string, which?: 'chats' | 'runs'): Promise<void>
+  /** The user wrote in this chat: a run of an automation is theirs from now on. */
+  adoptRun(sessionId: string): void
   setActiveViewingSession(sessionId: string | null, workspaceId: string): void
   clearActiveViewingSession(workspaceId: string): void
 
@@ -235,6 +238,8 @@ export interface ISessionManager {
   setPendingPlanExecution(sessionId: string, planPath: string, draftInputSnapshot?: string): Promise<void>
   markPendingPlanExecutionDispatched(sessionId: string): Promise<boolean>
   clearPendingPlanExecution(sessionId: string): Promise<void>
+  /** The permission prompts of a workspace that wait for an answer. */
+  getPendingPermissions(workspaceId: string): PermissionRequest[]
   getPendingPlanExecution(sessionId: string): { planPath: string; draftInputSnapshot?: string; awaitingCompaction: boolean; executionDispatched: boolean } | null
   markCompactionComplete(sessionId: string): Promise<void>
 

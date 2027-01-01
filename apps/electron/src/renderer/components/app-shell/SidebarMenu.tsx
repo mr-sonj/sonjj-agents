@@ -29,7 +29,7 @@ import { useMenuComponents } from '@/components/ui/menu-context'
 import { DeleteChatsMenuItem } from '@/sonjj/delete-chats'
 import { getDocUrl, type DocFeature } from '@craft-agent/shared/docs/doc-links'
 
-export type SidebarMenuType = 'allSessions' | 'flagged' | 'status' | 'sources' | 'skills' | 'automations' | 'projects' | 'labels' | 'views' | 'newSession'
+export type SidebarMenuType = 'allSessions' | 'flagged' | 'status' | 'sources' | 'skills' | 'automations' | 'projects' | 'labels' | 'views' | 'newSession' | 'runs'
 
 export interface SidebarMenuProps {
   /** Type of sidebar item (determines available menu items) */
@@ -100,6 +100,20 @@ export function SidebarMenu({
         <AppWindow className="h-3.5 w-3.5" />
         <span className="flex-1">{t("sidebarMenu.openInNewWindow")}</span>
       </MenuItem>
+    )
+  }
+
+  // Runs of automations
+  if (type === 'runs') {
+    return (
+      <>
+        <MenuItem onClick={onMarkAllRead}>
+          <CheckCheck className="h-3.5 w-3.5" />
+          <span className="flex-1">{t("sidebarMenu.markAllRead")}</span>
+        </MenuItem>
+        <Separator />
+        <DeleteChatsMenuItem request={{ runs: true }} MenuItem={MenuItem} />
+      </>
     )
   }
 

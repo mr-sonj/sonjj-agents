@@ -7,6 +7,8 @@ import type { LabelConfig } from "@craft-agent/shared/labels"
 import { fuzzyScore } from "@craft-agent/shared/search"
 import { getSessionTitle, getSessionStatus } from "@/utils/session"
 import { statusFilterId } from "@/sonjj/optional-status"
+import { inAllSessions } from "@/sonjj/automation-runs/places"
+import type { RunPlaces } from "@craft-agent/shared/sonjj/automation-runs"
 import { buildSessionFamilies, flatRow, flattenFamilies, type SessionFamily, type SessionListRow } from "@/utils/session-tree"
 import type { SessionMeta } from "@/atoms/sessions"
 import type { ViewConfig } from "@craft-agent/shared/views"
@@ -52,6 +54,9 @@ export interface UseSessionSearchOptions {
   labelFilterMap?: Map<string, FilterMode>
   /** Workspace label tree — label filters match descendants through it (shared matchesLabelFilter). */
   labelConfigs?: LabelConfig[]
+  /** Which chats are runs of automations (see inAllSessions) */
+  runPlaces?: RunPlaces
+  shownRuns?: ReadonlySet<string>
   /** Collapsed group keys — collapsed items are excluded from pagination and rows */
   collapsedGroups?: Set<string>
   /** Sessions whose sub-sessions are hidden */
@@ -232,6 +237,9 @@ interface FilterMatchOptions {
   statusFilter?: Map<string, 'include' | 'exclude'>
   labelFilterMap?: Map<string, 'include' | 'exclude'>
   labelConfigs?: LabelConfig[]
+  runPlaces?: RunPlaces
+  /** Runs that All Sessions lists although they need nothing */
+  shownRuns?: ReadonlySet<string>
 }
 
 export function sessionMatchesCurrentFilter(
@@ -239,7 +247,7 @@ export function sessionMatchesCurrentFilter(
   currentFilter: SessionFilter | undefined,
   options: FilterMatchOptions = {}
 ): boolean {
-  const { evaluateViews, statusFilter, labelFilterMap, labelConfigs } = options
+  const { evaluateViews, statusFilter, labelFilterMap, labelConfigs, runPlaces, shownRuns } = options
 
   const passesStatusFilter = (): boolean => {
     if (!statusFilter || statusFilter.size === 0) return true
@@ -279,7 +287,10 @@ export function sessionMatchesCurrentFilter(
 
   switch (currentFilter.kind) {
     case 'allSessions':
-      return session.isArchived !== true
+      return runPlaces ? inAllSessions(session, runPlaces, shownRuns) : session.isArchived !== true
+
+    case 'automationRuns':
+      return runPlaces?.runs.has(session.id) === true
 
     case 'flagged':
       return session.isFlagged === true && session.isArchived !== true
@@ -324,6 +335,8 @@ export function useSessionSearch({
   statusFilter,
   labelFilterMap,
   labelConfigs,
+  runPlaces,
+  shownRuns,
   collapsedGroups,
   collapsedFamilies,
   groupingMode,
@@ -430,7 +443,7 @@ export function useSessionSearch({
   const searchFilteredItems = useMemo(() => {
     if (!isSearchMode) {
       return sortedItems.filter(item =>
-        sessionMatchesCurrentFilter(item, currentFilter, { evaluateViews, statusFilter, labelFilterMap, labelConfigs })
+        sessionMatchesCurrentFilter(item, currentFilter, { evaluateViews, statusFilter, labelFilterMap, labelConfigs, runPlaces, shownRuns })
       )
     }
 
@@ -448,7 +461,7 @@ export function useSessionSearch({
         const countB = contentSearchResults.get(b.id)?.matchCount || 0
         return countB - countA
       })
-  }, [sortedItems, isSearchMode, searchQuery, contentSearchResults, currentFilter, evaluateViews, statusFilter, labelFilterMap, labelConfigs])
+  }, [sortedItems, isSearchMode, searchQuery, contentSearchResults, currentFilter, evaluateViews, statusFilter, labelFilterMap, labelConfigs, runPlaces, shownRuns])
 
   // Split search results: matching current filter vs others
   const { matchingFilterItems, otherResultItems, exceededSearchLimit } = useMemo(() => {
@@ -483,7 +496,7 @@ export function useSessionSearch({
     for (const item of searchFilteredItems) {
       if (matching.length + others.length >= MAX_SEARCH_RESULTS) break
 
-      const matches = sessionMatchesCurrentFilter(item, currentFilter, { evaluateViews, statusFilter, labelFilterMap, labelConfigs })
+      const matches = sessionMatchesCurrentFilter(item, currentFilter, { evaluateViews, statusFilter, labelFilterMap, labelConfigs, runPlaces, shownRuns })
       if (matches) {
         matching.push(item)
       } else {
@@ -500,7 +513,7 @@ export function useSessionSearch({
     }
 
     return { matchingFilterItems: matching, otherResultItems: others, exceededSearchLimit: exceeded }
-  }, [searchFilteredItems, currentFilter, evaluateViews, isSearchMode, statusFilter, labelFilterMap, labelConfigs, searchQuery])
+  }, [searchFilteredItems, currentFilter, evaluateViews, isSearchMode, statusFilter, labelFilterMap, labelConfigs, runPlaces, shownRuns, searchQuery])
 
   // --- Pagination ---
 

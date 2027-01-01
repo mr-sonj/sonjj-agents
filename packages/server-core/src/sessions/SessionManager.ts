@@ -123,6 +123,8 @@ import { anchorRelativeMentions, describeRoute, folderOfMentionedSkills, isAutoW
 import { appendFolderCorrection, folderCorrection, type RoutedFolder } from '../decisions/folder-corrections'
 import { DraftRoutes, draftKey, recentChats, recentFolders, type ChatRecord } from '../sonjj/auto-folder'
 import { cardMoved, sessionDone, sessionStopped, statusSetter } from '../sonjj/note-tasks'
+import { countsAsUnread, placeRuns, type AutomationOrigin, type RunPlaces } from '@craft-agent/shared/sonjj/automation-runs'
+import { turnFailed, withRunState, type RunStateChanges } from '../sonjj/automation-runs/run-state'
 import type { FolderDraft, FolderSuggestions } from '@craft-agent/shared/protocol'
 import type { WorkingDirectoryOrigin } from '@craft-agent/shared/sessions'
 import { listLabels, loadLabelConfig } from '@craft-agent/shared/labels/storage'
@@ -967,7 +969,7 @@ interface ManagedSession {
   // Token refresh manager for OAuth token refresh with rate limiting
   tokenRefreshManager: TokenRefreshManager
   // Metadata for sessions created by automations
-  triggeredBy?: { automationName?: string; automationId?: string; event?: string; timestamp?: number; depth?: number }
+  triggeredBy?: AutomationOrigin
   // Promise that resolves when the agent instance is ready (for title gen to await)
   agentReady?: Promise<void>
   agentReadyResolve?: () => void
@@ -1389,6 +1391,8 @@ export class SessionManager implements ISessionManager {
     sessionId: string
     type?: 'bash' | 'file_write' | 'mcp_mutation' | 'api_mutation' | 'admin_approval'
     commandHash?: string
+    /** What clients were sent, for those that connect later; unset until it is sent */
+    request?: import('@craft-agent/shared/protocol').PermissionRequest
   }> = new Map()
   // Privileged approval binding + audit logger
   private privilegedExecutionBroker = new PrivilegedExecutionBroker(sessionLog)
@@ -2212,6 +2216,66 @@ export class SessionManager implements ISessionManager {
    */
   private emitPermissionResolved(managed: ManagedSession, requestId: string, allowed: boolean): void {
     this.sendEvent({ type: 'permission_resolved', sessionId: managed.id, requestId, allowed }, managed.workspace.id)
+    this.emitUnreadSummaryChanged()
+  }
+
+  /** The permission prompts of a workspace that wait for an answer, for a client that just connected. */
+  getPendingPermissions(workspaceId: string): import('@craft-agent/shared/protocol').PermissionRequest[] {
+    return Array.from(this.pendingPermissionRequests.values()).flatMap(({ sessionId, request }) =>
+      request && this.sessions.get(sessionId)?.workspace.id === workspaceId ? [request] : [])
+  }
+
+  /** Which chats are runs of automations, and which of those need the user. */
+  private runPlaces(): RunPlaces {
+    const waiting = new Set(Array.from(this.pendingPermissionRequests.values(), request => request.sessionId))
+    return placeRuns(Array.from(this.sessions.values()).filter(m => !m.hidden && !m.isArchived), id => waiting.has(id))
+  }
+
+  /** Update what is known about a run, and tell clients. Nothing happens for other chats. */
+  private updateRun(managed: ManagedSession, changes: RunStateChanges): void {
+    // A deleted chat must not be written again
+    if (!managed.triggeredBy || this.sessions.get(managed.id) !== managed) return
+    const triggeredBy = withRunState(managed.triggeredBy, changes)
+    if (triggeredBy === managed.triggeredBy) return
+    managed.triggeredBy = triggeredBy
+    this.persistSession(managed)
+    this.sendEvent({ type: 'session_metadata_changed', sessionId: managed.id, changes: { triggeredBy } }, managed.workspace.id)
+    this.emitUnreadSummaryChanged()
+  }
+
+  /**
+   * A run failed or stopped for something only the user can do. Also when it was the last chat they
+   * opened: clients don't say when they stop looking. One that shows the run reports it as viewed.
+   */
+  private markRunFailed(managed: ManagedSession): void {
+    this.updateRun(managed, { failed: true })
+  }
+
+  /**
+   * The prompts shown in a turn that ended can't be answered any more. An agent that still runs in
+   * the background may have asked one of them, so then they stay. Prompts not shown yet are denied
+   * where their risk badges are computed.
+   */
+  private withdrawPromptsOfEndedTurn(managed: ManagedSession): void {
+    if (this.keepBackgroundTasksAlive && [...managed.backgroundTaskRegistry.values()].some(task => task.status === 'running')) return
+    for (const [requestId, { sessionId, request }] of this.pendingPermissionRequests) {
+      if (sessionId !== managed.id || !request) continue
+      this.pendingPermissionRequests.delete(requestId)
+      this.emitPermissionResolved(managed, requestId, false)
+    }
+  }
+
+  /** The user wrote in this chat: if an automation started it, or the chat it is nested in, it is theirs now. */
+  adoptRun(sessionId: string): void {
+    const passed = new Set<string>()
+    let managed = this.sessions.get(sessionId)
+    while (managed?.parentSessionId && !passed.has(managed.id)) {
+      passed.add(managed.id)
+      const parent = this.sessions.get(managed.parentSessionId)
+      if (!parent) break
+      managed = parent
+    }
+    if (managed) this.updateRun(managed, { adopted: true })
   }
 
   private clearPendingPermissionRequestsForSession(sessionId: string): void {
@@ -3236,9 +3300,10 @@ export class SessionManager implements ISessionManager {
       hasUnreadByWorkspace[workspace.id] = false
     }
 
+    const places = this.runPlaces()
     for (const session of this.sessions.values()) {
       if (session.hidden || session.isArchived) continue
-      if (!session.hasUnread) continue
+      if (!countsAsUnread(session, places)) continue
 
       const workspaceId = session.workspace.id
       byWorkspace[workspaceId] = (byWorkspace[workspaceId] ?? 0) + 1
@@ -5035,16 +5100,16 @@ export class SessionManager implements ISessionManager {
         }
 
         const emitPrompt = (risks?: PermissionRisk[] | null) => {
-          this.sendEvent({
-            type: 'permission_request',
+          const prompt = {
+            ...request,
+            ...brokerMetadata,
+            ...(risks && risks.length > 0 ? { risks } : {}),
             sessionId: managed.id,
-            request: {
-              ...request,
-              ...brokerMetadata,
-              ...(risks && risks.length > 0 ? { risks } : {}),
-              sessionId: managed.id,
-            }
-          }, managed.workspace.id)
+          }
+          const pending = this.pendingPermissionRequests.get(request.requestId)
+          if (pending) pending.request = prompt
+          this.sendEvent({ type: 'permission_request', sessionId: managed.id, request: prompt }, managed.workspace.id)
+          this.emitUnreadSummaryChanged()
         }
 
         // Admin prompts already explain reason and impact; everything else may get risk badges
@@ -5142,6 +5207,7 @@ export class SessionManager implements ISessionManager {
 
           // Update lastMessageRole for badge display
           managed.lastMessageRole = 'plan'
+          this.emitUnreadSummaryChanged()
 
           // Send event to renderer
           this.sendEvent({
@@ -5157,6 +5223,7 @@ export class SessionManager implements ISessionManager {
             managed.agent.interruptForHandoff(AbortReason.PlanSubmitted)
             this.recoverPendingSteers(managed)
             this.setProcessing(managed, false)
+            this.withdrawPromptsOfEndedTurn(managed)
 
             // Release browser overlay + session binding because the agent is no longer running.
             // Plan submission pauses execution until user review, so browser ownership should not remain locked.
@@ -5215,9 +5282,11 @@ export class SessionManager implements ISessionManager {
         // Interrupt execution (like SubmitPlan)
         if (managed.isProcessing && managed.agent) {
           sessionLog.info(`Interrupting for auth request in session ${managed.id}`)
+          this.markRunFailed(managed)
           managed.agent.interruptForHandoff(AbortReason.AuthRequest)
           this.recoverPendingSteers(managed)
           this.setProcessing(managed, false)
+          this.withdrawPromptsOfEndedTurn(managed)
 
           // Release browser overlay + session binding because the agent is paused awaiting user auth.
           void releaseBrowserOwnershipOnForcedStop(
@@ -6317,7 +6386,7 @@ export class SessionManager implements ISessionManager {
       this.activeViewingSession.set(workspaceId, sessionId)
       // When user starts viewing a session that's not processing, clear unread
       const managed = this.sessions.get(sessionId)
-      if (managed && !managed.isProcessing && managed.hasUnread) {
+      if (managed && !managed.isProcessing && (managed.hasUnread || managed.triggeredBy?.failed)) {
         this.markSessionRead(sessionId)
       }
     } else {
@@ -6351,6 +6420,7 @@ export class SessionManager implements ISessionManager {
     // Only mark as read if not currently processing
     // (user is viewing but we want to wait for processing to complete)
     if (managed.isProcessing) return
+    this.updateRun(managed, { failed: false })
 
     let needsPersist = false
     const updates: { lastReadMessageId?: string; hasUnread?: boolean } = {}
@@ -6375,6 +6445,8 @@ export class SessionManager implements ISessionManager {
     // Persist changes
     if (needsPersist) {
       const workspaceRootPath = managed.workspace.rootPath
+      // updateSessionMetadata starts from the file: write what updateRun queued first
+      await sessionPersistenceQueue.flush(sessionId)
       await updateSessionMetadata(workspaceRootPath, sessionId, updates)
       this.emitUnreadSummaryChanged()
     }
@@ -6398,18 +6470,24 @@ export class SessionManager implements ISessionManager {
 
   /**
    * Mark all non-hidden, non-archived sessions in a workspace as read.
-   * Called from "Mark All Read" context menu on "All Sessions".
+   * Called from "Mark All Read" context menu on "All Sessions" (`chats`: all but the runs of
+   * automations it doesn't list) and on "Runs" (`runs`). Older clients name neither: everything.
    */
-  async markAllSessionsRead(workspaceId: string): Promise<void> {
+  async markAllSessionsRead(workspaceId: string, which?: 'chats' | 'runs'): Promise<void> {
+    const places = this.runPlaces()
     const updates: Promise<void>[] = []
     for (const managed of this.sessions.values()) {
       if (managed.workspace.id !== workspaceId) continue
       if (managed.hidden || managed.isArchived) continue
       if (managed.isProcessing) continue
+      if (which === 'chats' ? places.quiet.has(managed.id) : which === 'runs' && !places.runs.has(managed.id)) continue
+      this.updateRun(managed, { failed: false })
       if (!managed.hasUnread) continue
       managed.hasUnread = false
       updates.push(
-        updateSessionMetadata(managed.workspace.rootPath, managed.id, { hasUnread: false })
+        // As in markSessionRead
+        sessionPersistenceQueue.flush(managed.id)
+          .then(() => updateSessionMetadata(managed.workspace.rootPath, managed.id, { hasUnread: false }))
       )
     }
     if (updates.length > 0) {
@@ -7681,6 +7759,9 @@ export class SessionManager implements ISessionManager {
     managed.streamingText = ''
     managed.streamingTurnId = undefined
     managed.processingGeneration++
+    this.updateRun(managed, { failed: false })
+    // A run whose plan was answered needs the user no more
+    if (managed.triggeredBy || managed.parentSessionId) this.emitUnreadSummaryChanged()
     managed.turnStartFinalMessageId = this.getLastFinalAssistantMessageId(managed.messages)
     // A new turn: an auto-retry of this one already carries the earlier turn's steers.
     managed.turnSteers = []
@@ -8080,6 +8161,8 @@ export class SessionManager implements ISessionManager {
       // Errors are handled in catch block
       if (managed.isProcessing && managed.processingGeneration === myGeneration) {
         sessionLog.info('Finally block cleanup - unexpected exit')
+        // An expired sign-in is being renewed: the message is sent again
+        if (!managed.authRetryInProgress) this.markRunFailed(managed)
         sendSpan.mark('chat.unexpected_exit')
         sendSpan.end()
         this.onProcessingStopped(sessionId, 'interrupted')
@@ -8420,6 +8503,7 @@ export class SessionManager implements ISessionManager {
       // later "status?" query never reports a dead task as running. Suppressed
       // when WS2 keep-alive keeps the query alive across turns.
       this.markOrphanedBackgroundTasks(sessionId)
+      this.withdrawPromptsOfEndedTurn(managed)
 
       const turnStartFinalMessageId = managed.turnStartFinalMessageId
       managed.turnStartFinalMessageId = undefined
@@ -8503,6 +8587,9 @@ export class SessionManager implements ISessionManager {
             sessionLog.warn(`Browser-pane teardown failed for ${sessionId} (continuing to completion):`, err)
           }
         }
+
+        // Before clients hear that the turn ended: that decides whether they tell the user
+        if (turnFailed(reason, managed.messages)) this.markRunFailed(managed)
 
         // No queue - emit complete to UI (include tokenUsage and hasUnread for state updates)
         this.sendEvent({

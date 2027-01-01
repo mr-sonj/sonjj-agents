@@ -88,8 +88,8 @@ function makeFakeAdapter(): PlatformAdapter {
   } as unknown as PlatformAdapter
 }
 
-function makeFakeSessionManager(): { admitMessage: ReturnType<typeof mock> } {
-  return { admitMessage: mock(async () => ({ messageId: 'msg-1', outcome: 'started' as const })) }
+function makeFakeSessionManager(): { adoptRun(): void; admitMessage: ReturnType<typeof mock> } {
+  return { adoptRun() {}, admitMessage: mock(async () => ({ messageId: 'msg-1', outcome: 'started' as const })) }
 }
 
 function makeFakeCommands(): { handle: ReturnType<typeof mock> } {

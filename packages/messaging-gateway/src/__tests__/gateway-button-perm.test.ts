@@ -126,6 +126,7 @@ function makeStubSessionManager(opts: StubSessionManagerOpts = {}): ISessionMana
     getSession: async (id: string) => ({ id, name: id } as never),
     // A turn never ends here: anything awaiting it instead of admission hangs.
     sendMessage: () => new Promise<void>(() => {}),
+    adoptRun() {},
     admitMessage: mock(async () => ({ messageId: 'msg-1', outcome: 'started' })),
     cancelProcessing: async () => {},
     respondToPermission: mock(() => respondReturn),

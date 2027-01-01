@@ -19,6 +19,7 @@ import type { PermissionMode } from '../agent/mode-types'
 import type { ThinkingLevel } from '../agent/thinking-levels'
 import type { BoundPr, PrMonitorState } from './pr-watch'
 import type { CustomEndpointConfig } from '../config/llm-connections'
+import type { AutomationOrigin } from '../sonjj/automation-runs'
 import type {
   AuthRequest as SharedAuthRequest,
   CredentialInputMode as SharedCredentialInputMode,
@@ -112,6 +113,8 @@ export interface Session {
   supportsBranching?: boolean
   /** Workspace-scoped project id this session is bound to (undefined = unbound) */
   projectId?: string
+  /** Set on a chat an automation started */
+  triggeredBy?: AutomationOrigin
   /** Parent session id — when set, this session is a subtask of the parent (undefined = top-level task) */
   parentSessionId?: string
   /**
@@ -487,7 +490,7 @@ export type SessionEvent =
   | { type: 'name_changed'; sessionId: string; name?: string }
   | { type: 'session_model_changed'; sessionId: string; model: string | null }
   | { type: 'session_status_changed'; sessionId: string; sessionStatus: SessionStatus }
-  | { type: 'session_metadata_changed'; sessionId: string; changes: Partial<Pick<Session, 'taskNodeCount' | 'taskDraft' | 'taskSlug' | 'projectId'>> & { /** null: taken off its column */ kanbanColumn?: string | null } }
+  | { type: 'session_metadata_changed'; sessionId: string; changes: Partial<Pick<Session, 'taskNodeCount' | 'taskDraft' | 'taskSlug' | 'projectId' | 'triggeredBy'>> & { /** null: taken off its column */ kanbanColumn?: string | null } }
   | { type: 'session_deleted'; sessionId: string }
   | { type: 'session_created'; sessionId: string }
   | { type: 'session_shared'; sessionId: string; sharedUrl: string }
@@ -516,6 +519,11 @@ export interface SendMessageOptions {
    * e.g. the tasks:generate authoring turn.
    */
   thinkingLevel?: ThinkingLevel
+  /**
+   * Sent by a button (plan approved, retry), not typed: an automation's run stays a run instead of
+   * becoming the user's chat. Read by the SEND_MESSAGE handler, which drops it.
+   */
+  notAReply?: boolean
 }
 
 // ---------------------------------------------------------------------------

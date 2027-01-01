@@ -87,6 +87,7 @@ import { rendererLog } from '@/lib/logger'
 import { ActionRegistryProvider } from '@/actions'
 import { toast } from 'sonner'
 import { saveAllFiles } from '@/sonjj/files'
+import { awaitingPermissionAtom, isSendingWithoutReplying, promptsAfterTurn, reconcilePending, runPlacesAtom } from '@/sonjj/automation-runs'
 import i18n from 'i18next'
 
 type AppState = 'loading' | 'onboarding' | 'reauth' | 'workspace-picker' | 'ready'
@@ -392,6 +393,10 @@ export default function App() {
   const [menuNewChatTrigger, setMenuNewChatTrigger] = useState(0)
   // Permission requests per session (queue to handle multiple concurrent requests)
   const [pendingPermissions, setPendingPermissions] = useState<Map<string, PermissionRequest[]>>(new Map())
+  const pendingPermissionsRef = useRef(pendingPermissions)
+  pendingPermissionsRef.current = pendingPermissions
+  const answeredPromptsRef = useRef(new Set<string>())
+  const promptsAskedRef = useRef(0)
   // Credential requests per session (queue to handle multiple concurrent requests)
   const [pendingCredentials, setPendingCredentials] = useState<Map<string, CredentialRequest[]>>(new Map())
   // Draft composer state per session (text + attachment refs), preserved across mode
@@ -552,6 +557,25 @@ export default function App() {
     }
   }, [clearStreamingState, replaceLoadedSession, syncSessionOptionsFromSession, reconcilePermissionModeState, store])
 
+  useEffect(() => {
+    store.set(awaitingPermissionAtom, new Set(pendingPermissions.keys()))
+  }, [store, pendingPermissions])
+
+  // Permission prompts are events: those sent while the app was closed or cut off are asked for
+  // False when the server can't tell which prompts wait
+  const restorePermissionPrompts = useCallback(async (): Promise<boolean> => {
+    const asked = ++promptsAskedRef.current
+    const known = new Set([...pendingPermissionsRef.current.values()].flat().map(request => request.requestId))
+    const fetched = await window.electronAPI.getPendingPermissions().catch(() => null)
+    // null: a server without this call
+    if (!fetched) return false
+    // Otherwise a later call brings newer ones
+    if (asked === promptsAskedRef.current) {
+      setPendingPermissions(prev => reconcilePending(prev, fetched, { known, resolved: answeredPromptsRef.current }))
+    }
+    return true
+  }, [])
+
   const loadSessionsFromServer = useCallback(async () => {
     setSessionLoadError(null)
 
@@ -561,6 +585,7 @@ export default function App() {
       // Initialize per-session atoms and metadata map
       // NOTE: No sessionsAtom used - sessions are only in per-session atoms
       initializeSessions(loadedSessions)
+      void restorePermissionPrompts()
 
       // Initialize unified sessionOptions from session data
       const optionsMap = new Map<string, SessionOptions>()
@@ -603,7 +628,7 @@ export default function App() {
       setSessionLoadError(formatSessionLoadFailure(err))
       setSessionsLoaded(true)
     }
-  }, [initializeSessions, initialSessionId, reconcilePermissionModeState, windowWorkspaceId])
+  }, [initializeSessions, initialSessionId, reconcilePermissionModeState, restorePermissionPrompts, windowWorkspaceId])
 
   const refreshSessionListMetadataFromServer = useCallback(async (options: SessionListRefreshOptions = {}): Promise<Map<string, SessionMeta> | null> => {
     const {
@@ -876,7 +901,7 @@ export default function App() {
     }, PROJECT_EVENT_BATCH_MS)
 
     // Helper to handle side effects (same logic for both paths)
-    const handleEffects = (effects: Effect[], sessionId: string, eventType: string) => {
+    const handleEffects = (effects: Effect[], sessionId: string, event: AgentEvent) => {
       for (const effect of effects) {
         switch (effect.type) {
           case 'permission_request': {
@@ -900,6 +925,7 @@ export default function App() {
           }
           case 'permission_resolved': {
             // Answered in another window, the WebUI or a chat binding
+            answeredPromptsRef.current.add(effect.requestId)
             setPendingPermissions(prevPerms => withoutPermissionRequest(prevPerms, sessionId, effect.requestId))
             break
           }
@@ -967,15 +993,15 @@ export default function App() {
       }
 
       // Clear pending permissions and credentials on complete
-      if (eventType === 'complete') {
-        setPendingPermissions(prevPerms => {
+      if (event.type === 'complete') {
+        void promptsAfterTurn(event, restorePermissionPrompts, () => setPendingPermissions(prevPerms => {
           if (prevPerms.has(sessionId)) {
             const next = new Map(prevPerms)
             next.delete(sessionId)
             return next
           }
           return prevPerms
-        })
+        }))
         setPendingCredentials(prevCreds => {
           if (prevCreds.has(sessionId)) {
             const next = new Map(prevCreds)
@@ -1066,7 +1092,7 @@ export default function App() {
         updateSessionDirect(sessionId, () => updatedSession)
 
         // Handle side effects
-        handleEffects(effects, sessionId, event.type)
+        handleEffects(effects, sessionId, agentEvent)
 
         // Handle background task events
         handleBackgroundTaskEvent(store, sessionId, event, agentEvent)
@@ -1082,7 +1108,9 @@ export default function App() {
 
           // Show notification on complete (when window is not focused)
           // Skip hidden sessions (mini-agent sessions) - they shouldn't trigger notifications
-          if (event.type === 'complete' && !updatedSession.hidden) {
+          // So are the runs of automations that went well: Runs shows them
+          const places = store.get(runPlacesAtom)
+          if (event.type === 'complete' && !updatedSession.hidden && !places.quiet.has(sessionId)) {
             // Get the last assistant/plan message as preview
             const lastMessage = updatedSession.messages.findLast(
               m => (m.role === 'assistant' || m.role === 'plan') && !m.isIntermediate
@@ -1090,7 +1118,8 @@ export default function App() {
             // Strip markdown so OS notifications display clean plain text
             const rawPreview = lastMessage?.content?.substring(0, 200) || undefined
             const preview = rawPreview ? stripMarkdown(rawPreview).substring(0, 100) || undefined : undefined
-            showSessionNotification(updatedSession, preview)
+            const runFailed = places.attention.has(sessionId) && updatedSession.triggeredBy?.failed
+            showSessionNotification(updatedSession, runFailed ? i18n.t('runs.failedNotification') : preview)
 
             // In-app complement to the OS notification: when a *background*
             // session (one not shown in any open panel) finishes, queue a chip
@@ -1122,7 +1151,7 @@ export default function App() {
       )
 
       // Handle side effects
-      handleEffects(effects, sessionId, event.type)
+      handleEffects(effects, sessionId, agentEvent)
 
       // Handle background task events
       handleBackgroundTaskEvent(store, sessionId, event, agentEvent)
@@ -1155,6 +1184,7 @@ export default function App() {
     syncSessionOptionsFromSession,
     applyPermissionModeState,
     reconcilePermissionModeState,
+    restorePermissionPrompts,
   ])
 
   // Transport reconnect recovery — refresh session metadata plus active/processing
@@ -1168,6 +1198,7 @@ export default function App() {
       }
 
       console.warn('[App] Stale reconnect — refreshing session metadata and active/processing sessions')
+      void restorePermissionPrompts()
 
       const refreshedMetaMap = await refreshSessionListMetadataFromServer({
         removeMissing: false,
@@ -1210,7 +1241,7 @@ export default function App() {
     })
 
     return cleanup
-  }, [store, sessionSelection.selected, refreshSessionFromServer, refreshSessionListMetadataFromServer])
+  }, [store, sessionSelection.selected, refreshSessionFromServer, refreshSessionListMetadataFromServer, restorePermissionPrompts])
 
   // Listen for menu bar events
   useEffect(() => {
@@ -1334,6 +1365,7 @@ export default function App() {
   }, [updateSessionById])
 
   const handleSendMessage = useCallback(async (sessionId: string, message: string, attachments?: FileAttachment[], skillSlugs?: string[], externalBadges?: ContentBadge[]) => {
+    const notAReply = isSendingWithoutReplying()
     try {
       // Capture pre-send processing state so we can flag mid-stream sends
       // for the queued badge (#616 follow-up — covers Pi steer path which
@@ -1484,6 +1516,7 @@ export default function App() {
         skillSlugs,
         badges: badges.length > 0 ? badges : undefined,
         optimisticMessageId: userMessage.id,
+        ...(notAReply ? { notAReply } : {}),
       })
     } catch (error) {
       console.error('Failed to send message:', error)
@@ -1687,6 +1720,7 @@ export default function App() {
     await window.electronAPI.respondToPermission(sessionId, requestId, allowed, alwaysAllow, options)
     // Drop the prompt either way: when the response wasn't delivered it was already answered
     // elsewhere or the agent is gone, and a stale prompt would leave the UI stuck.
+    answeredPromptsRef.current.add(requestId)
     setPendingPermissions(prev => withoutPermissionRequest(prev, sessionId, requestId))
   }, [])
 

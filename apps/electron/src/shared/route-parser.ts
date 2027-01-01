@@ -63,7 +63,7 @@ export interface ParsedCompoundRoute {
  * Known prefixes that indicate a compound route
  */
 const COMPOUND_ROUTE_PREFIXES = [
-  'allSessions', 'flagged', 'archived', 'state', 'label', 'view', 'board', 'sources', 'skills', 'automations', 'projects', 'pages', 'settings'
+  'allSessions', 'flagged', 'archived', 'runs', 'state', 'label', 'view', 'board', 'sources', 'skills', 'automations', 'projects', 'pages', 'settings'
 ]
 
 /**
@@ -259,6 +259,10 @@ export function parseCompoundRoute(route: string): ParsedCompoundRoute | null {
       sessionFilter = { kind: 'archived' }
       detailsStartIndex = 1
       break
+    case 'runs':
+      sessionFilter = { kind: 'automationRuns' }
+      detailsStartIndex = 1
+      break
     case 'state':
       if (!segments[1]) return null
       // Cast is safe because we're constructing from URL
@@ -361,6 +365,9 @@ export function buildCompoundRoute(parsed: ParsedCompoundRoute): string {
       break
     case 'archived':
       base = 'archived'
+      break
+    case 'automationRuns':
+      base = 'runs'
       break
     case 'state':
       base = `state/${filter.stateId}`
@@ -753,7 +760,7 @@ function convertParsedRouteToNavigationState(parsed: ParsedRoute): NavigationSta
         } else if (filterKind === 'view' && parsed.params.viewId) {
           filter = { kind: 'view', viewId: parsed.params.viewId }
         } else {
-          filter = { kind: filterKind as 'allSessions' | 'flagged' | 'archived' }
+          filter = { kind: filterKind as 'allSessions' | 'flagged' | 'archived' | 'automationRuns' }
         }
         return {
           navigator: 'sessions',

@@ -125,6 +125,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.sessions.RESPOND_TO_CREDENTIAL,
   RPC_CHANNELS.sessions.COMMAND,
   RPC_CHANNELS.sessions.GET_PENDING_PLAN_EXECUTION,
+  RPC_CHANNELS.sessions.GET_PENDING_PERMISSIONS,
   RPC_CHANNELS.sessions.GET_PERMISSION_MODE_STATE,
   RPC_CHANNELS.sessions.SEARCH_CONTENT,
   RPC_CHANNELS.sessions.GET_FILES,
@@ -181,8 +182,8 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
     return sessionManager.getUnreadSummary()
   })
 
-  server.handle(RPC_CHANNELS.sessions.MARK_ALL_READ, async (_ctx, workspaceId: string) => {
-    return sessionManager.markAllSessionsRead(workspaceId)
+  server.handle(RPC_CHANNELS.sessions.MARK_ALL_READ, async (_ctx, workspaceId: string, which?: 'chats' | 'runs') => {
+    return sessionManager.markAllSessionsRead(workspaceId, which)
   })
 
   // Get a single session with messages (for lazy loading)
@@ -257,7 +258,11 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
   //   - Post-persist errors (model API failures, etc.) are routed via the
   //     event stream as today.
   // attachments: FileAttachment[] for Claude (has content), storedAttachments: StoredAttachment[] for persistence (has thumbnailBase64)
-  server.handle(RPC_CHANNELS.sessions.SEND_MESSAGE, async (ctx, sessionId: string, message: string, attachments?: FileAttachment[], storedAttachments?: StoredAttachment[], options?: SendMessageOptions) => {
+  server.handle(RPC_CHANNELS.sessions.SEND_MESSAGE, async (ctx, sessionId: string, message: string, attachments?: FileAttachment[], storedAttachments?: StoredAttachment[], sendOptions?: SendMessageOptions) => {
+    const { notAReply, ...rest } = sendOptions ?? {}
+    const options = sendOptions && rest
+    if (!notAReply) sessionManager.adoptRun(sessionId)
+
     // Capture the caller's clientId for error routing
     const callerClientId = ctx.clientId
 
@@ -441,6 +446,13 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
         throw new Error(`Unknown session command: ${JSON.stringify(command)}`)
       }
     }
+  })
+
+  // Permission prompts that were sent before this client connected
+  server.handle(RPC_CHANNELS.sessions.GET_PENDING_PERMISSIONS, async (ctx) => {
+    const workspaceId = ctx.workspaceId
+      ?? (ctx.webContentsId != null ? deps.windowManager?.getWorkspaceForWindow(ctx.webContentsId) : undefined)
+    return workspaceId ? sessionManager.getPendingPermissions(workspaceId) : []
   })
 
   // Get pending plan execution state (for reload recovery)

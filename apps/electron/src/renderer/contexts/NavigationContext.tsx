@@ -40,6 +40,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useAtomValue, useSetAtom, useStore } from 'jotai'
 import { useSession } from '@/hooks/useSession'
+import { inAllSessions, runPlacesAtom } from '@/sonjj/automation-runs'
 import { statusFilterId, statusFromFilter } from '@/sonjj/optional-status'
 import { useLabels } from '@/hooks/useLabels'
 import { matchesLabelFilter } from '@craft-agent/shared/labels'
@@ -172,6 +173,7 @@ export function NavigationProvider({
 
   // Read session metadata directly from atom (reactive to session changes)
   const sessionMetaMap = useAtomValue(sessionMetaMapAtom)
+  const runPlaces = useAtomValue(runPlacesAtom)
   const sessionMetas = useMemo(() => Array.from(sessionMetaMap.values()), [sessionMetaMap])
   const updateSessionMeta = useSetAtom(updateSessionMetaAtom)
   // Label tree for filter matching (auto-select must agree with the visible list).
@@ -548,7 +550,9 @@ export function NavigationProvider({
       return visibleSessions.filter((session) => {
         switch (filter.kind) {
           case 'allSessions':
-            return session.isArchived !== true
+            return inAllSessions(session, runPlaces)
+          case 'automationRuns':
+            return runPlaces.runs.has(session.id)
           case 'flagged':
             return session.isFlagged === true && session.isArchived !== true
           case 'archived':
@@ -569,7 +573,7 @@ export function NavigationProvider({
         }
       })
     },
-    [sessionMetas, workspaceId, labelConfigs]
+    [sessionMetas, workspaceId, labelConfigs, runPlaces]
   )
 
   const getFirstSessionId = useCallback(
@@ -1234,6 +1238,9 @@ export function NavigationProvider({
         break
       case 'archived':
         navigate(routes.view.archived(sessionId))
+        break
+      case 'automationRuns':
+        navigate(routes.view.runs(sessionId))
         break
       case 'state':
         navigate(routes.view.state(filter.stateId, sessionId))

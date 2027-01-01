@@ -4,6 +4,7 @@ import * as React from 'react'
 import { useAtom, useAtomValue, useStore } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { placeRuns } from '@craft-agent/shared/sonjj/automation-runs'
 import { sessionMetaMapAtom, type SessionMeta } from '@/atoms/sessions'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -45,14 +46,21 @@ function Chip({ active, disabled, onClick, children }: { active: boolean; disabl
   )
 }
 
-function OpenDialog({ chats, statuses, onDelete, request, onClose }: DeleteChatsDialogProps & { request: DeleteChatsRequest; onClose: () => void }) {
+function OpenDialog({ chats: everyChat, statuses, onDelete, request, onClose }: DeleteChatsDialogProps & { request: DeleteChatsRequest; onClose: () => void }) {
   const { t } = useTranslation()
   const { clearMultiSelect } = useSessionSelection()
   const store = useStore()
   const metaMap = useAtomValue(sessionMetaMapAtom)
   const atWork = React.useMemo(() => runningChats(metaMap), [metaMap])
   const given = 'ids' in request ? request.ids : null
-  const status = 'ids' in request ? undefined : request.status
+  const status = 'status' in request ? request.status : undefined
+  const onlyRuns = 'runs' in request
+  // Archived runs too, which the places leave out
+  const chats = React.useMemo(() => {
+    if (!onlyRuns) return everyChat
+    const { runs } = placeRuns(everyChat, () => false)
+    return everyChat.filter(chat => runs.has(chat.id))
+  }, [everyChat, onlyRuns])
 
   const buckets = React.useMemo(() => {
     const counts = new Map<string, number>()

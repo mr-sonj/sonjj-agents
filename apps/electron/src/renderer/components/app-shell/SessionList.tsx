@@ -1,11 +1,12 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from "react"
 import { Button } from "@/components/ui/button"
 import { useTranslation } from "react-i18next"
-import { useSetAtom } from "jotai"
+import { useAtomValue, useSetAtom } from "jotai"
+import { runPlacesAtom } from "@/sonjj/automation-runs/places"
 import { isToday, isYesterday, format, startOfDay } from "date-fns"
 import { getDateLocale } from "@craft-agent/shared/i18n"
 import { useAction } from "@/actions"
-import { Inbox, Archive } from "lucide-react"
+import { Inbox, Archive, History } from "lucide-react"
 
 import { getSessionStatus } from "@/utils/session"
 import { StyledContextMenuItem } from "@/components/ui/styled-context-menu"
@@ -99,6 +100,8 @@ interface SessionListProps {
   onNavigateToSession?: (sessionId: string) => void
   /** Session-level pending prompt marker (permission/admin approval) */
   hasPendingPrompt?: (sessionId: string) => boolean
+  /** Runs that All Sessions lists although they need nothing (see inAllSessions) */
+  shownRuns?: ReadonlySet<string>
   /** DOM-verified match info for the active session (from ChatDisplay) */
   activeChatMatchInfo?: { sessionId: string | null; count: number; isHighlighting?: boolean }
 }
@@ -161,8 +164,10 @@ export function SessionList({
   focusedSessionId,
   onNavigateToSession,
   hasPendingPrompt,
+  shownRuns,
   activeChatMatchInfo,
 }: SessionListProps) {
+  const runPlaces = useAtomValue(runPlacesAtom)
   const { t, i18n } = useTranslation()
   const setSendToWorkspace = useSetAtom(sendToWorkspaceAtom)
 
@@ -294,6 +299,8 @@ export function SessionList({
     statusFilter,
     labelFilterMap,
     labelConfigs: labels,
+    runPlaces,
+    shownRuns,
     collapsedGroups,
     collapsedFamilies,
     groupingMode,
@@ -851,6 +858,17 @@ export function SessionList({
           icon={<Archive />}
           title={t("session.noArchivedSessions")}
           description={t("session.noArchivedSessionsDesc")}
+          className="h-full"
+        />
+      )
+    }
+
+    if (currentFilter?.kind === 'automationRuns') {
+      return (
+        <EntityListEmptyScreen
+          icon={<History />}
+          title={t("runs.empty")}
+          description={t("runs.emptyDesc")}
           className="h-full"
         />
       )

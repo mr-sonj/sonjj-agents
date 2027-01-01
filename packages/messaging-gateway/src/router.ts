@@ -92,6 +92,7 @@ export class Router {
         // one update at a time, so awaiting the turn here held back every later
         // update, including the taps on the permission prompts this turn waits
         // for (craft-agents-oss#1130). Turn failures arrive as session events.
+        this.sessionManager.adoptRun(binding.sessionId)
         await this.sessionManager.admitMessage(
           binding.sessionId,
           msg.text,

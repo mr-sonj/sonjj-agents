@@ -5,6 +5,17 @@ the app shows these sections in What's New. Patch versions hold fixes and smalle
 large new feature, major versions a change you have to act on. Versions up to 0.16.5-mod.3 were numbered
 differently. Each feature is described in [FEATURES.md](FEATURES.md).
 
+## 1.8.3
+
+- **Chats that automations start have a place of their own: Runs, under Automations.** All Sessions lists your own chats, and a run only
+  while it needs you: it failed, waits for a permission or has a plan to approve. Runs that went well no longer send a notification or
+  count as unread; a dot next to Runs says there is something new to read. Write in a run and it stays in All Sessions as a chat of yours.
+  For a workspace on a server, update the server too.
+- Permission prompts that came while the app was closed or had lost its server are shown when it is back. They used to be lost, and the
+  chat waited forever.
+- The permission prompt of an agent that works in the background stays when the turn that started it ends. It used to disappear, and the
+  agent waited forever.
+
 ## 1.8.2
 
 - **One file that tells what there is to read.** Type `<!-- file-list: docs -->` in a note such as `AGENTS.md`, or pick the folder and what to show with the

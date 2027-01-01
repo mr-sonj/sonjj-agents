@@ -66,6 +66,8 @@ export interface LinkItem {
   id: string            // Unique ID for navigation (e.g., 'nav:allSessions')
   title: string
   label?: string        // Optional badge (e.g., count)
+  /** Shows a dot before the count; the text says what it means */
+  dot?: string
   icon: LucideIcon | React.ReactNode  // LucideIcon or custom React element
   iconColor?: string    // Optional color class for the icon
   /** Whether the icon responds to color (uses currentColor). Default true for Lucide icons. */
@@ -558,6 +560,7 @@ const SidebarButton = React.forwardRef<HTMLButtonElement, SidebarButtonProps & R
             {link.afterTitle}
           </span>
         )}
+        {link.dot && <span role="img" aria-label={link.dot} title={link.dot} className="size-1.5 shrink-0 rounded-full bg-accent-solid" />}
         {/* Count — quiet (12px tertiary, tabular); an empty row shows none rather than a column of 0s */}
         {link.label && link.label !== '0' && (
           <span className="shrink-0 text-label-sm text-tertiary tabular-nums">

@@ -246,7 +246,7 @@ export interface ElectronAPI {
   // Session management
   getSessions(): Promise<Session[]>
   getUnreadSummary(): Promise<UnreadSummary>
-  markAllSessionsRead(workspaceId: string): Promise<void>
+  markAllSessionsRead(workspaceId: string, which?: 'chats' | 'runs'): Promise<void>
   getSessionMessages(sessionId: string): Promise<Session | null>
   /** One session without its messages (servers before `sessions:getMetadata` reject it). */
   getSessionMetadata(sessionId: string): Promise<Session | null>
@@ -314,6 +314,8 @@ export interface ElectronAPI {
   exportRemoteSessionTransfer(sessionId: string): Promise<RemoteSessionTransferPayload>
   importRemoteSessionTransfer(targetWorkspaceId: string, payload: RemoteSessionTransferPayload): Promise<ImportRemoteSessionTransferResult>
 
+  /** Permission prompts of this workspace that wait for an answer, also those sent before we connected */
+  getPendingPermissions(): Promise<import('@craft-agent/shared/protocol').PermissionRequest[]>
   // Pending plan execution (for reload recovery)
   getPendingPlanExecution(sessionId: string): Promise<{ planPath: string; draftInputSnapshot?: string; awaitingCompaction: boolean; executionDispatched: boolean } | null>
   // Permission mode reconciliation
@@ -940,6 +942,8 @@ export type SessionFilter =
   | { kind: 'label'; labelId: string }
   | { kind: 'view'; viewId: string }
   | { kind: 'archived' }
+  /** Chats that automations started */
+  | { kind: 'automationRuns' }
 
 /**
  * Settings subpage options - re-exported from settings-registry (single source of truth)
@@ -1203,6 +1207,7 @@ export const parseNavigationStateKey = (key: string): NavigationState | null => 
     if (filterKey === 'allSessions') filter = { kind: 'allSessions' }
     else if (filterKey === 'flagged') filter = { kind: 'flagged' }
     else if (filterKey === 'archived') filter = { kind: 'archived' }
+    else if (filterKey === 'automationRuns') filter = { kind: 'automationRuns' }
     else if (filterKey.startsWith('state:')) {
       const stateId = filterKey.slice(6)
       if (!stateId) return null

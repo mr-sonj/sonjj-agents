@@ -167,6 +167,14 @@ which box are kept in the workspace's `note-tasks` folder.
 Main files: `sonjj/note-tasks/` in `packages/shared/src`, `packages/server-core/src` and
 `apps/electron/src/renderer`.
 
+## Runs of automations in a list of their own
+
+Each time an automation runs a prompt, it starts a chat. These chats are listed under Automations > Runs instead of between
+your own. One that needs you also shows in All Sessions: a failed one, or one that stopped for a sign-in, until you open it, and
+one that waits for a permission or a plan until you answer. Write in a run and it stays there as a chat of yours. Only runs that need you send a notification.
+
+Permission prompts that came while the app was closed are shown when you open it, in every chat.
+
 ## Gemini and Vertex AI tool schemas
 
 Session tools and proxied tools produce JSON schemas that Google's APIs accept: every schema has an

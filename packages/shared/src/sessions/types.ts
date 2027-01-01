@@ -12,6 +12,7 @@
 import type { PermissionMode } from '../agent/mode-manager.ts';
 import type { ThinkingLevel } from '../agent/thinking-levels.ts';
 import type { BoundPr, PrMonitorState } from '../protocol/pr-watch.ts';
+import type { AutomationOrigin } from '../sonjj/automation-runs/index.ts';
 import type { StoredAttachment, MessageRole, ToolStatus, AuthRequestType, AuthStatus, CredentialInputMode, StoredMessage, ContextUsageSnapshot } from '@craft-agent/core/types';
 
 /**
@@ -243,15 +244,7 @@ export interface SessionConfig {
   /** Whether the transferred-session summary has already been injected. */
   transferredSessionSummaryApplied?: boolean;
   /** Metadata for sessions created by automations */
-  triggeredBy?: {
-    automationName?: string;
-    /** Matcher id of the automation that created the session (loop guard: it never re-triggers itself). */
-    automationId?: string;
-    event?: string;
-    timestamp?: number;
-    /** 1 for a session an automation created from a user event; +1 per automation-created hop. */
-    depth?: number;
-  };
+  triggeredBy?: AutomationOrigin;
   /** Workspace-scoped project id this session belongs to (undefined = unbound). */
   projectId?: string;
   /** This child explicitly uses a different project (or no project) instead of following its parent. */
@@ -370,15 +363,7 @@ export interface SessionHeader {
   /** Whether the transferred-session summary has already been injected. */
   transferredSessionSummaryApplied?: boolean;
   /** Metadata for sessions created by automations */
-  triggeredBy?: {
-    automationName?: string;
-    /** Matcher id of the automation that created the session (loop guard: it never re-triggers itself). */
-    automationId?: string;
-    event?: string;
-    timestamp?: number;
-    /** 1 for a session an automation created from a user event; +1 per automation-created hop. */
-    depth?: number;
-  };
+  triggeredBy?: AutomationOrigin;
   /** Workspace-scoped project id this session belongs to (undefined = unbound). */
   projectId?: string;
   /** This child explicitly uses a different project (or no project) instead of following its parent. */

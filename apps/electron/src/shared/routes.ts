@@ -106,6 +106,10 @@ export const routes = {
     archived: (sessionId?: string) =>
       sessionId ? `archived/session/${sessionId}` as const : 'archived' as const,
 
+    /** Runs of automations (sessions navigator, automationRuns filter) */
+    runs: (sessionId?: string) =>
+      sessionId ? `runs/session/${sessionId}` as const : 'runs' as const,
+
     /** Todo state filter view (sessions navigator, state filter) */
     state: (stateId: string, sessionId?: string) =>
       sessionId

@@ -110,7 +110,7 @@ export function SessionItem({
     ? 'needs-you'
     : item.isProcessing
       ? 'working'
-      : item.lastMessageRole === 'error'
+      : item.lastMessageRole === 'error' || item.triggeredBy?.failed
         ? 'failed'
         : item.lastMessageRole === 'plan'
           ? 'plan'

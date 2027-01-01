@@ -75,6 +75,7 @@ import { ComposerModeChip } from './ComposerModeChip'
 import { ContextUsageChip } from './ContextUsageChip'
 import { FollowUpChips } from './FollowUpChips'
 import { FolderTagRow, folderName, useFolderSuggestions } from '@/sonjj/auto-folder'
+import { sendWithoutReplying } from '@/sonjj/automation-runs/reply'
 import { SendButton } from './SendButton'
 
 
@@ -633,7 +634,9 @@ export function FreeFormInput({
         onPermissionModeChange?.(planExecutionMode(previousPermissionMode))
       }
 
-      onSubmit(text, undefined)
+      // With words of the user's own it is a reply, not just a click
+      if (draftInput.trim()) onSubmit(text, undefined)
+      else sendWithoutReplying(() => onSubmit(text, undefined))
     }
 
     window.addEventListener('craft:approve-plan', handleApprovePlan as EventListener)
@@ -652,10 +655,11 @@ export function FreeFormInput({
       isBusy: () => processingRef.current,
       load: () => window.electronAPI.getPendingPlanExecution(sessionId),
       claim: () => window.electronAPI.sessionCommand(sessionId, { type: 'markPendingPlanExecutionDispatched' }),
-      submit: pending => onSubmit(buildPlanApprovalMessage({
-        planPath: pending.planPath,
-        draftInput: pending.draftInputSnapshot,
-      }), undefined),
+      submit: pending => {
+        const text = buildPlanApprovalMessage({ planPath: pending.planPath, draftInput: pending.draftInputSnapshot })
+        if (pending.draftInputSnapshot?.trim()) onSubmit(text, undefined)
+        else sendWithoutReplying(() => onSubmit(text, undefined))
+      },
       clear: () => window.electronAPI.sessionCommand(sessionId, { type: 'clearPendingPlanExecution' }),
     })
     const request = () => {
@@ -702,7 +706,7 @@ export function FreeFormInput({
           planPath: event.detail?.planPath ?? '',
           draftInputSnapshot,
         })
-        onSubmit('/compact', undefined)
+        sendWithoutReplying(() => onSubmit('/compact', undefined))
       } catch (error) {
         console.error('[FreeFormInput] Failed to start plan compaction:', error)
       } finally {

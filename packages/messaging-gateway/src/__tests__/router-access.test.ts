@@ -101,7 +101,7 @@ function makeHarness(args: {
     args.bindingConfig,
   )
   const pendingStore = new PendingSendersStore(pendingDir)
-  const sessionManager = { admitMessage: mock(async () => ({ messageId: 'msg-1', outcome: 'started' as const })) }
+  const sessionManager = { adoptRun() {}, admitMessage: mock(async () => ({ messageId: 'msg-1', outcome: 'started' as const })) }
   const commands = { handle: mock(async () => {}) }
   const router = new Router(
     sessionManager as unknown as Parameters<Router['route']>[0] extends PlatformAdapter

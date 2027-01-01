@@ -1,4 +1,5 @@
 import * as React from "react"
+import { sendAsReply, sendWithoutReplying } from '@/sonjj/automation-runs/reply'
 import { useTranslation } from "react-i18next"
 import { useEffect, useState, useMemo, useCallback } from "react"
 import { Bot, Info } from "lucide-react"
@@ -1130,7 +1131,10 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
 
     // Force stick-to-bottom when user sends a message
     isStickToBottomRef.current = true
-    onSendMessage(normalizedMessage, attachments, skillSlugs)
+    const send = () => onSendMessage(normalizedMessage, attachments, skillSlugs)
+    // Notes on the plan are the user's words, also when they go with a click on approve
+    if (followUpSection.length > 0) sendAsReply(send)
+    else send()
 
     // Persist sent marker on follow-up annotations so TurnCard can distinguish
     // sent vs pending follow-ups. If user edits a follow-up later, TurnCard
@@ -1538,7 +1542,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                               const errorIdx = msgs.findIndex(m => m.id === turn.message.id)
                               const lastUserMsg = msgs.slice(0, errorIdx).findLast(m => m.role === 'user')
                               if (lastUserMsg) {
-                                onSendMessage(lastUserMsg.content)
+                                sendWithoutReplying(() => onSendMessage(lastUserMsg.content))
                               }
                             } : undefined}
                           />

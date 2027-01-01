@@ -198,7 +198,7 @@ export interface SessionStatusChangedEvent {
 export interface SessionMetadataChangedEvent {
   type: 'session_metadata_changed'
   sessionId: string
-  changes: Partial<Pick<Session, 'taskNodeCount' | 'taskDraft' | 'taskSlug' | 'projectId'>> & { /** null: taken off its column */ kanbanColumn?: string | null }
+  changes: Partial<Pick<Session, 'taskNodeCount' | 'taskDraft' | 'taskSlug' | 'projectId' | 'triggeredBy'>> & { /** null: taken off its column */ kanbanColumn?: string | null }
 }
 
 /**

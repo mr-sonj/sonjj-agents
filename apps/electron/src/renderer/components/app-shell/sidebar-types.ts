@@ -63,6 +63,7 @@ export const parseSidebarModeKey = (key: string): SidebarMode | null => {
   if (key === 'sources') return { type: 'sources' }
   if (key === 'allSessions') return { type: 'sessions', filter: { kind: 'allSessions' } }
   if (key === 'flagged') return { type: 'sessions', filter: { kind: 'flagged' } }
+  if (key === 'automationRuns') return { type: 'sessions', filter: { kind: 'automationRuns' } }
   if (key.startsWith('state:')) {
     const stateId = key.slice(6)
     if (stateId) return { type: 'sessions', filter: { kind: 'state', stateId } }

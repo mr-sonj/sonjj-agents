@@ -185,12 +185,14 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
   // 1. If not processing → clear hasUnread immediately
   // 2. If processing → when it completes, main process will clear hasUnread
   // The main process handles all the logic; we just report viewing state.
+  // A run of an automation that fails in front of the user is reported again: they saw it.
+  const runFailed = !!session?.triggeredBy?.failed && !session.isProcessing
   React.useEffect(() => {
     if (session && isWindowFocused && isFocusedPanel !== false) {
       onSetActiveViewingSession(session.id)
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session?.id, isWindowFocused, isFocusedPanel, onSetActiveViewingSession])
+  }, [session?.id, isWindowFocused, isFocusedPanel, runFailed, onSetActiveViewingSession])
 
   // Get pending permission and credential for this session
   const pendingPermission = usePendingPermission(sessionId)

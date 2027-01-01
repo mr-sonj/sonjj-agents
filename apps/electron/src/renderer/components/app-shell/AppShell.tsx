@@ -96,7 +96,7 @@ import { DECISION_SETTINGS_CHANGED_EVENT, guardedModeAvailableAtom } from "@/ato
 import { DEFAULT_PERMISSION_MODES } from "@craft-agent/shared/agent/modes"
 import { RtkUpdatePrompt } from "@/components/RtkUpdateDialog"
 import { skillsAtom } from "@/atoms/skills"
-import { panelStackAtom, panelCountAtom, focusedPanelIdAtom, focusedSessionIdAtom, focusNextPanelAtom, focusPrevPanelAtom, parseSessionIdFromRoute } from "@/atoms/panel-stack"
+import { panelStackAtom, panelCountAtom, focusedPanelIdAtom, focusedSessionIdAtom, visibleSessionIdsAtom, focusNextPanelAtom, focusPrevPanelAtom, parseSessionIdFromRoute } from "@/atoms/panel-stack"
 import { type SessionStatusId, type SessionStatus, statusConfigsToSessionStatuses } from "@/config/session-status-config"
 import { useStatuses } from "@/hooks/useStatuses"
 import { useLabels } from "@/hooks/useLabels"
@@ -145,6 +145,8 @@ import { NewProjectDialog, newSessionParams, shownProject, watchSkills } from "@
 import { FilePane, FilesNavigator, FilesTabs, filesShownAtom } from "@/sonjj/files"
 import { useFilesRequested } from "@/sonjj/files"
 import { DeleteChatsDialog } from "@/sonjj/delete-chats"
+import { inAllSessions, markChatsReadAtom, runPlacesAtom, runsNavItem } from "@/sonjj/automation-runs"
+import { countsAsUnread } from "@craft-agent/shared/sonjj/automation-runs"
 import { TasksNavigator } from "@/sonjj/note-tasks"
 import { TeamHost } from "@/sonjj/team"
 import { chatOfProject, withNewChat, withoutFilters, withOnlyProject } from "@/sonjj/session-lists"
@@ -369,6 +371,7 @@ function AppShellContent({
       case 'allSessions': return 'allSessions'
       case 'flagged': return 'flagged'
       case 'archived': return 'archived'
+      case 'automationRuns': return 'automationRuns'
       case 'state': return `state:${sessionFilter.stateId}`
       case 'label': return `label:${sessionFilter.labelId}`
       case 'view': return `view:${sessionFilter.viewId}`
@@ -1153,7 +1156,7 @@ function AppShellContent({
   // Use session metadata from Jotai atom (lightweight, no messages)
   // This prevents closures from retaining full message arrays
   const sessionMetaMap = useAtomValue(sessionMetaMapAtom)
-  const setSessionMetaMap = useSetAtom(sessionMetaMapAtom)
+  const markChatsRead = useSetAtom(markChatsReadAtom)
 
   const hasPendingPrompt = React.useCallback((sessionId: string) => {
     return (pendingPermissions.get(sessionId)?.length ?? 0) > 0
@@ -1194,6 +1197,9 @@ function AppShellContent({
     return workspaceSessionMetas.filter(s => !s.isArchived)
   }, [workspaceSessionMetas])
 
+  const runPlaces = useAtomValue(runPlacesAtom)
+  const openSessionIds = useAtomValue(visibleSessionIdsAtom)
+
   const refreshWorkspaceUnreadMap = useCallback(async () => {
     try {
       const summary = await window.electronAPI.getUnreadSummary()
@@ -1217,9 +1223,9 @@ function AppShellContent({
   // Keep active workspace unread indicator in sync with live metadata updates
   useEffect(() => {
     if (!activeWorkspaceId) return
-    const activeHasUnread = activeSessionMetas.some((session) => !!session.hasUnread)
+    const activeHasUnread = activeSessionMetas.some((session) => countsAsUnread(session, runPlaces))
     setWorkspaceUnreadMap((prev) => ({ ...prev, [activeWorkspaceId]: activeHasUnread }))
-  }, [activeWorkspaceId, activeSessionMetas])
+  }, [activeWorkspaceId, activeSessionMetas, runPlaces])
 
   // Keep cross-workspace indicators in sync with global unread updates from main process
   useEffect(() => {
@@ -1309,6 +1315,10 @@ function AppShellContent({
   }, [automations])
 
   // Filter session metadata based on sidebar mode and chat filter
+  // All Sessions leaves out the runs that need nothing, but the list of a project has all its chats
+  const ofProject = useMemo(() => [...projectFilter.values()].includes('include'), [projectFilter])
+  const shownRuns = ofProject ? runPlaces.quiet : openSessionIds
+
   const filteredSessionMetas = useMemo(() => {
     // When in sources mode, return empty (no sessions to show)
     if (!sessionFilter) {
@@ -1320,7 +1330,10 @@ function AppShellContent({
     switch (sessionFilter.kind) {
       case 'allSessions':
         // "All Sessions" - shows active (non-archived) sessions
-        result = activeSessionMetas
+        result = activeSessionMetas.filter(s => inAllSessions(s, runPlaces, shownRuns))
+        break
+      case 'automationRuns':
+        result = activeSessionMetas.filter(s => runPlaces.runs.has(s.id))
         break
       case 'flagged':
         result = activeSessionMetas.filter(s => s.isFlagged)
@@ -1421,7 +1434,7 @@ function AppShellContent({
     }
 
     return result
-  }, [workspaceSessionMetas, activeSessionMetas, sessionFilter, listFilter, labelFilter, projectFilter, labelConfigs])
+  }, [workspaceSessionMetas, activeSessionMetas, sessionFilter, listFilter, labelFilter, projectFilter, labelConfigs, runPlaces, shownRuns])
 
   // Derive "pinned" (non-removable) filters from the current sessionFilter path.
   // These represent filters that are implicit in the current deeplink/route and
@@ -1610,6 +1623,20 @@ function AppShellContent({
   const handleSkillsClick = useCallback(() => {
     navigate(routes.view.skills())
   }, [])
+
+  const handleRunsClick = useCallback(() => {
+    showWholeList('automationRuns')
+    navigate(routes.view.runs())
+  }, [showWholeList])
+
+  /** "Mark all as read" on All Sessions (`chats`, all but the runs it leaves out) or on Runs. */
+  const markAllRead = useCallback((which: 'chats' | 'runs') => {
+    if (!activeWorkspaceId) return
+    const marked = activeSessionMetas.filter(s => s.hasUnread && (which === 'runs' ? runPlaces.runs.has(s.id) : !runPlaces.quiet.has(s.id)))
+    // Optimistic
+    markChatsRead(marked.map(s => s.id))
+    window.electronAPI.markAllSessionsRead(activeWorkspaceId, which)
+  }, [activeWorkspaceId, activeSessionMetas, runPlaces, markChatsRead])
 
   // Handlers for automations view
   const handleAutomationsClick = useCallback(() => {
@@ -2087,6 +2114,8 @@ function AppShellContent({
     switch (sessionFilter.kind) {
       case 'flagged':
         return t("sidebar.flagged")
+      case 'automationRuns':
+        return t("sidebar.runs")
       case 'state': {
         const state = filterStatuses.find(s => s.id === sessionFilter.stateId)
         return state ? t(`status.${state.id}`, state.label) : t("sidebar.allSessions")
@@ -2196,7 +2225,7 @@ function AppShellContent({
     {
       id: "nav:allSessions",
       title: t("sidebar.allSessions"),
-      label: String(workspaceSessionMetas.length),
+      label: String(workspaceSessionMetas.filter(s => !runPlaces.quiet.has(s.id)).length),
       icon: Inbox,
       variant: sessionFilter?.kind === 'allSessions' && !listedProject ? "default" : "ghost",
       onClick: handleAllSessionsClick,
@@ -2206,20 +2235,7 @@ function AppShellContent({
       contextMenu: {
         type: 'allSessions',
         onConfigureStatuses: openConfigureStatuses,
-        onMarkAllRead: () => {
-          if (!activeWorkspaceId) return
-          // Optimistic: clear hasUnread on all workspace session metas
-          setSessionMetaMap(prev => {
-            const next = new Map(prev)
-            for (const [id, meta] of next) {
-              if (meta.workspaceId === activeWorkspaceId && meta.hasUnread) {
-                next.set(id, { ...meta, hasUnread: false })
-              }
-            }
-            return next
-          })
-          window.electronAPI.markAllSessionsRead(activeWorkspaceId)
-        },
+        onMarkAllRead: () => markAllRead('chats'),
       },
       // Enable flat DnD reorder for status items
       sortable: {
@@ -2418,6 +2434,14 @@ function AppShellContent({
         onAddAutomation: openAddAutomation,
       },
       items: [
+        runsNavItem({
+          t,
+          chats: activeSessionMetas,
+          places: runPlaces,
+          active: sessionFilter?.kind === 'automationRuns',
+          onOpen: handleRunsClick,
+          onMarkAllRead: () => markAllRead('runs'),
+        }),
         {
           id: "nav:automations:scheduled",
           title: t("sidebar.scheduled"),
@@ -2772,6 +2796,7 @@ function AppShellContent({
                   focusedSessionId={panelCount === 0 ? null : panelCount > 1 ? focusedSessionId : undefined}
                   onNavigateToSession={panelCount > 1 ? navigateToSessionInPanel : undefined}
                   hasPendingPrompt={hasPendingPrompt}
+                  shownRuns={shownRuns}
                   activeChatMatchInfo={chatMatchInfo}
                 />
               </>
