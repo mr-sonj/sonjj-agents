@@ -114,6 +114,9 @@ are the server's.
 - **Links**: `[[` suggests files and `[[note#` their headings. Each note lists the notes that link to it. Renaming or
   moving a file or folder offers to update the links to it, and names the notes it could not change. That update cannot
   be undone with ⌘Z.
+- **Lists of notes**: type `<!-- file-list: docs -->` in a note, and the app keeps a list of the Markdown files in that folder below
+  it, each with the `description` from its properties. In an `AGENTS.md` it tells an agent what there is to read and when, without opening every
+  file. `docs/**` takes the folders below too, and `docs | status, owner` shows more properties.
 - **Graph view**, with the settings of Obsidian's: filters, color groups, display and forces, tags, attachments and notes
   that do not exist yet, and a timelapse. It shows every folder, or the one you right-click with those below it. The local graph
   follows the open note, up to five links away. Searches know `path:`, `file:`, `tag:`, `-`, `OR` and quotes; other words are
@@ -131,7 +134,7 @@ secrets, such as `.env`, are not opened. Text files up to 2 MB can be edited, an
 Searches look in the first 5000 folders. When the working directory is the home folder, there is no search in notes, no
 list of linking notes, no graph and no updating of links.
 
-Main files: `packages/server-core/src/sonjj/files/`, `packages/server-core/src/sonjj/git/`,
+Main files: `packages/server-core/src/sonjj/files/`, `packages/server-core/src/sonjj/file-lists/`, `packages/server-core/src/sonjj/git/`,
 `apps/electron/src/renderer/sonjj/files/`, `apps/electron/src/renderer/sonjj/git/`, `packages/shared/src/sonjj/files/`.
 
 ## Checklist from notes

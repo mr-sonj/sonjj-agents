@@ -14,6 +14,9 @@ export function setWriteGuard(next: Guard | null): void {
   guard = next
 }
 
+/** For what the app itself writes. Null when nobody else is in the file. */
+export const whyLeaveAlone = async (path: string): Promise<string | null> => guard ? guard(path).catch(() => null) : null
+
 /** Turns an allowed write into a refused one while someone else is changing that file */
 export async function checkSharedFile<Result extends { type: string }>(result: Result, call: Call): Promise<Result | { type: 'block'; reason: string }> {
   if (!guard || !WRITES.has(call.toolName) || !['allow', 'modify', 'prompt'].includes(result.type)) return result

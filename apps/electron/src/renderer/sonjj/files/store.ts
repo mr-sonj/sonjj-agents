@@ -34,6 +34,9 @@ export interface GraphScope { folder: string | null; around: boolean }
 /** Another name, and another folder if one is given */
 export interface Destination { name: string; folder?: string }
 
+/** When to look for a list the server is to fill in */
+const LIST_MS = [4000, 7000, 12_000]
+
 export class FilesStore {
   private listeners = new Set<() => void>()
   private wantsFocus = false
@@ -57,6 +60,8 @@ export class FilesStore {
     this.listeners.add(listener)
     return () => { this.listeners.delete(listener) }
   }
+
+  private listTimers: Array<ReturnType<typeof setTimeout>> = []
 
   getState = () => this.state
 
@@ -128,10 +133,19 @@ export class FilesStore {
     let wasDirty = false
     tab.subscribe(() => {
       const { dirty } = tab.state
-      if (wasDirty && !dirty) this.update({ saves: this.state.saves + 1 })
+      if (wasDirty && !dirty) {
+        this.update({ saves: this.state.saves + 1 })
+        if (tab.state.text.includes('file-list:')) this.awaitList()
+      }
       wasDirty = dirty
     })
     return tab
+  }
+
+  /** The server fills in a list of notes some seconds after the note is saved. */
+  private awaitList() {
+    this.listTimers.forEach(clearTimeout)
+    this.listTimers = LIST_MS.map(wait => setTimeout(() => void this.lookAtTabs(), wait))
   }
 
   /** The user asks for this file: it gets the keyboard too. */

@@ -7,6 +7,10 @@ differently. Each feature is described in [FEATURES.md](FEATURES.md).
 
 ## 1.8.2
 
+- **One file that tells what there is to read.** Type `<!-- file-list: docs -->` in a note such as `AGENTS.md`, or pick the folder and what to show with the
+  insert button, and the app lists the notes of that folder below it, each with its `description`. The list follows the files, also when an
+  agent adds or changes them. `docs/**` takes the folders below too, and `docs | status, owner` shows more properties. For a workspace on a
+  server, update the server too.
 - **The graph has one filter, as in Obsidian**: the search field in its settings, with `path:`, `file:` and `tag:`. The list of folders
   at the top left is gone. A right-click on a folder still shows the graph of just its notes, now also when a search was left in
   the settings, which could hide all of them.

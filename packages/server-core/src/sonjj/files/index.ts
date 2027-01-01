@@ -6,6 +6,7 @@ import { RPC_CHANNELS } from '@craft-agent/shared/protocol'
 import type { FilesRequest, FilesResult, WriteResult } from '@craft-agent/shared/sonjj/files/types'
 import type { TeamRequest } from '@craft-agent/shared/sonjj/team/types'
 import type { HandlerDeps } from '../../handlers/handler-deps'
+import { listSaved, openFileLists } from '../file-lists'
 import { isGitRequest, runGit } from '../git'
 import { inTime, wait } from '../git/jobs'
 import { isNoteTasksRequest, runNoteTasks, statusSetter } from '../note-tasks'
@@ -16,6 +17,7 @@ import { Explorer, workspaceFolder } from './operations'
 
 export function registerFileExplorerHandlers(server: RpcServer, deps: HandlerDeps): void {
   openTeam(deps.platform)
+  openFileLists(deps.platform)
   server.handle(RPC_CHANNELS.sonjj.TEAM_HERE, async (_ctx, request: TeamRequest | { op: 'gitWait'; id: string }) =>
     request.op === 'gitWait' ? wait(request.id) : inTime(runTeam(request)))
   server.handle(RPC_CHANNELS.sonjj.FILES, async (_ctx, workspaceId: string, request: FilesRequest): Promise<FilesResult> => {
@@ -34,7 +36,7 @@ export function registerFileExplorerHandlers(server: RpcServer, deps: HandlerDep
     if (!isGitRequest(request)) {
       const work = explorer.run(request)
       // Only what was written: a refused text is not this computer's
-      if (request.op === 'write') work.then(result => { if ('version' in (result as WriteResult)) savedFile(request.path, request.text) }, () => {})
+      if (request.op === 'write') work.then(result => { if ('version' in (result as WriteResult)) { savedFile(request.path, request.text); listSaved(request.path, request.text) } }, () => {})
       return inTime(work)
     }
     if (request.op === 'gitWait') return wait(request.id)

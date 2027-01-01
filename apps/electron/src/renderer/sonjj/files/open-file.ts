@@ -1,6 +1,7 @@
 /** One open file: its text, and saving it without losing what someone else wrote to it meanwhile. */
 
 import type { FileVersion } from '@craft-agent/shared/sonjj/files/types'
+import { withListsOf } from '@craft-agent/shared/sonjj/file-lists/regions'
 import { merge3, type Earlier } from '@craft-agent/shared/sonjj/team/merge'
 import type { FilesApi } from './api'
 
@@ -177,9 +178,10 @@ export class OpenFile {
    */
   private together(disk: string): string | null {
     const { text } = this.state
-    if (!this.isShared()) return merge3(this.saved, text, disk)
-    const isRecent = Date.now() - this.movedAt <= RECENT_MS
-    return isRecent ? merge3(this.start, text, disk, this.earlier) : merge3(this.saved, text, disk)
+    const isRecent = this.isShared() && Date.now() - this.movedAt <= RECENT_MS
+    const merged = isRecent ? merge3(this.start, text, disk, this.earlier) : merge3(this.saved, text, disk)
+    // The app itself wrote a list of notes, right where one is typing
+    return merged ?? withListsOf(this.saved, text, disk)
   }
 
   private take({ text, version }: { text: string; version: FileVersion }, ours: string) {

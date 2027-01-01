@@ -94,6 +94,7 @@ preview.
   Tables, `==highlights==`, `$formulas$` and Mermaid blocks are drawn while typing. ⌘B, ⌘I and ⌘K make bold, italic and a link.
 - **Templates**: a button in a note inserts one. The folder and formats in `.obsidian` are used, else a folder `templates`. The app has no
   daily notes of its own: make them the way the user's folder does, by its `AGENTS.md`, skills or templates.
+- **Lists of notes** keep one file, such as `AGENTS.md`, telling what else there is to read: see [below](#lists-of-notes).
 - **Pictures** pasted or dropped into a note (up to 10 MB) are saved in the folder set in `.obsidian`, else in the nearest `assets`.
 - **Graph view** of the notes and their links: a button over the tree for all, a right-click on a folder for that folder, a button in the
   tab bar for the open note. It has filters, color groups, forces and a timelapse.
@@ -103,6 +104,33 @@ preview.
   `.env`, are not opened.
 - **Limits**: only the first 5000 folders are looked in. When the working directory is the home folder, there is no search in the text of
   notes, no backlinks, no graph and no updating of links: suggest a folder of notes as the working directory.
+
+### Lists of Notes
+
+The insert button at the bottom of an open note makes one: the user picks a folder, whether to take the folders in it, and which properties to show.
+Type one line in any note, on a line of its own. Within a minute, or some seconds when it is typed in the app, the app writes the list below it, and keeps it as the files are,
+whoever adds, renames, removes or edits them:
+
+```markdown
+<!-- file-list: docs -->
+- [setup](docs/setup.md): How to install and run it
+- [release](docs/release.md): Read before publishing a version
+<!-- /file-list -->
+```
+
+| Line | Lists |
+|---|---|
+| `<!-- file-list: docs -->` | the Markdown files in `docs`, a path from the folder of the note; `.` is that folder itself |
+| `<!-- file-list: docs/** -->` | those in the folders below it too |
+| `<!-- file-list: docs \| status, owner -->` | the same, with these properties of each file after its name |
+
+- The text after a name is the `description` in the properties (YAML) of that file. Write it so that an agent knows **when** to open the
+  file. Without one there is only the name: when the user wants a useful list, offer to add the missing descriptions.
+- Never edit between the two comments: it is replaced. Change the files, or the first line. To stop a list, remove both comments.
+- When you make a file in a listed folder, give it a `description`; do not add it to the list yourself.
+- At most 200 files are shown. Folders outside the working directory are not listed, and lists in hidden folders are only kept in `.agents`.
+  Nothing is updated while the app or server is not running, or when the working directory is the home folder.
+- It does not run Dataview queries, and leaves lists made by plugins of Obsidian alone.
 
 ### Links to Files in the Chat
 

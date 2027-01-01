@@ -13,6 +13,7 @@ import type { OpenInBrowserRequest } from '@craft-agent/shared/sonjj/open-in-bro
 import { realPath } from '@craft-agent/shared/sonjj/project-folders'
 import { loadWorkspaceConfig } from '@craft-agent/shared/workspaces'
 import { foldersInUse } from '../project-folders'
+import { noteProperties } from '../file-lists/note-properties'
 import { sharedFolders } from '../team'
 import { isWithin, type MoveToTrash } from '../shared/trash'
 import { MAX_PICTURE_BYTES, pictureFolder, savePicture } from './attach'
@@ -97,6 +98,7 @@ export class Explorer {
       case 'attach': return this.attach(request.note, request.name, request.data, request.shown)
       case 'templates': return listTemplates(this.root, request.shown)
       case 'template': return this.template(request.path, request.title, request.now)
+      case 'noteProperties': return this.holdsHome ? [] : noteProperties(await this.allowed(request.path), request.deep, MAX_BYTES, this.mayRead)
       case 'backlinks': return this.backlinks(request.path, request.shown)
       case 'graph': return this.holdsHome ? null : noteGraph(this.root, MAX_BYTES, this.mayRead, request.shown)
       default: throw new Error(`Unknown file operation: ${(request as { op: string }).op}`)

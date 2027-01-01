@@ -104,6 +104,8 @@ export interface FileOperations extends GitOperations, NoteTasksOperations, Open
   templates: { request: Shown; result: FileEntry[] }
   /** The text of a template, for a note with this title. `now`: the user's own time, as `2026-12-27T09:05:00+07:00` */
   template: { request: { path: string; title: string; now: string }; result: { text: string } }
+  /** The properties the notes in a folder have, for a list of them; `deep` with the folders in it */
+  noteProperties: { request: { path: string; deep: boolean }; result: string[] }
   /** The notes with a link to this file */
   backlinks: { request: { path: string } & Shown; result: string[] }
   /** Null when the root is the home folder, whose notes are not read */
