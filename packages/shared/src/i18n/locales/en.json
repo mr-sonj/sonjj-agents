@@ -2196,7 +2196,7 @@
   "sonjjNoteTasks.project": "Project",
   "sonjjNoteTasks.rebuild": "Write it from the choices again",
   "sonjjNoteTasks.settings": "Checklist from Notes",
-  "sonjjNoteTasks.settingsDesc": "The Checklist tab lists the open check boxes (- [ ]) in the notes of the working directory, to start sessions from. When its box is ticked the session is done, and the other way round.",
+  "sonjjNoteTasks.settingsDesc": "Checklist, in the sidebar, lists the open check boxes (- [ ]) in the notes of the working directory, to start sessions from. When its box is ticked the session is done, and the other way round.",
   "sonjjNoteTasks.skip": "Skipped Notes",
   "sonjjNoteTasks.skipDesc": "Files and folders in there without check boxes of yours, such as templates.",
   "sonjjNoteTasks.skipNote": "Skip this note",

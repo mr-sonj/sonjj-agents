@@ -2196,7 +2196,7 @@
   "sonjjNoteTasks.project": "Projekt",
   "sonjjNoteTasks.rebuild": "Újraírás a kijelöltekből",
   "sonjjNoteTasks.settings": "Csekklista a jegyzetekből",
-  "sonjjNoteTasks.settingsDesc": "A Csekklista lap a munkakönyvtár jegyzeteinek nyitott jelölőnégyzeteit (- [ ]) mutatja, ahonnan munkamenet indítható. Ha a jelölőnégyzet ki van pipálva, a munkamenet kész, és fordítva.",
+  "sonjjNoteTasks.settingsDesc": "Az oldalsáv Csekklista sora a munkakönyvtár jegyzeteinek nyitott jelölőnégyzeteit (- [ ]) mutatja, ahonnan munkamenet indítható. Ha a jelölőnégyzet ki van pipálva, a munkamenet kész, és fordítva.",
   "sonjjNoteTasks.skip": "Kihagyott jegyzetek",
   "sonjjNoteTasks.skipDesc": "Az ott lévő fájlok és mappák, amelyekben nincs saját jelölőnégyzet, például sablonok.",
   "sonjjNoteTasks.skipNote": "Jegyzet kihagyása",

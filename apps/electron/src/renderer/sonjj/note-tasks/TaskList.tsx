@@ -31,7 +31,7 @@ export interface Actions {
 /** What the user has folded or unfolded, for as long as the app is open */
 const toggledAtom = atom<ReadonlySet<string>>(new Set<string>())
 
-function useFold(place: string, isOpenAtFirst: boolean) {
+export function useFold(place: string, isOpenAtFirst: boolean) {
   const [toggled, setToggled] = useAtom(toggledAtom)
   const toggle = () => setToggled(known => {
     const next = new Set(known)
@@ -145,6 +145,31 @@ function StartButton({ note, group, actions }: { note: TaskNote; group: TaskGrou
   )
 }
 
+/** Of a right-click. `isTop`: it is not a step of another */
+export function TaskMenu({ task, isTop, note, actions }: { task: NoteTask; isTop: boolean; note: TaskNote; actions: Actions }) {
+  const { t } = useTranslation()
+  const { sessionId } = task
+  return (
+    <StyledContextMenuContent>
+      {canChoose(task) && (
+        <StyledContextMenuItem onSelect={() => actions.start(note, task)}><MessageSquarePlus className="h-3.5 w-3.5" />{t('sonjjNoteTasks.start')}</StyledContextMenuItem>
+      )}
+      {sessionId && (
+        <StyledContextMenuItem onSelect={() => actions.openSession(sessionId)}><MessageSquare className="h-3.5 w-3.5" />{t('sonjjNoteTasks.openSession')}</StyledContextMenuItem>
+      )}
+      {sessionId && (
+        <StyledContextMenuItem onSelect={() => actions.unlink(sessionId, task)}><Unlink className="h-3.5 w-3.5" />{t('sonjjNoteTasks.unlink')}</StyledContextMenuItem>
+      )}
+      <StyledContextMenuItem onSelect={() => actions.openNote(note, task)}><FileText className="h-3.5 w-3.5" />{t('sonjjNoteTasks.openNote')}</StyledContextMenuItem>
+      {isTop && (
+        <StyledContextMenuItem onSelect={() => actions.hide([task], !task.hidden)}>
+          {task.hidden ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}{t(task.hidden ? 'sonjjNoteTasks.unhide' : 'sonjjNoteTasks.hide')}
+        </StyledContextMenuItem>
+      )}
+    </StyledContextMenuContent>
+  )
+}
+
 /** `top`: the task that this is a step of, or itself */
 function Task({ task, top, note, place, parentSession, actions }: { task: NoteTask; top: NoteTask; note: TaskNote; place: string; parentSession?: string; actions: Actions }) {
   const { t } = useTranslation()
@@ -185,23 +210,7 @@ function Task({ task, top, note, place, parentSession, actions }: { task: NoteTa
             )}
           </div>
         </ContextMenuTrigger>
-        <StyledContextMenuContent>
-          {canChoose(task) && (
-            <StyledContextMenuItem onSelect={() => actions.start(note, task)}><MessageSquarePlus className="h-3.5 w-3.5" />{t('sonjjNoteTasks.start')}</StyledContextMenuItem>
-          )}
-          {sessionId && (
-            <StyledContextMenuItem onSelect={() => actions.openSession(sessionId)}><MessageSquare className="h-3.5 w-3.5" />{t('sonjjNoteTasks.openSession')}</StyledContextMenuItem>
-          )}
-          {sessionId && (
-            <StyledContextMenuItem onSelect={() => actions.unlink(sessionId, task)}><Unlink className="h-3.5 w-3.5" />{t('sonjjNoteTasks.unlink')}</StyledContextMenuItem>
-          )}
-          <StyledContextMenuItem onSelect={() => actions.openNote(note, task)}><FileText className="h-3.5 w-3.5" />{t('sonjjNoteTasks.openNote')}</StyledContextMenuItem>
-          {task === top && (
-            <StyledContextMenuItem onSelect={() => actions.hide([task], !task.hidden)}>
-              {task.hidden ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}{t(task.hidden ? 'sonjjNoteTasks.unhide' : 'sonjjNoteTasks.hide')}
-            </StyledContextMenuItem>
-          )}
-        </StyledContextMenuContent>
+        <TaskMenu task={task} isTop={task === top} note={note} actions={actions} />
       </ContextMenu>
       {isOpen && task.children.length > 0 && (
         <div className="ml-[14px] border-l border-subtle pl-1">
@@ -235,7 +244,7 @@ export function Ticked({ task, today, folder, actions }: { task: TickedTask; tod
 }
 
 /** How far the chat of a task is. The box itself only says whether the task is done. */
-function ChatOf({ sessionId, lastChat, onOpen }: { sessionId?: string; lastChat?: LastChat; onOpen: (sessionId: string) => void }) {
+export function ChatOf({ sessionId, lastChat, onOpen }: { sessionId?: string; lastChat?: LastChat; onOpen: (sessionId: string) => void }) {
   const { t } = useTranslation()
   const { sessionStatuses = [] } = useAppShellContext()
   const id = sessionId ?? lastChat?.sessionId ?? ''

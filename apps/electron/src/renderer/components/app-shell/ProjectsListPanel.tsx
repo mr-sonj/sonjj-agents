@@ -21,6 +21,7 @@ import {
   StyledContextMenuContent,
 } from '@/components/ui/styled-context-menu'
 import { RemoveProjectDialog } from '@/sonjj/project-folders'
+import { ProjectTile } from '@/sonjj/project-tiles'
 import type { LoadedProject } from '@craft-agent/shared/projects/types'
 
 export interface ProjectsListPanelProps {
@@ -138,7 +139,7 @@ function ProjectRow({ project, isSelected, isFirst, onClick, onDelete, onJumpToS
             onMouseDown={(e: React.MouseEvent) => {
               if (e.button === 0) onClick()
             }}
-            icon={<FolderKanban className="h-3.5 w-3.5 text-foreground/60" />}
+            icon={<ProjectTile project={config} />}
             title={config.name}
             subtitle={subtitle}
           />

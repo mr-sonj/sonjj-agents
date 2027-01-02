@@ -8,6 +8,7 @@ import { useAppShellContext } from '@/context/AppShellContext'
 import { navigate, routes } from '@/lib/navigate'
 import { cn } from '@/lib/utils'
 import { hasMessagesMeta } from '@/utils/session'
+import { ProjectTile } from '../project-tiles'
 
 /** The chat's project next to its title, to see, change or open. A chat without one says so only while it is new. */
 export function ProjectChip({ item }: { item: SessionMeta }) {
@@ -29,7 +30,7 @@ export function ProjectChip({ item }: { item: SessionMeta }) {
             project ? 'text-secondary' : 'text-tertiary',
           )}
         >
-          <FolderKanban aria-hidden className="size-3.5 shrink-0" />
+          {project ? <ProjectTile project={project} className="size-3.5 text-[9px]" /> : <FolderKanban aria-hidden className="size-3.5 shrink-0" />}
           <span className="truncate">{name}</span>
           <ChevronDown aria-hidden className="size-3 shrink-0" />
         </button>

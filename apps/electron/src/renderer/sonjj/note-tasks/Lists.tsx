@@ -20,7 +20,7 @@ export function useFolder(workspaceId: string, folders: FolderTasks[]) {
 }
 
 /** No folder is called this: they have no `/` in front */
-const ALL = '/'
+export const ALL = '/'
 const tab = 'max-w-full gap-1 px-2 data-[state=active]:bg-fill-hover data-[state=active]:shadow-none'
 
 /** In more than one line when there are many: none is out of sight. */

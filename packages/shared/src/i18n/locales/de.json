@@ -2196,7 +2196,7 @@
   "sonjjNoteTasks.project": "Projekt",
   "sonjjNoteTasks.rebuild": "Wieder aus der Auswahl erstellen",
   "sonjjNoteTasks.settings": "Checkliste aus Notizen",
-  "sonjjNoteTasks.settingsDesc": "Der Tab „Checkliste“ zeigt die offenen Kontrollkästchen (- [ ]) in den Notizen des Arbeitsverzeichnisses, um daraus Sitzungen zu starten. Ist das Kästchen abgehakt, ist die Sitzung erledigt, und umgekehrt.",
+  "sonjjNoteTasks.settingsDesc": "„Checkliste“ in der Seitenleiste zeigt die offenen Kontrollkästchen (- [ ]) in den Notizen des Arbeitsverzeichnisses, um daraus Sitzungen zu starten. Ist das Kästchen abgehakt, ist die Sitzung erledigt, und umgekehrt.",
   "sonjjNoteTasks.skip": "Übersprungene Notizen",
   "sonjjNoteTasks.skipDesc": "Dateien und Ordner darin ohne eigene Kontrollkästchen, zum Beispiel Vorlagen.",
   "sonjjNoteTasks.skipNote": "Diese Notiz überspringen",

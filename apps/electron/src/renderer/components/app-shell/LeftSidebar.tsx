@@ -72,6 +72,8 @@ export interface LinkItem {
   label?: string        // Optional badge (e.g., count)
   /** Shows a dot before the count; the text says what it means */
   dot?: string
+  /** Shown before the dot */
+  mark?: React.ReactNode
   icon: LucideIcon | React.ReactNode  // LucideIcon or custom React element
   iconColor?: string    // Optional color class for the icon
   /** Whether the icon responds to color (uses currentColor). Default true for Lucide icons. */
@@ -83,6 +85,8 @@ export interface LinkItem {
   expanded?: boolean
   onToggle?: () => void
   items?: SidebarItem[]    // Subitems as data (rendered as nested LeftSidebar) - supports separators
+  /** Shown below the row in place of `items` */
+  content?: React.ReactNode
   // Compact mode: reduced vertical padding (4px less total height)
   compact?: boolean
   // Tutorial system
@@ -244,7 +248,7 @@ export function LeftSidebar({ links, isCollapsed: _isCollapsed, getItemProps, fo
 
           const expandedContent = link.expandable && link.items && link.expanded
             ? renderExpandedContent(link, getItemProps, focusedItemId, depth + 1)
-            : null
+            : link.expanded && link.content
 
           // Wrap with context menu if configured, scoped to button only.
           // ContextMenuTrigger with asChild sets data-state="open" on the button
@@ -566,6 +570,7 @@ const SidebarButton = React.forwardRef<HTMLButtonElement, SidebarButtonProps & R
             {link.afterTitle}
           </span>
         )}
+        {link.mark}
         {link.dot && <span role="img" aria-label={link.dot} title={link.dot} className="size-1.5 shrink-0 rounded-full bg-accent-solid" />}
         {/* Count — quiet (12px tertiary, tabular); an empty row shows none rather than a column of 0s */}
         {link.label && link.label !== '0' && (

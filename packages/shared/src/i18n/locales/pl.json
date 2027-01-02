@@ -2224,7 +2224,7 @@
   "sonjjNoteTasks.project": "Projekt",
   "sonjjNoteTasks.rebuild": "Utwórz ponownie z wybranych",
   "sonjjNoteTasks.settings": "Checklista z notatek",
-  "sonjjNoteTasks.settingsDesc": "Karta Checklista pokazuje otwarte pola wyboru (- [ ]) z notatek w katalogu roboczym, skąd można rozpocząć sesję. Zaznaczenie pola kończy sesję, a zakończenie sesji zaznacza pole.",
+  "sonjjNoteTasks.settingsDesc": "Checklista na pasku bocznym pokazuje otwarte pola wyboru (- [ ]) z notatek w katalogu roboczym, skąd można rozpocząć sesję. Zaznaczenie pola kończy sesję, a zakończenie sesji zaznacza pole.",
   "sonjjNoteTasks.skip": "Pomijane notatki",
   "sonjjNoteTasks.skipDesc": "Pliki i foldery bez Twoich pól wyboru, na przykład szablony.",
   "sonjjNoteTasks.skipNote": "Pomiń tę notatkę",

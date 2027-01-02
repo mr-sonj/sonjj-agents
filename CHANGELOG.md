@@ -5,6 +5,15 @@ the app shows these sections in What's New. Patch versions hold fixes and smalle
 large new feature, major versions a change you have to act on. Versions up to 0.16.5-mod.3 were numbered
 differently. Each feature is described in [FEATURES.md](FEATURES.md).
 
+## 1.8.4
+
+- **The checklist from your notes is in the sidebar, below Projects**, so what there is to do stays in sight: the first items with their check
+  boxes, a tab for each folder you chose, and what is done. Tick a box there, click its text to start a session from it, or click Checklist for the whole list. It is no longer a tab next to Files, except while the sidebar is
+  hidden. Still off until you turn on *Workspace Settings → Checklist from Notes*.
+- **Each project has a tile with its initial on a color of its own**, in the sidebar, in Projects and next to the title of a chat: the color from its
+  settings, or one the app gives it. In the sidebar a project also shows how many chats are open, a dot when something there is unread or
+  waits for you, and a spinner while an agent works there.
+
 ## 1.8.3
 
 - **Chats that automations start have a tab of their own in the sidebar: Automation, next to Home.** It lists your automations, each with

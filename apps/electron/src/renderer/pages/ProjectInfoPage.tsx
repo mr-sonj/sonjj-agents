@@ -9,7 +9,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useEffect, useState, useCallback, useMemo } from 'react'
 import { useAtomValue } from 'jotai'
-import { FolderKanban, FolderOpen, Plus, Trash2, Upload } from 'lucide-react'
+import { FolderOpen, Plus, Trash2, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { useActiveWorkspace, useAppShellContext } from '@/context/AppShellContext'
 import { navigate, routes } from '@/lib/navigate'
@@ -26,6 +26,7 @@ import { Button, IconButton, buttonVariants } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
+import { ProjectTile } from '@/sonjj/project-tiles'
 import { PROJECT_COLOR_PALETTE } from '@/utils/project-colors'
 import { InlineColorPickerRow } from '@/components/ui/inline-color-picker-row'
 import { AssetFolders, FolderPicker, MissingFolderNote, ProjectGuideField, ProjectSkillsSection, RemoveProjectDialog, useProjectFolderInfo } from '@/sonjj/project-folders'
@@ -224,9 +225,7 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
         <Info_Page.Content>
           <Info_Page.Hero
             avatar={
-              <div className="grid size-full place-items-center bg-fill-hover">
-                <FolderKanban className="size-5 text-secondary" aria-hidden />
-              </div>
+              <ProjectTile project={project.config} className="size-full rounded-none text-base" />
             }
             title={project.config.name}
             tagline={project.config.description ?? t('projectInfo.taglineFallback')}

@@ -1,6 +1,6 @@
 # What This App Has Beyond Sources and Skills
 
-Read this when the user asks what the app can do, or about projects, the Files tab, Git, the Checklist tab, finding or deleting chats, a
+Read this when the user asks what the app can do, or about projects, the Files tab, Git, the Checklist, finding or deleting chats, a
 workspace on a server and its connection, where data is kept, sharing or updates. Things with a guide of their own are only linked.
 
 | Topic | Guide |
@@ -65,6 +65,8 @@ of these types. **Pages** is a tab at the top of the sidebar, next to **Automati
   before are cleared. A click on a project shows all of that project's chats.
 - When a chat seems to be missing, have the user click **All Sessions**; archived chats are under **Archived**.
   Chats that an automation started are in the **Automation** tab at the top of the sidebar, under the name of the automation.
+- In the sidebar a project shows its initial on its color (`color` in its settings, else one the app picks), the number of chats that are not
+  finished, a dot when one is unread or waits for the user, and a spinner while an agent works there.
 - The project of a chat is shown next to its title: a click changes or opens it. A new chat without one says *No project*. It is
   not there on a narrow, phone-like window.
 
@@ -193,7 +195,8 @@ panel when Git is not installed there, or when the working directory is the home
 
 ## Checklist From Notes
 
-Off until the user turns on **Settings > Workspace > Checklist from Notes**. The **Checklist** tab then lists the open
+Off until the user turns on **Settings > Workspace > Checklist from Notes**. **Checklist** in the sidebar,
+below Projects, then shows how many items are open, the first seven with their check boxes, a tab for each chosen folder, and *Done*; a click on it lists everything. With the sidebar hidden it is a tab next to Files. It has the open
 check boxes (`- [ ]`, `- [/]` in progress) in the Markdown notes of the working directory.
 
 - Notes with a day (`2026-12-28`) or week (`2026-W52`) in their name come first. In folders the user chose, every note with an open box

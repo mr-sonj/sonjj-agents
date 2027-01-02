@@ -146,10 +146,11 @@ import { useFilesRequested } from "@/sonjj/files"
 import { DeleteChatsDialog } from "@/sonjj/delete-chats"
 import { inAllSessions, inStatusList, isRunOf, listAutomationRuns, listedAutomation, markChatsReadAtom, runGroupingAtom, runPlacesAtom, runsNavItems, SIDEBAR_TABS_ID, SidebarTabs, type SidebarTab } from "@/sonjj/automation-runs"
 import { countsAsUnread } from "@craft-agent/shared/sonjj/automation-runs"
-import { TasksNavigator } from "@/sonjj/note-tasks"
+import { ChecklistDialog, TasksNavigator, useChecklistRow, withChecklist } from "@/sonjj/note-tasks"
 import { PageRowDialogs, PagesTabNote, pageKindIcon, useLastPage, usePagesTabActions, useSidebarTab } from "@/sonjj/pages-tab"
 import { SidebarIcons, SourceTypeTabs } from "@/sonjj/sidebar-icons"
 import { Plug, Sparkles } from "lucide-react"
+import { useProjectLook } from "@/sonjj/project-tiles"
 import { TeamHost } from "@/sonjj/team"
 import { chatOfProject, withNewChat, withoutFilters, withOnlyProject } from "@/sonjj/session-lists"
 import { MessagingDialogHost } from "@/components/messaging/MessagingDialogHost"
@@ -1200,6 +1201,7 @@ function AppShellContent({
   }, [workspaceSessionMetas])
 
   const runPlaces = useAtomValue(runPlacesAtom)
+  const projectLook = useProjectLook(activeSessionMetas, effectiveSessionStatuses)
   const runGrouping = useAtomValue(runGroupingAtom)
   const openSessionIds = useAtomValue(visibleSessionIdsAtom)
 
@@ -1614,6 +1616,13 @@ function AppShellContent({
     showWholeList('automationRuns')
     navigate(routes.view.runs(automationId))
   }, [showWholeList])
+  const checklistRow = useChecklistRow({
+    workspaceId: activeWorkspaceId,
+    inSessions: isSessionsNavigation(navState) && !isBoardView,
+    showSessions: handleAllSessionsClick,
+    isExpanded,
+    toggleExpanded,
+  })
   const runsOfAutomation = showsRuns && sessionFilter.automationId ? listedAutomation(sessionFilter.automationId, runGrouping) : undefined
 
   /** "Mark all as read" on All Sessions (`chats`, all but the runs it leaves out) or on Runs. */
@@ -1971,8 +1980,9 @@ function AppShellContent({
 
     // 3. Projects, then the icons at the bottom (visual order)
     result.push({ id: 'nav:projects', type: 'nav', action: handleProjectsClick })
+    if (checklistRow) result.push({ id: checklistRow.id, type: 'nav', action: checklistRow.onClick })
     return [...result, ...footer]
-  }, [handleAllSessionsClick, handleFlaggedClick, sidebarTab, pages, pageGroups, isExpanded, toggleExpanded, automationRuns, openRuns, handleArchivedClick, handleSessionStatusClick, filterStatuses, handleLabelClick, labelConfigs, labelTree, viewConfigs, handleViewClick, handleSourcesClick, handleSkillsClick, handleProjectsClick, handlePagesClick, createPage, askAgentForPage, handleAutomationsClick, handleAutomationsScheduledClick, handleAutomationsEventClick, handleAutomationsAgenticClick, handleSettingsClick, handleWhatsNewClick])
+  }, [handleAllSessionsClick, handleFlaggedClick, checklistRow, sidebarTab, pages, pageGroups, isExpanded, toggleExpanded, automationRuns, openRuns, handleArchivedClick, handleSessionStatusClick, filterStatuses, handleLabelClick, labelConfigs, labelTree, viewConfigs, handleViewClick, handleSourcesClick, handleSkillsClick, handleProjectsClick, handlePagesClick, createPage, askAgentForPage, handleAutomationsClick, handleAutomationsScheduledClick, handleAutomationsEventClick, handleAutomationsAgenticClick, handleSettingsClick, handleWhatsNewClick])
 
   // Toggle folder expanded state
   const handleToggleFolder = React.useCallback((path: string) => {
@@ -2358,7 +2368,7 @@ function AppShellContent({
       items: projects.map(p => ({
         id: `nav:projects:${p.config.id}`,
         title: p.config.name,
-        icon: FolderKanban,
+        ...projectLook(p.config),
         // Highlight when on allSessions view AND filter includes this project (the jump-to state)
         variant: (sessionFilter?.kind === 'allSessions' && projectFilter.get(p.config.id) === 'include') ? "default" as const : "ghost" as const,
         onClick: () => handleJumpToProjectSessions(p.config.id),
@@ -2537,7 +2547,7 @@ function AppShellContent({
                 )}
                 pinnedLinks={{ home: undefined, automation: automationsLinks, pages: allPagesLinks }[sidebarTab]}
                 note={sidebarTab === 'pages' && pages.length === 0 ? <PagesTabNote /> : undefined}
-                links={{ home: sidebarLinks, automation: runsLinks, pages: pages.length > 0 ? pagesNavItems : noPagesLinks }[sidebarTab]}
+                links={{ home: withChecklist(sidebarLinks, checklistRow), automation: runsLinks, pages: pages.length > 0 ? pagesNavItems : noPagesLinks }[sidebarTab]}
                 footer={<SidebarIcons links={sidebarFooterLinks} getItemProps={getSidebarItemProps} onFocusItem={setFocusedSidebarItemId} />}
                 getItemProps={getSidebarItemProps}
                 focusedItemId={rovingItemId}
@@ -2553,7 +2563,7 @@ function AppShellContent({
               style={{ width: isAutoCompact ? '100%' : sessionListWidth }}
               className="h-full flex flex-col min-w-0 relative z-panel"
             >
-            <FilesTabs />
+            <FilesTabs hasSidebar={isSidebarVisible && !effectiveSidebarAndNavigatorHidden} />
             <FilesNavigator compensateForStoplight={!isSidebarVisible} />
             <TasksNavigator compensateForStoplight={!isSidebarVisible} />
             <PanelHeader
@@ -3061,6 +3071,7 @@ function AppShellContent({
       />
 
       {/* Deleting many chats (driven by deleteChatsAtom) */}
+      <ChecklistDialog workspaceId={activeWorkspaceId} />
       <TeamHost onOpenWorkspace={async workspace => { await onRefreshWorkspaces?.(); await onSelectWorkspace(workspace.id) }} />
       <PageRowDialogs workspaceId={activeWorkspaceId} openSlug={openPageSlug} />
       <DeleteChatsDialog chats={workspaceSessionMetas} statuses={effectiveSessionStatuses} onDelete={handleDeleteSession} />

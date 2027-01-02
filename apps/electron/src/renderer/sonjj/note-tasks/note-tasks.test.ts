@@ -5,6 +5,7 @@ import { filesShownAtom, listTabAtom } from '../files/list-tab'
 import { arrange, byFolder, byTime, countToDo, currentSteps, folderNameOf, groupsOf } from './arrange'
 import { noteHeading } from './headings'
 import { afterError } from './after-error'
+import { shortList } from './to-do'
 import { chatsIn, chatsOf, chosenRefs, defaultChoice, messageFor, progressOf, toggled } from './message'
 
 const words: Record<string, string> = { today: 'Today', yesterday: 'Yesterday' }
@@ -177,4 +178,19 @@ test('the chats of what is listed as done are watched too, for one that is delet
   const list = { more: false, missingFolders: [], notTicked: [], notes: [{ file: '/a.md', path: '', version: '', tasks: [taken] }] }
   expect(chatsOf({ ...list, ticked: [{ ...ticked, sessionId: 'done' }, { ...ticked, lastChat: { sessionId: 'over' } }, ticked] })).toEqual(['s', 'done', 'over'])
   expect(chatsOf(list)).toEqual(['s'])
+})
+
+test('the sidebar has the first tasks, the next step of a big one, and says how many are left out', () => {
+  const note = (file: string, tasks: NoteTask[], big?: { title: string; changed: number }) => ({ file, path: file, version: '', tasks, big })
+  const notes = [
+    note('/a/2026-12-28.md', [box('Một', []), box('Hai', [], { sessionId: 's' })]),
+    note('/a/2026-12-21-shop.md', [box('Bước 1', []), box('Bước 2', [])], { title: 'shop', changed: 0 }),
+    note('/a/2026-12-27.md', [box('Ba', [])]),
+  ]
+  const shown = (most: number) => {
+    const { rows, more } = shortList(notes, most)
+    return [...rows.map(row => row.task.title), more]
+  }
+  expect(shown(3)).toEqual(['Một', 'Hai', 'Bước 1', 1])
+  expect(shown(9)).toEqual(['Một', 'Hai', 'Bước 1', 'Ba', 0])
 })

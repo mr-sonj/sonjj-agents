@@ -2196,7 +2196,7 @@
   "sonjjNoteTasks.project": "プロジェクト",
   "sonjjNoteTasks.rebuild": "選択内容から作り直す",
   "sonjjNoteTasks.settings": "ノートのチェックリスト",
-  "sonjjNoteTasks.settingsDesc": "「チェックリスト」タブに、作業ディレクトリのノートにある未完了のチェックボックス (- [ ]) が表示され、そこからセッションを開始できます。チェックを入れるとセッションも完了になり、セッションが完了するとチェックが入ります。",
+  "sonjjNoteTasks.settingsDesc": "サイドバーの「チェックリスト」に、作業ディレクトリのノートにある未完了のチェックボックス (- [ ]) が表示され、そこからセッションを開始できます。チェックを入れるとセッションも完了になり、セッションが完了するとチェックが入ります。",
   "sonjjNoteTasks.skip": "除外するノート",
   "sonjjNoteTasks.skipDesc": "テンプレートなど、自分のチェックボックスを含まないファイルやフォルダ。",
   "sonjjNoteTasks.skipNote": "このノートを除外",

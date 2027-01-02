@@ -2196,7 +2196,7 @@
   "sonjjNoteTasks.project": "Proyecto",
   "sonjjNoteTasks.rebuild": "Volver a crearlo con lo elegido",
   "sonjjNoteTasks.settings": "Checklist de las notas",
-  "sonjjNoteTasks.settingsDesc": "La pestaña Checklist muestra las casillas abiertas (- [ ]) de las notas del directorio de trabajo, para iniciar sesiones desde ellas. Al marcar su casilla la sesión queda terminada, y al revés.",
+  "sonjjNoteTasks.settingsDesc": "Checklist, en la barra lateral, muestra las casillas abiertas (- [ ]) de las notas del directorio de trabajo, para iniciar sesiones desde ellas. Al marcar su casilla la sesión queda terminada, y al revés.",
   "sonjjNoteTasks.skip": "Notas omitidas",
   "sonjjNoteTasks.skipDesc": "Archivos y carpetas de ahí sin casillas tuyas, como las plantillas.",
   "sonjjNoteTasks.skipNote": "Omitir esta nota",

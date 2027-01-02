@@ -96,6 +96,14 @@ this keep working from the data folder.
 Main files: `packages/shared/src/sonjj/project-folders/`, `packages/server-core/src/sonjj/project-folders/`,
 `packages/session-tools-core/src/sonjj/`, `apps/electron/src/renderer/sonjj/project-folders/`.
 
+## Projects at a glance
+
+Each project has a tile with its initial, on the color from its settings or one of its own, in the sidebar, the list of projects, its page
+and next to the title of its chats. In the sidebar it also shows how many of its chats are not finished, a dot when one is unread or waits for
+you (a permission, a plan, *Needs Review*), and a spinner while an agent works in one.
+
+Code: `apps/electron/src/renderer/sonjj/project-tiles/`.
+
 ## Files
 
 Browse and edit the files of a workspace in the app. The **Files** tab above the session list shows the workspace's
@@ -142,7 +150,8 @@ Main files: `packages/server-core/src/sonjj/files/`, `packages/server-core/src/s
 
 ## Checklist from notes
 
-Turned on under **Workspace Settings → Checklist from Notes** (off by default), the **Checklist** tab lists the open check
+Turned on under **Workspace Settings → Checklist from Notes** (off by default), **Checklist** in the sidebar, below Projects, always shows the first
+things to do with their check boxes, a tab for each chosen folder, and what is done; a click on it lists the open check
 boxes (`- [ ]`, or `- [/]` in progress) in the notes of the workspace's working directory: all of them, or those in chosen folders. A
 working directory that holds the home folder needs chosen folders.
 

@@ -9,7 +9,7 @@ A status is optional. A new chat has none: it is in **All Sessions**, not in Tod
 - `list_sessions` and `get_session_info` report such a chat as `none`; `list_sessions` filters them with `status: "none"`.
 - The user takes a status off with **No status** in the status menu, which also takes the chat off the board. There is no tool for it, and `none` is not a status ID: never add it to `config.json` or pass it to `set_session_status`.
 - Tasks always start as `todo`.
-- Agents set open statuses only (`needs-review` when work is ready); closing is the user's decision. When a session started from the Checklist tab becomes `done`, the app ticks its boxes in the note (see [app-features.md](./app-features.md#checklist-from-notes)).
+- Agents set open statuses only (`needs-review` when work is ready); closing is the user's decision. When a session started from the Checklist becomes `done`, the app ticks its boxes in the note (see [app-features.md](./app-features.md#checklist-from-notes)).
 
 ## Storage Locations
 

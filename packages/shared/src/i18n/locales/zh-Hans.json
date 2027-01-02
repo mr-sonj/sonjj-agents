@@ -2196,7 +2196,7 @@
   "sonjjNoteTasks.project": "项目",
   "sonjjNoteTasks.rebuild": "根据所选内容重新生成",
   "sonjjNoteTasks.settings": "笔记中的清单",
-  "sonjjNoteTasks.settingsDesc": "“清单”标签页列出工作目录笔记中未完成的复选框 (- [ ]),可从中开始会话。勾选复选框后会话即完成,反之亦然。",
+  "sonjjNoteTasks.settingsDesc": "侧边栏中的“清单”列出工作目录笔记中未完成的复选框 (- [ ]),可从中开始会话。勾选复选框后会话即完成,反之亦然。",
   "sonjjNoteTasks.skip": "跳过的笔记",
   "sonjjNoteTasks.skipDesc": "其中不含你的复选框的文件和文件夹,例如模板。",
   "sonjjNoteTasks.skipNote": "跳过此笔记",
