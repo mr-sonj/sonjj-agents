@@ -108,6 +108,9 @@ describe('a repository below the folder', () => {
   beforeEach(() => {
     put('app/src/a.ts', 'one')
     inner('init', '-q')
+    // For the commits of the app: not every computer has a name for them
+    inner('config', 'user.name', 't')
+    inner('config', 'user.email', 't@t')
     inner('add', '-A')
     inner('commit', '-qm', 'inner first')
     put('app/src/a.ts', 'two')
