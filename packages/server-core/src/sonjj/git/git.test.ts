@@ -120,6 +120,33 @@ describe('a repository below the folder', () => {
     await expect(ask('../bin')).rejects.toThrow('outside')
   })
 
+  test('what changed in a file, against its own last commit; also when the folder of the file is gone', async () => {
+    const path = join(root, 'app/src/a.ts')
+    expect(await run<GitDiff>({ op: 'gitDiff', path })).toEqual({ original: 'one', modified: 'two' })
+    rmSync(join(root, 'app/src'), { recursive: true })
+    expect(await run<GitDiff>({ op: 'gitDiff', path })).toEqual({ original: 'one', modified: '' })
+  })
+
+  test('its changes committed or discarded, and nothing of the repository around it', async () => {
+    const path = join(root, 'app/src/a.ts')
+    const other = put('app/b.ts', 'new')
+    put('a b.md', 'changed')
+    await run({ op: 'gitCommitSome', message: 'x', paths: [path], folder: join(root, 'app/src') })
+    expect(inner('log', '--format=%s')).toBe('x\ninner first')
+    expect(inner('status', '--porcelain')).toBe('?? b.ts')
+    await run({ op: 'gitDiscard', paths: [other], folder: join(root, 'app') })
+    expect(inner('status', '--porcelain')).toBe('')
+    expect(existsSync(join(bin, 'b.ts'))).toBe(true)
+    expect(sh('log', '--format=%s')).toBe('first')
+    await expect(run({ op: 'gitDiscard', paths: [join(root, 'a b.md')], folder: join(root, 'sub') })).rejects.toThrow('repository of its own')
+    expect(readFileSync(join(root, 'a b.md'), 'utf8')).toBe('changed')
+  })
+
+  test('a link to it belongs to the repository the link is in', async () => {
+    symlinkSync('app', join(root, 'link'))
+    expect(await run<GitDiff>({ op: 'gitDiff', path: join(root, 'link') })).toEqual({ original: '', modified: 'app' })
+  })
+
   test('its history, and an old version put back', async () => {
     const path = join(root, 'app/src/a.ts')
     const { commits } = await run<{ commits: GitCommit[] }>({ op: 'gitLog', path, limit: 9 })
@@ -349,6 +376,18 @@ describe('commit', () => {
     await run({ op: 'gitCommit', message: 'sub' }, join(root, 'sub'))
     expect(sh('show', '--name-only', '--format=', '-z', 'HEAD').replaceAll('\0', '')).toBe('sub/ghi chú [1].md')
     expect((await status()).changes['staged.md']).toBe('new')
+  })
+
+  test('only some files, of any kind, and what else is staged stays so', async () => {
+    change()
+    sh('rm', '-q', '--cached', 'gone.md')
+    const some = ['sub/ghi chú [1].md', 'gone.md', 'new/x.md']
+    await run({ op: 'gitCommitSome', message: 'x', paths: some.map(name => join(root, name)) })
+    expect(sh('show', '--name-only', '--format=', '-z', 'HEAD').split('\0').filter(Boolean).sort()).toEqual([...some].sort())
+    expect(sh('log', '-1', '--format=%B').split('\n').slice(3).sort()).toEqual([...some].sort())
+    expect((await status()).changes).toEqual({ 'a b.md': 'modified', 'staged.md': 'new' })
+    expect(sh('diff', '--cached', '--name-only').split('\n')).toEqual(['a b.md', 'staged.md'])
+    await expect(run({ op: 'gitCommitSome', message: 'x', paths: [join(root, 'gone.md')] })).rejects.toThrow('Nothing to commit')
   })
 
   test('what an agent already took out of the index', async () => {

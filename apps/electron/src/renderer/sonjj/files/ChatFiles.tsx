@@ -12,7 +12,7 @@ import { HorizontalResizeHandle } from '@/components/ui/horizontal-resize-handle
 import { useActiveWorkspace } from '@/context/AppShellContext'
 import { isSessionsNavigation, useNavigationState } from '@/contexts/NavigationContext'
 import { cn } from '@/lib/utils'
-import { gitStore } from '@/sonjj/git'
+import { ChangesBar, gitStore } from '@/sonjj/git'
 import { useNoteTasks } from '../note-tasks/store'
 import { belongsIn, chatFolderIn, foldersAbove } from './chat-folder'
 import { NewButton, useRoot, useTree, WholeFolder } from './FilesNavigator'
@@ -24,7 +24,7 @@ import { useFilesStore, useSelected } from './use-files'
 const HEIGHT_KEY = 'sonjj-files-chat-height'
 const CLOSED_KEY = 'sonjj-files-chat-closed'
 const USUAL_HEIGHT = 260
-const MIN_HEIGHT = 96
+const MIN_HEIGHT = 128
 
 /** The arrows are below the icons of the chats, and the names below their names */
 const AS_CHATS = { '--tree-left': '11px', '--tree-gap': '11px', '--tree-text': '31px' } as React.CSSProperties
@@ -180,6 +180,7 @@ function Panel({ store, workspaceId, isRemote, sessionId, folder }: {
         {!isClosed && (path === null
           ? <p className="pb-3 pl-[42px] pr-4 text-label-sm text-tertiary [overflow-wrap:anywhere]">{t(belongsIn(root.path, place.folder) ? 'sonjjFiles.chatFolderGone' : 'sonjjFiles.chatElsewhere', { folder: place.folder })}</p>
           : <WholeFolder key={path} path={path} name={nameOf(path)} tree={tree} known={place.entries} />)}
+        {!isClosed && path !== null && <ChangesBar files={store} path={path} actions={tree.changes} />}
       </div>
       {dialogs}
     </>

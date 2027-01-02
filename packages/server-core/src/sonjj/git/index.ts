@@ -1,7 +1,7 @@
 /** Git for the workspace's folder: what changed since the last commit, and undoing, committing and pushing it. */
 
-import { access, chmod, lstat, mkdir, readFile, readlink, stat, writeFile } from 'node:fs/promises'
-import { homedir, hostname } from 'node:os'
+import { access, chmod, lstat, mkdir, mkdtemp, readFile, readlink, rm, stat, writeFile } from 'node:fs/promises'
+import { homedir, hostname, tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import type { FileContent, GitChange, GitCommitNeeds, GitDiff, GitRequest, GitResult, GitSignIn, GitStatus } from '@craft-agent/shared/sonjj/files/types'
 import type { Explorer } from '../files/operations'
@@ -77,6 +77,8 @@ const hasOrigin = async (root: string) => String(await git(root, ['remote'])).sp
 
 async function diff(root: string, explorer: Explorer, path: string): Promise<GitDiff> {
   const file = await explorer.allowed(path)
+  // From the folder it is in: a link to another repository is not in that one
+  root = await repositoryBelow(root, dirname(file)) ?? root
   const committed = `HEAD:./${relative(root, file).replaceAll('\\', '/')}`
   const original = await textAt(root, committed)
   if (typeof original !== 'string') return original
@@ -165,11 +167,14 @@ async function message(root: string, explorer: Explorer, complete: Complete): Pr
 
 const NO_AUTHOR = /tell me who you are|no (name|email) was given/i
 
-async function commit(root: string, explorer: Explorer, { message, withSecrets, author }: { message: string; withSecrets?: boolean; author?: string }): Promise<GitCommitNeeds | null> {
+async function commit(root: string, explorer: Explorer, { message, paths, withSecrets, author }: { message: string; paths?: string[]; withSecrets?: boolean; author?: string }): Promise<GitCommitNeeds | null> {
   const found = await status(root)
   if (!found) throw new Error('Nothing to commit')
-  const { changes, prefix, merging, rebasing } = found
+  const { prefix, merging, rebasing } = found
   if (rebasing) throw new Error('Finish the rebase first')
+  if (paths && merging) throw new Error('Finish the merge first')
+  const asked = paths && new Set(paths)
+  const changes = asked ? found.changes.filter(change => asked.has(change.path)) : found.changes
   if (changes.some(change => change.kind === 'conflict')) throw new Error('Resolve the conflicts first')
   // A merge that changes nothing still has to be committed to be over
   if (changes.length === 0 && !merging) throw new Error('Nothing to commit')
@@ -190,10 +195,23 @@ async function commit(root: string, explorer: Explorer, { message, withSecrets, 
   if (toAdd.length > 0) await git(root, ['add', '-A', ...FROM_INPUT], namesOf(root, toAdd))
   const files = changes.map(change => relative(root, change.path)).join('\n')
   // In a larger repository only this folder, but a merge is always committed whole. Git would make up an author from the computer's name.
-  const args = ['-c', 'user.useConfigOnly=true', 'commit', '-q', '-F', '-', ...(prefix && !merging ? ['--', '.'] : [])]
+  const args = ['-c', 'user.useConfigOnly=true', 'commit', '-q', '-F']
+  const text = files ? `${message}\n\nAffected files:\n${files}\n` : message
   try {
-    await git(root, args, files ? `${message}\n\nAffected files:\n${files}\n` : message, LONG_TIMEOUT_MS)
-    return null
+    if (!paths) {
+      await git(root, [...args, '-', ...(prefix && !merging ? ['--', '.'] : [])], text, LONG_TIMEOUT_MS)
+      return null
+    }
+    // Both the message and the names may be too long for the command, and only one of them can be the input
+    const folder = await mkdtemp(join(tmpdir(), 'commit-'))
+    try {
+      await writeFile(join(folder, 'message'), text)
+      // Only these: what else is staged stays so
+      await git(root, [...args, join(folder, 'message'), '--only', ...FROM_INPUT], namesOf(root, changes), LONG_TIMEOUT_MS)
+      return null
+    } finally {
+      await rm(folder, { recursive: true, force: true })
+    }
   } catch (error) {
     if (NO_AUTHOR.test((error as Error).message)) return { needs: 'author' }
     throw error
@@ -283,13 +301,21 @@ async function pull(root: string): Promise<GitSignIn | null> {
 async function repositoryBelow(root: string, path: string): Promise<string | null> {
   let folder = path
   // A file, or one that is gone
-  while (folder !== root && !(await stat(folder).catch(() => null))?.isDirectory()) folder = dirname(folder)
-  if (folder === root) return null
+  while (folder !== root && isWithin(folder, root) && !(await stat(folder).catch(() => null))?.isDirectory()) folder = dirname(folder)
+  if (folder === root || !isWithin(folder, root)) return null
   const up = await git(folder, ['rev-parse', '--show-cdup']).then(String, () => null)
   if (up === null) return null
   const top = resolve(folder, up.trim())
   // Above the root or the root itself: not one of its own
   return top !== root && isWithin(top, root) ? top : null
+}
+
+/** Where to run git for changes the app was told about with this folder. */
+async function repositoryOf(root: string, explorer: Explorer, folder: string | undefined): Promise<string> {
+  if (folder === undefined) return root
+  const inside = await explorer.allowed(folder)
+  if (!await repositoryBelow(root, inside)) throw new Error(`Not in a repository of its own: ${relative(root, inside)}`)
+  return inside
 }
 
 export async function runGit(root: string, explorer: Explorer, request: Exclude<GitRequest, { op: 'gitWait' }>, complete: Complete, home = homedir()): Promise<GitResult> {
@@ -313,9 +339,10 @@ export async function runGit(root: string, explorer: Explorer, request: Exclude<
       return { branch, ahead, behind, push, merging, rebasing, changes: changes.map(({ path, kind }) => ({ path, kind })) }
     }
     case 'gitDiff': return diff(root, explorer, request.path)
-    case 'gitDiscard': return discard(root, explorer, request.paths)
+    case 'gitDiscard': return discard(await repositoryOf(root, explorer, request.folder), explorer, request.paths)
     case 'gitMessage': return message(root, explorer, complete)
     case 'gitCommit': return commit(root, explorer, request)
+    case 'gitCommitSome': return commit(await repositoryOf(root, explorer, request.folder), explorer, request)
     case 'gitResolve': return markResolved(root, request.path)
     case 'gitIgnore': return ignore(root, request.path)
     case 'gitFetch': return online(root, ['fetch', '-q'])

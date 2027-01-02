@@ -1,3 +1,4 @@
+export { type ChangesActions, ChangesBar, ChangesMenuItems, useChangesActions } from './ChangesMenu'
 export { HistoryMenuItem } from './GitHistory'
 export { GitPanel } from './GitPanel'
 export { useChangedCount, useMark } from './marks'

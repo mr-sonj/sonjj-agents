@@ -20,7 +20,7 @@ import { isSessionsNavigation, useNavigationState } from '@/contexts/NavigationC
 import { navigate, routes } from '@/lib/navigate'
 import { getFileManagerName } from '@/lib/platform'
 import { cn } from '@/lib/utils'
-import { GitPanel, HistoryMenuItem, useMark } from '@/sonjj/git'
+import { type ChangesActions, ChangesMenuItems, GitPanel, HistoryMenuItem, useChangesActions, useMark } from '@/sonjj/git'
 import { canOpenInBrowser, hasBrowser, isWebPage, openInBrowser } from '@/sonjj/open-in-browser'
 import { shareOf, sharesAtom, sharingAtom, standingOf } from '@/sonjj/team'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -51,6 +51,7 @@ interface Tree {
   startNaming: (naming: Naming) => void
   startTrash: (entry: FileEntry) => void
   addToChat: (entry: FileEntry) => void
+  changes: ChangesActions
   move: (entry: FileEntry, folder: string) => void
   /** Null when the folder is on another computer */
   reveal: ((path: string) => void) | null
@@ -155,8 +156,9 @@ export function useTree(store: FilesStore, workspaceId: string, isRemote: boolea
   }
 
   const addToChat = useAddToChat(store)
-  const latest = React.useRef({ openFile, addToChat, move: startRename })
-  latest.current = { openFile, addToChat, move: startRename }
+  const { actions: changes, dialogs: changesDialogs } = useChangesActions(store, root)
+  const latest = React.useRef({ openFile, addToChat, changes, move: startRename })
+  latest.current = { openFile, addToChat, changes, move: startRename }
   // The same object until something in it changes, for the rows not to be drawn again
   const tree = React.useMemo<Tree>(() => ({
     store,
@@ -167,11 +169,17 @@ export function useTree(store: FilesStore, workspaceId: string, isRemote: boolea
     startNaming: setNaming,
     startTrash: setTrashing,
     addToChat: entry => void latest.current.addToChat(entry),
+    changes: {
+      show: path => latest.current.changes.show(path),
+      commit: path => latest.current.changes.commit(path),
+      discard: path => latest.current.changes.discard(path),
+    },
     move: (entry, folder) => void latest.current.move(entry, { name: entry.name, folder }).catch(err => toast.error(errorText(err))),
     reveal: isRemote || window.electronAPI.getRuntimeEnvironment() === 'web' ? null : path => void window.electronAPI.showInFolder(path),
   }), [store, shownDots, isRemote, workspaceId, t])
   const dialogs = (
     <>
+      {changesDialogs}
       <NameDialog naming={naming} onSubmit={submitName} onClose={() => setNaming(null)} />
       {renaming && (
         <ConfirmDialog
@@ -345,6 +353,7 @@ export function WholeFolder({ path, name, tree, known }: { path: string; name: s
         <RootFolder path={path} tree={tree} known={known} />
       </ContextMenuTrigger>
       <StyledContextMenuContent>
+        <ChangesMenuItems files={tree.store} path={path} isFolder actions={tree.changes} />
         <NewItems folder={path} tree={tree} />
         <ShareItem path={path} name={name} />
       </StyledContextMenuContent>
@@ -440,6 +449,7 @@ const Item = React.memo(function Item({ entry, tree }: { entry: FileEntry; tree:
         <StyledContextMenuContent>
           <NewItems folder={isFolder ? entry.path : folderOf(entry.path)} tree={tree} />
           <StyledContextMenuSeparator />
+          <ChangesMenuItems files={store} path={entry.path} isFolder={isFolder} actions={tree.changes} />
           {!isFolder && canOpenInBrowser(entry.path) && (
             <StyledContextMenuItem onSelect={() => tree.show(entry.path)}>
               <Globe className="h-3.5 w-3.5" />{t('sonjjFiles.openInBrowser')}

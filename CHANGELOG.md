@@ -13,6 +13,9 @@ differently. Each feature is described in [FEATURES.md](FEATURES.md).
 - **Each project has a tile with its initial on a color of its own**, in the sidebar, in Projects and next to the title of a chat: the color from its
   settings, or one the app gives it. In the sidebar a project also shows how many chats are open, a dot when something there is unread or
   waits for you, and a spinner while an agent works there.
+- **Commit or discard just the folder of a chat.** When something changed in the folder below the chats, a line under it says how many files, and shows what
+  changed, discards it (it asks first) or commits it, with the date and time as the message. Changes elsewhere are left alone. Any folder with a color has the same in
+  its right-click menu, and a file has *Show changes* and *Discard changes*. All of it works in a Git repository of its own too; for a workspace on a server, update the server too.
 
 ## 1.8.3
 

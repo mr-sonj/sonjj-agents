@@ -52,6 +52,19 @@ describe('GitStore', () => {
     expect([git.state.marks.has('/r/a.md'), git.state.marks.has('/r/app'), git.state.inside]).toEqual([true, false, null])
   })
 
+  test('the changes of a file, or of all in a folder, also in a repository of its own', async () => {
+    const { git } = setUp((_op, { folder }) => folder === undefined ? status('/r/sub/e\u0301.md') : status('/r/app/b.ts'))
+    git.setFolder('/r/app')
+    await git.load()
+    const paths = (path: string) => git.changesAt(path).map(change => change.path)
+    expect(paths('/r/sub/\u00e9.md')).toEqual(['/r/sub/e\u0301.md'])
+    expect(paths('/r/app')).toEqual(['/r/app/b.ts'])
+    expect(paths('/r')).toEqual(['/r/sub/e\u0301.md', '/r/app/b.ts'])
+    expect(paths('/r/su')).toEqual([])
+    expect(git.changedFilesAt('/r/app/b.ts')).toEqual([{ paths: ['/r/app/b.ts'], folder: '/r/app' }])
+    expect(git.changedFilesAt('/r')).toEqual([{ paths: ['/r/sub/e\u0301.md'] }, { paths: ['/r/app/b.ts'], folder: '/r/app' }])
+  })
+
   test('an answer that comes late does not replace a newer one', async () => {
     const answers: ((value: unknown) => void)[] = []
     const { git } = setUp(() => new Promise(resolve => answers.push(resolve)))
@@ -86,6 +99,9 @@ describe('GitStore', () => {
     expect(git.state.busy).toBe(false)
     // Another file has nothing to do with it
     await git.restore('1', '/b.md', '/b.md')
+    await git.commit('x', {}, { paths: ['/b.md'] })
+    expect(asked).toContain('gitCommitSome')
+    await expect(git.commit('x', {}, { paths: ['/a.md'] })).rejects.toBeInstanceOf(UnsavedError)
     expect(asked).toContain('gitRestore')
   })
 

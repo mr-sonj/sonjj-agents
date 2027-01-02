@@ -69,12 +69,14 @@ export interface GitOperations {
   gitInit: { request: object; result: null }
   /** The last commit against the disk */
   gitDiff: { request: { path: string }; result: GitDiff }
-  /** Back to the last commit; new files go to the trash */
-  gitDiscard: { request: { paths: string[] }; result: null }
+  /** Back to the last commit; new files go to the trash. `folder`: when they are in a repository of its own, a folder in there */
+  gitDiscard: { request: { paths: string[]; folder?: string }; result: null }
   /** A message for the changes, written by the workspace's small model */
   gitMessage: { request: object; result: string }
   /** Commit every change in the folder. The list of files is added to the message. `author`: `Name <email>`, kept for the repository. */
   gitCommit: { request: { message: string; withSecrets?: boolean; author?: string }; result: GitCommitNeeds | null }
+  /** The same for these files only, and not during a merge. An operation of its own: a server without it must not commit everything. `folder`: as in `gitDiscard` */
+  gitCommitSome: { request: { message: string; paths: string[]; folder?: string; withSecrets?: boolean; author?: string }; result: GitCommitNeeds | null }
   /** A file with a conflict is as it should be now */
   gitResolve: { request: { path: string }; result: null }
   /** Leave a new file out of Git from now on */

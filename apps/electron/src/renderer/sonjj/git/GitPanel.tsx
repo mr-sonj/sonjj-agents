@@ -13,17 +13,15 @@ import { cn } from '@/lib/utils'
 import { ConfirmDialog } from '../files/ConfirmDialog'
 import { folderOf, nameOf } from '../files/paths'
 import type { FilesStore } from '../files/store'
-import { errorText, useOpenFile, useSelected } from '../files/use-files'
-import { diffSettings, GitDiff, type ShownDiff } from './GitDiff'
+import { useSelected } from '../files/use-files'
+import { DiscardDialog } from './DiscardDialog'
 import { GitHistory } from './GitHistory'
 import { MARKS, MAX_ROWS } from './marks'
-import { readDiffs } from './read-diffs'
 import { RowButton } from './RowButton'
-import { type CommitAnswers, gitStore, UnsavedError } from './store'
-
-const two = (value: number) => String(value).padStart(2, '0')
-const defaultMessage = (now = new Date()) =>
-  `vault backup: ${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())} ${two(now.getHours())}:${two(now.getMinutes())}:${two(now.getSeconds())}`
+import { gitStore } from './store'
+import { useAttempt } from './use-attempt'
+import { defaultMessage, useCommit } from './use-commit'
+import { useDiffs } from './use-diffs'
 
 export function GitPanel({ files, root }: { files: FilesStore; root: string }) {
   const { t } = useTranslation()
@@ -38,32 +36,21 @@ export function GitPanel({ files, root }: { files: FilesStore; root: string }) {
   const [remote, setRemote] = React.useState<string | null>(null)
   const [writing, setWriting] = React.useState(false)
   const [refused, setRefused] = React.useState<GitSignIn & { title: string } | null>(null)
-  const [diff, setDiff] = React.useState<ShownDiff | null>(null)
-  const [reading, setReading] = React.useState(false)
   const [aborting, setAborting] = React.useState(false)
-  /** A commit that needs an answer first, and what was answered so far */
-  const [secrets, setSecrets] = React.useState<{ paths: string[]; answers: CommitAnswers } | null>(null)
-  const [author, setAuthor] = React.useState<{ text: string; answers: CommitAnswers } | null>(null)
-  const openFile = useOpenFile(files)
+  const attempt = useAttempt()
+  const { show, setDiff, reading, overlay } = useDiffs(files)
+  const { commit: commitAll, dialogs: commitDialogs } = useCommit(files, root)
 
   const type = (text: string) => {
     git.message = text
     setMessage(text)
   }
-  const attempt = async (title: string, action: () => Promise<unknown>) => {
-    try {
-      await action()
-    } catch (err) {
-      toast.error(title, { description: err instanceof UnsavedError ? t('sonjjFiles.unsavedTitle', { name: nameOf(err.path) }) : errorText(err) })
-    }
-  }
-
   // Of a repository below a folder that is in none
   if (history !== null && (!status || status === 'no-repository')) {
     return (
       <div className="flex max-h-[50%] shrink-0 flex-col gap-1.5 border-t border-subtle px-2 py-2">
         <GitHistory key={history} files={files} git={git} root={root} path={history} attempt={attempt} onDiff={setDiff} />
-        {diff && <GitDiff diff={diff} onClose={() => setDiff(null)} />}
+        {overlay}
       </div>
     )
   }
@@ -93,12 +80,7 @@ export function GitPanel({ files, root }: { files: FilesStore; root: string }) {
     toast.info(t('sonjjGit.pushFailed'), { description: t('sonjjGit.pushBehind'), action: { label: t('sonjjGit.pull'), onClick: () => void pull() } })
     return null
   })
-  const commit = (answers: CommitAnswers = {}) => attempt(t('sonjjGit.commitFailed'), async () => {
-    const answer = await git.commit(message.trim() || defaultMessage(), answers)
-    if (answer?.needs === 'secrets') setSecrets({ paths: answer.paths, answers })
-    else if (answer?.needs === 'author') setAuthor({ text: '', answers })
-    else type('')
-  })
+  const commit = () => commitAll(message.trim() || defaultMessage(), ['all'], () => type(''))
   const write = async () => {
     setWriting(true)
     await attempt(t('sonjjGit.writeFailed'), async () => {
@@ -106,23 +88,6 @@ export function GitPanel({ files, root }: { files: FilesStore; root: string }) {
       if (written) type(written)
     })
     setWriting(false)
-  }
-  const show = ({ path, kind }: GitChange) => attempt(t('sonjjFiles.openFailed'), async () => {
-    const [found, settings] = await Promise.all([files.api('gitDiff', { path }), diffSettings()])
-    if (!('unreadable' in found)) setDiff({ files: [{ path, ...found }], settings })
-    // A picture and the like: shown as it is now
-    else if (kind !== 'deleted' && found.unreadable !== 'folder') await openFile(path)
-    else toast.info(t('sonjjGit.noDiff'))
-  })
-
-  const showAll = async () => {
-    setReading(true)
-    await attempt(t('sonjjFiles.openFailed'), async () => {
-      const [found, settings] = await Promise.all([readDiffs(files.api, changes), diffSettings()])
-      if (found.length < changes.length) toast.info(t('sonjjGit.showAll'), { description: t('sonjjGit.someShown', { shown: found.length, count: changes.length }) })
-      if (found.length > 0) setDiff({ files: found, settings })
-    })
-    setReading(false)
   }
 
   return (
@@ -195,7 +160,7 @@ export function GitPanel({ files, root }: { files: FilesStore; root: string }) {
               icon={reading ? <LoaderCircle className="size-3.5 animate-spin" /> : <FileDiff className="size-3.5" />}
               tooltip={t('sonjjGit.showAll')}
               disabled={reading || changes.length === 0}
-              onClick={() => void showAll()}
+              onClick={() => void show(changes)}
             />
             {/* In a merge that would throw away what came in, and still count as merged */}
             {canCommit && !merging && <HeaderIconButton icon={<Undo2 className="size-3.5" />} tooltip={t('sonjjGit.discardAll')} disabled={busy} onClick={() => setDiscarding(changes)} />}
@@ -205,7 +170,7 @@ export function GitPanel({ files, root }: { files: FilesStore; root: string }) {
               const { letter, color } = MARKS[change.kind]
               return (
                 <div key={change.path} className="group flex h-7 items-center rounded-md pr-1 hover:bg-fill-hover">
-                  <button type="button" title={change.path} onClick={() => void show(change)} className="flex h-full min-w-0 flex-1 items-center gap-1.5 px-1.5 text-left text-label outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring">
+                  <button type="button" title={change.path} onClick={() => void show([change])} className="flex h-full min-w-0 flex-1 items-center gap-1.5 px-1.5 text-left text-label outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring">
                     <span className={cn('max-w-[70%] shrink-0 truncate', color, change.kind === 'deleted' && 'line-through')}>{nameOf(change.path)}</span>
                     <span className="min-w-0 flex-1 truncate text-label-sm text-tertiary">{folderOf(change.path).slice(root.length + 1)}</span>
                   </button>
@@ -254,34 +219,7 @@ export function GitPanel({ files, root }: { files: FilesStore; root: string }) {
           onClose={() => setRefused(null)}
         />
       )}
-      <RenameDialog
-        open={author !== null}
-        onOpenChange={isOpen => !isOpen && setAuthor(null)}
-        title={t('sonjjGit.authorTitle')}
-        placeholder="Name <name@example.com>"
-        value={author?.text ?? ''}
-        onValueChange={text => setAuthor(known => known && { ...known, text })}
-        onSubmit={() => {
-          setAuthor(null)
-          void commit({ ...author!.answers, author: author!.text })
-        }}
-      />
-      {secrets && (
-        <ConfirmDialog
-          title={t('sonjjGit.secretsTitle')}
-          description={
-            <div className="flex flex-col gap-2 [overflow-wrap:anywhere]">
-              <p>{t('sonjjGit.secretsDesc')}</p>
-              <ul className="max-h-40 overflow-y-auto text-foreground">
-                {secrets.paths.map(path => <li key={path}>{path.slice(root.length + 1)}</li>)}
-              </ul>
-            </div>
-          }
-          action={t('sonjjGit.commitAnyway')}
-          onConfirm={() => void commit({ ...secrets.answers, withSecrets: true })}
-          onClose={() => setSecrets(null)}
-        />
-      )}
+      {commitDialogs}
       {aborting && (
         <ConfirmDialog
           title={t('sonjjGit.abortMergeTitle')}
@@ -291,12 +229,10 @@ export function GitPanel({ files, root }: { files: FilesStore; root: string }) {
           onClose={() => setAborting(false)}
         />
       )}
-      {diff && <GitDiff diff={diff} onClose={() => setDiff(null)} />}
+      {overlay}
       {discarding && (
-        <ConfirmDialog
-          title={discarding.length === 1 ? t('sonjjGit.discardTitle', { name: nameOf(discarding[0]!.path) }) : t('sonjjGit.discardAllTitle', { count: discarding.length })}
-          description={t('sonjjGit.discardDesc')}
-          action={t('sonjjGit.discard')}
+        <DiscardDialog
+          paths={discarding.map(change => change.path)}
           onConfirm={() => void attempt(t('sonjjGit.discardFailed'), () => git.discard(discarding.map(change => change.path)))}
           onClose={() => setDiscarding(null)}
         />

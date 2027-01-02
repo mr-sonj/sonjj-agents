@@ -2,7 +2,7 @@
 
 import type { GitChange, GitCommitNeeds, GitStatus } from '@craft-agent/shared/sonjj/files/types'
 import type { FilesStore } from '../files/store'
-import { folderOf } from '../files/paths'
+import { folderOf, isIn } from '../files/paths'
 
 export type Mark = GitChange['kind']
 
@@ -17,7 +17,13 @@ export interface GitState {
   /** The file or folder whose earlier commits are shown in place of the changes */
   history: string | null
   /** The folder of the chat on screen, when it is in a repository of its own */
-  inside: { folder: string; changes: GitChange[] } | null
+  inside: { folder: string; changes: GitChange[]; unfinished: boolean } | null
+}
+
+/** Some of the changes of one repository. `folder`: when that is one of its own, a folder in it */
+export interface ChangedFiles {
+  paths: string[]
+  folder?: string
 }
 
 /** What was typed in a file is not on disk, so git would work without it. */
@@ -82,6 +88,32 @@ export class GitStore {
     this.listeners.forEach(listener => listener())
   }
 
+  /** What changed in a folder, or in this one file */
+  changesAt(path: string): GitChange[] {
+    const { own, inside } = this.at(path)
+    return [...own, ...inside]
+  }
+
+  /** The same, by repository */
+  changedFilesAt(path: string): ChangedFiles[] {
+    const { own, inside } = this.at(path)
+    const found = [{ paths: own.map(change => change.path) }, { paths: inside.map(change => change.path), folder: this.state.inside?.folder }]
+    return found.filter(({ paths }) => paths.length > 0)
+  }
+
+  /** Something there is in the middle of a merge or a rebase */
+  isUnfinishedAt(path: string): boolean {
+    const { own, inside } = this.at(path)
+    const { status } = this.state
+    return (own.length > 0 && !!status && status !== 'no-repository' && (status.merging || status.rebasing)) || (inside.length > 0 && !!this.state.inside?.unfinished)
+  }
+
+  private at(path: string) {
+    const key = keyOf(path)
+    const isThere = (change: GitChange) => isIn(keyOf(change.path), key)
+    return { own: changesIn(this.state.status).filter(isThere), inside: (this.state.inside?.changes ?? []).filter(isThere) }
+  }
+
   showHistory = (path: string | null) => this.update({ history: path })
 
   /** Null for a chat that works in the workspace's own folder. */
@@ -100,7 +132,7 @@ export class GitStore {
     const { folder } = this
     const status = folder === null ? null : await this.files.api('gitStatus', { folder }).catch(() => null)
     if (turn !== this.askedInside) return
-    const inside = folder !== null && status && status !== 'no-repository' ? { folder, changes: status.changes } : null
+    const inside = folder !== null && status && status !== 'no-repository' ? { folder, changes: status.changes, unfinished: status.merging || status.rebasing } : null
     if (inside || this.state.inside) this.update({ inside, marks: marksOf([...changesIn(this.state.status), ...inside?.changes ?? []]) })
   }
 
@@ -117,11 +149,16 @@ export class GitStore {
     }
   }
 
-  discard = (paths: string[]) => this.change(() => this.files.api('gitDiscard', { paths }))
+  /** `folder`: as in `ChangedFiles` */
+  discard = (paths: string[], folder?: string) => this.change(() => this.files.api('gitDiscard', { paths, folder }))
 
   writeMessage = () => this.change(() => this.files.api('gitMessage', {}))
 
-  commit = (message: string, answers: CommitAnswers = {}) => this.change<GitCommitNeeds | null>(() => this.files.api('gitCommit', { message, ...answers }), () => true)
+  /** Every change in the workspace's folder, or only `some` */
+  commit = (message: string, answers: CommitAnswers = {}, some?: ChangedFiles) => this.change<GitCommitNeeds | null>(
+    () => some ? this.files.api('gitCommitSome', { message, ...some, ...answers }) : this.files.api('gitCommit', { message, ...answers }),
+    unsaved => !some || some.paths.some(path => keyOf(path) === keyOf(unsaved)),
+  )
 
   resolve = (path: string) => this.change(() => this.files.api('gitResolve', { path }), unsaved => keyOf(unsaved) === keyOf(path))
 
