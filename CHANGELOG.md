@@ -18,8 +18,8 @@ differently. Each feature is described in [FEATURES.md](FEATURES.md).
   its right-click menu, and a file has *Show changes* and *Discard changes*. All of it works in a Git repository of its own too; for a workspace on a server, update the server too.
 - **Easier to see where you are.** The open tab of the sidebar (Home, Automation or Pages) has the accent color, and the tabs of the list next to it are
   underlined, so the two no longer look alike. In Automation the list says Runs instead of Chats. The selected row in the sidebar has a line in the accent color.
-- **A click on the open tab of the sidebar goes back to its main list**: Home to All Sessions, Automation to All runs, Pages to All Pages. Home did nothing while
-  the checklist was open, and Checklist opened the chats when clicked from Projects, Sources or Settings. While the checklist is open, Chats and Files are not shown above it.
+- **A click on the open tab of the sidebar goes back to its main list**: Home to All Sessions, Automation to All runs, Pages to All Pages. It used
+  to do nothing.
 - Back returns to the previous view with one click. It used to take two.
 - Long names in the sidebar end in "…" again, and no longer push out when an automation last ran.
 
