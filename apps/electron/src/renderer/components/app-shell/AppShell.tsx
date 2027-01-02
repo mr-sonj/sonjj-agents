@@ -2154,7 +2154,7 @@ function AppShellContent({
       case 'flagged':
         return t("sidebar.flagged")
       case 'automationRuns':
-        if (!sessionFilter.automationId) return t("sidebar.runs")
+        if (!sessionFilter.automationId) return t("runs.all")
         return runGrouping.nameOf(sessionFilter.automationId) ?? t("runs.deletedAutomations")
       case 'state': {
         const state = filterStatuses.find(s => s.id === sessionFilter.stateId)
@@ -2537,12 +2537,11 @@ function AppShellContent({
                 tabs={(
                   <SidebarTabs
                     tab={sidebarTab}
-                    away={tabOfView === null}
                     attention={automationRuns.reduce((count, runs) => count + runs.attention, 0)}
                     unread={automationRuns.some(runs => runs.unread)}
                     activeTabRef={sidebarTabRef}
                     onFocus={() => setFocusedSidebarItemId(SIDEBAR_TABS_ID)}
-                    onChange={tab => tab === 'automation' ? openRuns() : tab === 'pages' ? navigate(routes.view.pages(lastPageSlug)) : handleAllSessionsClick()}
+                    onChange={tab => tab === 'automation' ? openRuns() : tab === 'pages' ? navigate(routes.view.pages(isPagesView ? undefined : lastPageSlug)) : handleAllSessionsClick()}
                   />
                 )}
                 pinnedLinks={{ home: undefined, automation: automationsLinks, pages: allPagesLinks }[sidebarTab]}

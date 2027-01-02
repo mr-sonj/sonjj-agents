@@ -10,7 +10,7 @@ import { HeaderIconButton } from '@/components/ui/HeaderIconButton'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { isSessionsNavigation, useNavigation, useNavigationState } from '@/contexts/NavigationContext'
 import { filesApi } from '../files/api'
-import { listTabAtom } from '../files/list-tab'
+import { listTabAtom, shownTab } from '../files/list-tab'
 import type { FilesStore } from '../files/store'
 import { useFilesStore } from '../files/use-files'
 import { AllLists, FolderList, FolderTabs } from './Lists'
@@ -19,12 +19,13 @@ import { useChecklist } from './use-checklist'
 
 /** Takes the place of everything after it in the list column while tasks are shown. */
 export function TasksNavigator({ compensateForStoplight }: { compensateForStoplight: boolean }) {
-  const shown = useAtomValue(listTabAtom) === 'tasks'
+  const picked = useAtomValue(listTabAtom)
   const store = useFilesStore()
   const { activeWorkspaceId } = useAppShellContext()
   const { settings } = useNoteTasks(activeWorkspaceId)
-  const inSessions = isSessionsNavigation(useNavigationState())
-  if (!shown || !inSessions || !store || !activeWorkspaceId || !settings?.enabled) return null
+  const navState = useNavigationState()
+  if (!isSessionsNavigation(navState) || !store || !activeWorkspaceId) return null
+  if (shownTab(picked, !!settings?.enabled, navState.filter.kind === 'automationRuns') !== 'tasks') return null
   return (
     <div className="flex min-h-0 flex-1 flex-col [&~*]:hidden">
       <Tasks key={activeWorkspaceId} store={store} workspaceId={activeWorkspaceId} compensateForStoplight={compensateForStoplight} />

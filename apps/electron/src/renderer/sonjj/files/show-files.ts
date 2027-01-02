@@ -9,8 +9,13 @@ import { filesShownAtom } from './list-tab'
 /** Goes up with each request, for the app to bring its list column back */
 const requestsAtom = atom(0)
 
-/** On the way to the sessions for the files next to them: another list picked there would show the chats */
+/** On the way to the sessions for the files or the checklist there: another list picked there would show the chats */
 let isArriving = false
+
+/** Right before going there */
+export function arriveForTab(): void {
+  isArriving = true
+}
 
 /** Asked once per change of place. */
 export function arrivesForFiles(): boolean {
@@ -29,7 +34,7 @@ export function useShowFiles(isCompact: boolean): () => void {
     setShown(true)
     request(count => count + 1)
     if (hasList) return
-    isArriving = true
+    arriveForTab()
     navigate(routes.view.allSessions(), { skipAutoSelect: isCompact })
   }, [setShown, request, hasList, isCompact])
 }

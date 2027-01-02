@@ -11,6 +11,7 @@ import { useAppShellContext } from '@/context/AppShellContext'
 import { cn } from '@/lib/utils'
 import { listTabAtom } from '../files/list-tab'
 import { localNow } from '../files/local-now'
+import { arriveForTab } from '../files/show-files'
 import type { FilesStore } from '../files/store'
 import { useFilesStore } from '../files/use-files'
 import { CreateSession } from './CreateSession'
@@ -50,7 +51,10 @@ export function useChecklistRow({ workspaceId, inSessions, showSessions, isExpan
   return React.useMemo(() => {
     if (!workspaceId || !settings?.enabled) return null
     const open = () => {
-      if (!inSessions) showSessions()
+      if (!inSessions) {
+        arriveForTab()
+        showSessions()
+      }
       setTab('tasks')
     }
     return {

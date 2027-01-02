@@ -209,7 +209,7 @@ export function LeftSidebar({ links, isCollapsed: _isCollapsed, getItemProps, fo
   return (
     <div className={cn("flex flex-col select-none", !isNested && "py-1", className)}>
       <nav
-        className={cn("grid gap-px", !isNested && "px-2")}
+        className={cn("grid gap-px", "grid-cols-1", !isNested && "px-2")}
         aria-label={isNested ? "Sub navigation" : "Main navigation"}
       >
         {links.map((item) => {
@@ -527,6 +527,7 @@ const SidebarButton = React.forwardRef<HTMLButtonElement, SidebarButtonProps & R
           "transition-[background-color,color] duration-micro ease-out-subtle hover:duration-instant",
           isSelected
             ? "bg-fill-selected text-foreground"
+            + " relative before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-accent-solid"
             // Highlight on hover, context menu open (data-state), or EditPopover active (data-edit-active)
             : "text-secondary hover:bg-fill-hover hover:text-foreground data-[state=open]:bg-fill-hover data-[edit-active=true]:bg-fill-hover",
           extraClassName,

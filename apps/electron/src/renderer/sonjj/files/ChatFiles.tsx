@@ -34,11 +34,13 @@ export function ChatFiles() {
   const store = useFilesStore()
   const workspace = useActiveWorkspace()
   const { settings } = useNoteTasks(workspace?.id ?? null)
-  const tab = shownTab(useAtomValue(listTabAtom), !!settings?.enabled)
   const sessionId = useAtomValue(focusedSessionIdAtom)
   const folder = useAtomValue(sessionMetaMapAtom).get(sessionId ?? '')?.workingDirectory
-  const inSessions = isSessionsNavigation(useNavigationState())
-  if (!inSessions || tab !== 'chats' || !store || !workspace) return null
+  const picked = useAtomValue(listTabAtom)
+  const navState = useNavigationState()
+  if (!isSessionsNavigation(navState)) return null
+  const tab = shownTab(picked, !!settings?.enabled, navState.filter.kind === 'automationRuns')
+  if (tab !== 'chats' || !store || !workspace) return null
   return <Panel key={workspace.id} store={store} workspaceId={workspace.id} isRemote={!!workspace.remoteServer} sessionId={sessionId} folder={folder} />
 }
 

@@ -28,9 +28,11 @@ test('a folder that is gone is told from one elsewhere', () => {
 })
 
 test('the chats are shown in place of the tasks where there are none', () => {
-  expect(shownTab('tasks', false)).toBe('chats')
-  expect(shownTab('tasks', true)).toBe('tasks')
-  expect(shownTab('files', false)).toBe('files')
+  expect(shownTab('tasks', false, false)).toBe('chats')
+  expect(shownTab('tasks', true, false)).toBe('tasks')
+  // The checklist is part of Home
+  expect(shownTab('tasks', true, true)).toBe('chats')
+  expect(shownTab('files', false, true)).toBe('files')
 })
 
 test('the folders above tell one folder from another with its name', () => {

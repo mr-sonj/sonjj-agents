@@ -347,6 +347,8 @@ export function NavigationProvider({
   const focusedPanelId = useAtomValue(focusedPanelIdAtom)
   useEffect(() => {
     if (!initialRouteRestoredRef.current) return
+    // A click gets here before the push it caused: writing the new place over the entry of the old one would lose that
+    if (pendingPushRef.current) return
     syncUrlRef.current(false)
   }, [panelStack, focusedPanelId, rightSidebar])
 
@@ -358,6 +360,8 @@ export function NavigationProvider({
   useEffect(() => {
     let prevRoutes = store.get(panelStackAtom).map(p => p.route)
     const unsub = store.sub(panelStackAtom, () => {
+      // Back changes the routes too: compared with those from before it, going to the same place again would not count as a change
+      if (suppressPushRef.current) prevRoutes = store.get(panelStackAtom).map(p => p.route)
       if (suppressPushRef.current || !initialRouteRestoredRef.current) return
       const currRoutes = store.get(panelStackAtom).map(p => p.route)
       if (currRoutes.length !== prevRoutes.length || !currRoutes.every((r, i) => r === prevRoutes[i])) {
